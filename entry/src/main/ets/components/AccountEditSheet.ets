@@ -1,0 +1,329 @@
+import { AppConstants } from '../common/constants/AppConstants';
+import { FormatUtils } from '../common/utils/FormatUtils';
+import { LedgerRepository } from '../data/LedgerRepository';
+import { ACCOUNT_TYPE_LIST, AccountItem, AccountType, AccountTypeMeta } from '../model/AccountModel';
+
+/**
+ * 新建 / 编辑账户半模态组件
+ */
+@Component
+export struct AccountEditSheet {
+  @Prop editingAccount: AccountItem | null = null;
+  onDismiss: () => void = () => {};
+
+  @State nameText: string = '';
+  @State accountType: AccountType = AccountType.WECHAT;
+  @State balanceText: string = '0';
+  @State selectedIcon: string = '💚';
+  @State selectedColor: string = '#07C160';
+  @State includeInNetWorth: boolean = true;
+  @State noteText: string = '';
+  @State isSaving: boolean = false;
+
+  private repo: LedgerRepository = LedgerRepository.getInstance();
+
+  aboutToAppear(): void {
+    if (this.editingAccount !== null) {
+      this.nameText = this.editingAccount.name;
+      this.accountType = this.editingAccount.accountType;
+      this.balanceText = this.editingAccount.balance.toFixed(2);
+      this.selectedIcon = this.editingAccount.icon;
+      this.selectedColor = this.editingAccount.color;
+      this.includeInNetWorth = this.editingAccount.includeInNetWorth;
+      this.noteText = this.editingAccount.note;
+    } else {
+      this.nameText = '';
+      this.accountType = AccountType.BANK_CARD;
+      this.balanceText = '0';
+      this.selectedIcon = '🏦';
+      this.selectedColor = '#0F9D7A';
+      this.includeInNetWorth = true;
+      this.noteText = '';
+    }
+  }
+
+  private selectType(meta: AccountTypeMeta): void {
+    this.accountType = meta.type;
+    if (this.editingAccount === null) {
+      this.selectedIcon = meta.defaultIcon;
+      this.selectedColor = meta.defaultColor;
+    }
+  }
+
+  private async handleSave(): Promise<void> {
+    const trimmedName: string = this.nameText.trim();
+    if (trimmedName.length === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入账户名称', duration: 1800 });
+      return;
+    }
+
+    const parsedBalance: number = FormatUtils.parseAmount(this.balanceText);
+    if (this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
+    try {
+      const account: AccountItem = new AccountItem();
+      account.id = this.editingAccount !== null ? this.editingAccount.id : 0;
+      account.name = trimmedName;
+      account.accountType = this.accountType;
+      account.balance = parsedBalance;
+      account.icon = this.selectedIcon;
+      account.color = this.selectedColor;
+      account.includeInNetWorth = this.includeInNetWorth;
+      account.note = this.noteText.trim();
+      account.sortOrder = this.editingAccount !== null ? this.editingAccount.sortOrder : 10;
+
+      await this.repo.saveAccount(account);
+      this.getUIContext().getPromptAction().showToast({
+        message: this.editingAccount !== null ? '账户已更新' : '账户已添加',
+        duration: 1500
+      });
+      this.onDismiss();
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  private confirmDelete(): void {
+    if (this.editingAccount === null) {
+      return;
+    }
+    const targetId: number = this.editingAccount.id;
+    const targetName: string = this.editingAccount.name;
+    this.getUIContext().showAlertDialog({
+      title: '删除账户',
+      message: `确认删除「${targetName}」？已有历史账单不会被删除，但会显示为未知账户。`,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: {
+        value: '取消',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: '#E5484D',
+        action: () => {
+          this.repo.deleteAccount(targetId).then(() => {
+            this.getUIContext().getPromptAction().showToast({ message: '账户已删除', duration: 1500 });
+            this.onDismiss();
+          });
+        }
+      }
+    });
+  }
+
+  build() {
+    Column() {
+      Row() {
+        Text('取消')
+          .fontSize(15)
+          .fontColor($r('app.color.text_secondary'))
+          .onClick(() => this.onDismiss())
+
+        Text(this.editingAccount !== null ? '编辑账户' : '新建账户')
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+
+        Text('保存')
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.brand_primary'))
+          .onClick(() => this.handleSave())
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+
+      Scroll() {
+        Column({ space: 16 }) {
+          // 账户类型选择
+          Column({ space: 8 }) {
+            Text('账户类型')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(ACCOUNT_TYPE_LIST, (meta: AccountTypeMeta) => {
+                Row({ space: 4 }) {
+                  Text(meta.defaultIcon).fontSize(13)
+                  Text(meta.label)
+                    .fontSize(13)
+                    .fontColor(this.accountType === meta.type ? Color.White : $r('app.color.text_primary'))
+                }
+                .padding({ left: 12, right: 12, top: 7, bottom: 7 })
+                .margin({ right: 8, bottom: 8 })
+                .borderRadius(16)
+                .backgroundColor(
+                  this.accountType === meta.type ? meta.defaultColor : $r('app.color.bg_input')
+                )
+                .onClick(() => this.selectType(meta))
+              }, (meta: AccountTypeMeta) => `atype_${meta.type}`)
+            }
+          }
+          .width('100%')
+
+          // 账户名称
+          Column({ space: 6 }) {
+            Text('账户名称')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            TextInput({ placeholder: '例如：招行储蓄卡 / 微信零钱', text: this.nameText })
+              .height(44)
+              .borderRadius(12)
+              .backgroundColor($r('app.color.bg_input'))
+              .fontColor($r('app.color.text_primary'))
+              .padding({ left: 14, right: 14 })
+              .maxLength(20)
+              .onChange((val: string) => {
+                this.nameText = val;
+              })
+          }
+          .width('100%')
+
+          // 当前余额
+          Column({ space: 6 }) {
+            Row() {
+              Text('当前余额')
+                .fontSize(13)
+                .fontColor($r('app.color.text_secondary'))
+              Text('信用卡欠款可输入负数，如 -1200')
+                .fontSize(11)
+                .fontColor($r('app.color.text_tertiary'))
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+
+            TextInput({ placeholder: '0.00', text: this.balanceText })
+              .height(44)
+              .borderRadius(12)
+              .backgroundColor($r('app.color.bg_input'))
+              .fontColor($r('app.color.text_primary'))
+              .padding({ left: 14, right: 14 })
+              .onChange((val: string) => {
+                this.balanceText = val;
+              })
+          }
+          .width('100%')
+
+          // 图标与颜色选择
+          Column({ space: 8 }) {
+            Text('图标')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            Row({ space: 10 }) {
+              ForEach(AppConstants.ACCOUNT_ICONS, (icon: string) => {
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(38)
+                    .height(38)
+                    .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
+                  Text(icon).fontSize(18)
+                }
+                .onClick(() => {
+                  this.selectedIcon = icon;
+                })
+              }, (icon: string) => `aicon_${icon}`)
+            }
+            .width('100%')
+          }
+          .width('100%')
+
+          Column({ space: 8 }) {
+            Text('卡片主题色')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            Row({ space: 10 }) {
+              ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(28)
+                    .height(28)
+                    .fill(colorHex)
+                  if (this.selectedColor === colorHex) {
+                    Circle()
+                      .width(10)
+                      .height(10)
+                      .fill(Color.White)
+                  }
+                }
+                .onClick(() => {
+                  this.selectedColor = colorHex;
+                })
+              }, (colorHex: string) => `acolor_${colorHex}`)
+            }
+            .width('100%')
+          }
+          .width('100%')
+
+          // 计入净资产开关
+          Row() {
+            Column({ space: 2 }) {
+              Text('计入总资产/净资产')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+              Text('关闭后仅保留记录，不参与总资产汇总')
+                .fontSize(12)
+                .fontColor($r('app.color.text_tertiary'))
+            }
+            .alignItems(HorizontalAlign.Start)
+
+            Toggle({ type: ToggleType.Switch, isOn: this.includeInNetWorth })
+              .selectedColor($r('app.color.brand_primary'))
+              .onChange((isOn: boolean) => {
+                this.includeInNetWorth = isOn;
+              })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .padding(14)
+          .borderRadius(12)
+          .backgroundColor($r('app.color.bg_card_elevated'))
+
+          // 备注
+          Column({ space: 6 }) {
+            Text('备注（选填）')
+              .fontSize(13)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            TextInput({ placeholder: '例如：还款日每月10号', text: this.noteText })
+              .height(44)
+              .borderRadius(12)
+              .backgroundColor($r('app.color.bg_input'))
+              .fontColor($r('app.color.text_primary'))
+              .padding({ left: 14, right: 14 })
+              .maxLength(30)
+              .onChange((val: string) => {
+                this.noteText = val;
+              })
+          }
+          .width('100%')
+
+          if (this.editingAccount !== null) {
+            Button('删除此账户')
+              .width('100%')
+              .height(44)
+              .borderRadius(12)
+              .fontSize(15)
+              .fontColor($r('app.color.expense_color'))
+              .backgroundColor($r('app.color.danger_soft'))
+              .margin({ top: 6 })
+              .onClick(() => this.confirmDelete())
+          }
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20, bottom: 28 })
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.bg_card'))
+  }
+}

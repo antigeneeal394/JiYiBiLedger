@@ -1,0 +1,84 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#0F9D7A"
+    },
+    {
+      "name": "brand_primary",
+      "value": "#0F9D7A"
+    },
+    {
+      "name": "brand_primary_dark",
+      "value": "#0A7E62"
+    },
+    {
+      "name": "brand_primary_soft",
+      "value": "#E6F6F1"
+    },
+    {
+      "name": "bg_page",
+      "value": "#F4F6F9"
+    },
+    {
+      "name": "bg_card",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "bg_card_elevated",
+      "value": "#F8FAFC"
+    },
+    {
+      "name": "bg_input",
+      "value": "#F1F4F8"
+    },
+    {
+      "name": "bg_tabbar",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "text_primary",
+      "value": "#111827"
+    },
+    {
+      "name": "text_secondary",
+      "value": "#6B7280"
+    },
+    {
+      "name": "text_tertiary",
+      "value": "#9CA3AF"
+    },
+    {
+      "name": "divider",
+      "value": "#EBEEF2"
+    },
+    {
+      "name": "expense_color",
+      "value": "#E5484D"
+    },
+    {
+      "name": "income_color",
+      "value": "#0F9D7A"
+    },
+    {
+      "name": "transfer_color",
+      "value": "#2563EB"
+    },
+    {
+      "name": "warning_color",
+      "value": "#F59E0B"
+    },
+    {
+      "name": "danger_soft",
+      "value": "#FEE2E2"
+    },
+    {
+      "name": "keypad_bg",
+      "value": "#F3F5F8"
+    },
+    {
+      "name": "keypad_btn",
+      "value": "#FFFFFF"
+    }
+  ]
+}

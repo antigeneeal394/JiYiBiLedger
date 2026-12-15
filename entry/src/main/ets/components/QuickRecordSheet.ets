@@ -1,0 +1,494 @@
+import { AppConstants } from '../common/constants/AppConstants';
+import { CalculatorUtils } from '../common/utils/CalculatorUtils';
+import { DateUtils } from '../common/utils/DateUtils';
+import { LedgerRepository } from '../data/LedgerRepository';
+import { PreferencesManager } from '../data/PreferencesManager';
+import { AccountItem } from '../model/AccountModel';
+import { CategoryItem } from '../model/CategoryModel';
+import { TransactionItem, TransactionType } from '../model/TransactionModel';
+
+/**
+ * 快速记账 / 编辑账单半模态内容组件
+ * 支持支出/收入/转账切换、分类网格、账户选择、日期选择、备注与内置加减计算器键盘
+ */
+@Component
+export struct QuickRecordSheet {
+  @Prop editingTransaction: TransactionItem | null = null;
+  @Prop initialType: TransactionType = TransactionType.EXPENSE;
+  onDismiss: () => void = () => {};
+  onSaved: () => void = () => {};
+
+  @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+
+  @State currentType: TransactionType = TransactionType.EXPENSE;
+  @State amountExpr: string = '0';
+  @State selectedCategoryId: number = 0;
+  @State selectedAccountId: number = 0;
+  @State selectedToAccountId: number = 0;
+  @State noteText: string = '';
+  @State occurredAt: number = Date.now();
+  @State expenseCategories: CategoryItem[] = [];
+  @State incomeCategories: CategoryItem[] = [];
+  @State accounts: AccountItem[] = [];
+  @State isSaving: boolean = false;
+
+  private repo: LedgerRepository = LedgerRepository.getInstance();
+
+  aboutToAppear(): void {
+    this.loadInitialData();
+  }
+
+  private async loadInitialData(): Promise<void> {
+    this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+    this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
+    this.accounts = await this.repo.getAccounts();
+
+    if (this.editingTransaction !== null) {
+      this.currentType = this.editingTransaction.transactionType;
+      this.amountExpr = CalculatorUtils.evaluateToString(this.editingTransaction.amount.toFixed(2));
+      this.selectedCategoryId = this.editingTransaction.categoryId;
+      this.selectedAccountId = this.editingTransaction.accountId;
+      this.selectedToAccountId = this.editingTransaction.toAccountId;
+      this.noteText = this.editingTransaction.note;
+      this.occurredAt = this.editingTransaction.occurredAt;
+    } else {
+      this.currentType = this.initialType;
+      this.amountExpr = '0';
+      this.noteText = '';
+      this.occurredAt = Date.now();
+      this.ensureDefaultCategory();
+      const defaultAccId: number = await PreferencesManager.getInstance().getDefaultAccountId();
+      if (this.hasAccountId(defaultAccId)) {
+        this.selectedAccountId = defaultAccId;
+      } else if (this.accounts.length > 0) {
+        this.selectedAccountId = this.accounts[0].id;
+      }
+      if (this.accounts.length > 1) {
+        this.selectedToAccountId = this.accounts[0].id === this.selectedAccountId
+          ? this.accounts[1].id
+          : this.accounts[0].id;
+      } else if (this.accounts.length > 0) {
+        this.selectedToAccountId = this.accounts[0].id;
+      }
+    }
+  }
+
+  private hasAccountId(id: number): boolean {
+    for (let i: number = 0; i < this.accounts.length; i++) {
+      if (this.accounts[i].id === id) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private getActiveCategories(): CategoryItem[] {
+    return this.currentType === TransactionType.INCOME ? this.incomeCategories : this.expenseCategories;
+  }
+
+  private ensureDefaultCategory(): void {
+    if (this.currentType === TransactionType.TRANSFER) {
+      this.selectedCategoryId = 0;
+      return;
+    }
+    const list: CategoryItem[] = this.getActiveCategories();
+    for (let i: number = 0; i < list.length; i++) {
+      if (list[i].id === this.selectedCategoryId) {
+        return;
+      }
+    }
+    if (list.length > 0) {
+      this.selectedCategoryId = list[0].id;
+    }
+  }
+
+  private switchType(type: TransactionType): void {
+    this.currentType = type;
+    this.ensureDefaultCategory();
+  }
+
+  private getAccentColor(): ResourceColor {
+    if (this.currentType === TransactionType.EXPENSE) {
+      return $r('app.color.expense_color');
+    }
+    if (this.currentType === TransactionType.INCOME) {
+      return $r('app.color.income_color');
+    }
+    return $r('app.color.transfer_color');
+  }
+
+  private handleKeypadInput(key: string): void {
+    this.amountExpr = CalculatorUtils.appendKey(this.amountExpr, key);
+  }
+
+  private openDatePicker(): void {
+    this.getUIContext().showDatePickerDialog({
+      start: new Date('2020-01-01'),
+      end: new Date('2035-12-31'),
+      selected: new Date(this.occurredAt),
+      onDateAccept: (value: Date) => {
+        this.occurredAt = DateUtils.combineDateWithTime(value, this.occurredAt);
+      }
+    });
+  }
+
+  private async handlePrimarySubmit(): Promise<void> {
+    if (CalculatorUtils.hasPendingOperator(this.amountExpr)) {
+      this.amountExpr = CalculatorUtils.evaluateToString(this.amountExpr);
+      return;
+    }
+
+    const amount: number = CalculatorUtils.evaluate(this.amountExpr);
+    if (amount <= 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入大于 0 的金额', duration: 1800 });
+      return;
+    }
+    if (this.selectedAccountId <= 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请先选择记账账户', duration: 1800 });
+      return;
+    }
+    if (this.currentType === TransactionType.TRANSFER) {
+      if (this.selectedToAccountId <= 0 || this.selectedToAccountId === this.selectedAccountId) {
+        this.getUIContext().getPromptAction().showToast({ message: '转出与转入账户不能相同', duration: 1800 });
+        return;
+      }
+    } else if (this.selectedCategoryId <= 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请选择账单分类', duration: 1800 });
+      return;
+    }
+
+    if (this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
+    try {
+      const tx: TransactionItem = new TransactionItem();
+      tx.id = this.editingTransaction !== null ? this.editingTransaction.id : 0;
+      tx.transactionType = this.currentType;
+      tx.amount = amount;
+      tx.categoryId = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
+      tx.accountId = this.selectedAccountId;
+      tx.toAccountId = this.currentType === TransactionType.TRANSFER ? this.selectedToAccountId : 0;
+      tx.note = this.noteText.trim();
+      tx.occurredAt = this.occurredAt;
+
+      await this.repo.saveTransaction(tx);
+      this.getUIContext().getPromptAction().showToast({
+        message: this.editingTransaction !== null ? '账单已更新' : '已记一笔',
+        duration: 1500
+      });
+      this.onSaved();
+      this.onDismiss();
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '保存失败，请重试';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  @Builder
+  private buildTypePill(label: string, type: TransactionType) {
+    Text(label)
+      .fontSize(14)
+      .fontWeight(this.currentType === type ? FontWeight.Bold : FontWeight.Medium)
+      .fontColor(this.currentType === type ? Color.White : $r('app.color.text_secondary'))
+      .padding({ left: 18, right: 18, top: 7, bottom: 7 })
+      .borderRadius(20)
+      .backgroundColor(this.currentType === type ? this.getAccentColor() : Color.Transparent)
+      .onClick(() => this.switchType(type))
+  }
+
+  @Builder
+  private buildKeypadButton(label: string, key: string, isOperator: boolean = false) {
+    Button(label, { type: ButtonType.Normal })
+      .width('100%')
+      .height(46)
+      .borderRadius(12)
+      .fontSize(isOperator ? 20 : 19)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(isOperator ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+      .backgroundColor($r('app.color.keypad_btn'))
+      .onClick(() => this.handleKeypadInput(key))
+  }
+
+  build() {
+    Column() {
+      // 顶部：标题栏与类型切换
+      Row() {
+        Text('取消')
+          .fontSize(15)
+          .fontColor($r('app.color.text_secondary'))
+          .padding({ left: 4, right: 8, top: 6, bottom: 6 })
+          .onClick(() => this.onDismiss())
+
+        Row({ space: 4 }) {
+          this.buildTypePill('支出', TransactionType.EXPENSE)
+          this.buildTypePill('收入', TransactionType.INCOME)
+          this.buildTypePill('转账', TransactionType.TRANSFER)
+        }
+        .padding(3)
+        .borderRadius(24)
+        .backgroundColor($r('app.color.bg_input'))
+
+        Text(this.editingTransaction !== null ? '编辑' : '记一笔')
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_tertiary'))
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 16, right: 16, top: 12, bottom: 10 })
+
+      // 金额显示条
+      Row() {
+        Text(this.currencySymbol)
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.getAccentColor())
+          .margin({ right: 6 })
+
+        Text(this.amountExpr)
+          .fontSize(32)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.getAccentColor())
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+          .textAlign(TextAlign.End)
+      }
+      .width('100%')
+      .padding({ left: 20, right: 20, top: 8, bottom: 10 })
+      .backgroundColor($r('app.color.bg_card'))
+
+      Divider().color($r('app.color.divider')).strokeWidth(0.5)
+
+      // 中部：分类网格（支出/收入）或 转账账户选择
+      if (this.currentType === TransactionType.TRANSFER) {
+        Column({ space: 14 }) {
+          Column({ space: 8 }) {
+            Text('转出账户')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            Scroll() {
+              Row({ space: 8 }) {
+                ForEach(this.accounts, (acc: AccountItem) => {
+                  Row({ space: 6 }) {
+                    Text(acc.icon).fontSize(15)
+                    Text(acc.name)
+                      .fontSize(13)
+                      .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
+                  }
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                  .borderRadius(12)
+                  .backgroundColor(
+                    this.selectedAccountId === acc.id ? $r('app.color.transfer_color') : $r('app.color.bg_input')
+                  )
+                  .onClick(() => {
+                    this.selectedAccountId = acc.id;
+                  })
+                }, (acc: AccountItem) => `src_${acc.id}`)
+              }
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
+            .width('100%')
+          }
+
+          Row() {
+            Text('↓ 资金划转至 ↓')
+              .fontSize(12)
+              .fontColor($r('app.color.transfer_color'))
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.Center)
+
+          Column({ space: 8 }) {
+            Text('转入账户')
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+            Scroll() {
+              Row({ space: 8 }) {
+                ForEach(this.accounts, (acc: AccountItem) => {
+                  Row({ space: 6 }) {
+                    Text(acc.icon).fontSize(15)
+                    Text(acc.name)
+                      .fontSize(13)
+                      .fontColor(this.selectedToAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
+                  }
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                  .borderRadius(12)
+                  .backgroundColor(
+                    this.selectedToAccountId === acc.id ? $r('app.color.brand_primary') : $r('app.color.bg_input')
+                  )
+                  .onClick(() => {
+                    this.selectedToAccountId = acc.id;
+                  })
+                }, (acc: AccountItem) => `dst_${acc.id}`)
+              }
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
+            .width('100%')
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .padding({ left: 16, right: 16, top: 14, bottom: 8 })
+      } else {
+        Scroll() {
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+            ForEach(this.getActiveCategories(), (cat: CategoryItem) => {
+              Column({ space: 6 }) {
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(44)
+                    .height(44)
+                    .fill(this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input'))
+                  Text(cat.icon)
+                    .fontSize(20)
+                }
+
+                Text(cat.name)
+                  .fontSize(12)
+                  .fontWeight(this.selectedCategoryId === cat.id ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(this.selectedCategoryId === cat.id ? cat.color : $r('app.color.text_secondary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .width('20%')
+              .padding({ top: 8, bottom: 8 })
+              .alignItems(HorizontalAlign.Center)
+              .onClick(() => {
+                this.selectedCategoryId = cat.id;
+              })
+            }, (cat: CategoryItem) => `cat_${cat.id}`)
+          }
+          .width('100%')
+        }
+        .scrollBar(BarState.Off)
+        .layoutWeight(1)
+        .padding({ left: 8, right: 8, top: 6, bottom: 4 })
+      }
+
+      // 账户快捷栏（非转账模式下展示）
+      if (this.currentType !== TransactionType.TRANSFER && this.accounts.length > 0) {
+        Scroll() {
+          Row({ space: 8 }) {
+            ForEach(this.accounts, (acc: AccountItem) => {
+              Row({ space: 4 }) {
+                Text(acc.icon).fontSize(13)
+                Text(acc.name)
+                  .fontSize(12)
+                  .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_secondary'))
+              }
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(14)
+              .backgroundColor(
+                this.selectedAccountId === acc.id ? $r('app.color.brand_primary') : $r('app.color.bg_input')
+              )
+              .onClick(() => {
+                this.selectedAccountId = acc.id;
+              })
+            }, (acc: AccountItem) => `quick_acc_${acc.id}`)
+          }
+          .padding({ left: 16, right: 16 })
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .width('100%')
+        .margin({ bottom: 8 })
+      }
+
+      // 日期与备注输入行
+      Row({ space: 8 }) {
+        Row({ space: 4 }) {
+          Text('📅').fontSize(13)
+          Text(DateUtils.formatShortDate(this.occurredAt))
+            .fontSize(12)
+            .fontColor($r('app.color.text_primary'))
+        }
+        .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+        .borderRadius(10)
+        .backgroundColor($r('app.color.bg_input'))
+        .onClick(() => this.openDatePicker())
+
+        TextInput({ placeholder: '写点备注（如：午餐、地铁、网购）', text: this.noteText })
+          .layoutWeight(1)
+          .height(36)
+          .fontSize(13)
+          .fontColor($r('app.color.text_primary'))
+          .placeholderColor($r('app.color.text_tertiary'))
+          .backgroundColor($r('app.color.bg_input'))
+          .borderRadius(10)
+          .padding({ left: 12, right: 12 })
+          .maxLength(40)
+          .onChange((val: string) => {
+            this.noteText = val;
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, bottom: 10 })
+
+      // 4x4 内置加减计算器键盘
+      Column({ space: 8 }) {
+        Row({ space: 8 }) {
+          Column() { this.buildKeypadButton('7', '7') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('8', '8') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('9', '9') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('⌫', 'BACKSPACE', true) }.layoutWeight(1)
+        }.width('100%')
+
+        Row({ space: 8 }) {
+          Column() { this.buildKeypadButton('4', '4') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('5', '5') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('6', '6') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('+', '+', true) }.layoutWeight(1)
+        }.width('100%')
+
+        Row({ space: 8 }) {
+          Column() { this.buildKeypadButton('1', '1') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('2', '2') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('3', '3') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('-', '-', true) }.layoutWeight(1)
+        }.width('100%')
+
+        Row({ space: 8 }) {
+          Column() { this.buildKeypadButton('C', 'AC', true) }.layoutWeight(1)
+          Column() { this.buildKeypadButton('0', '0') }.layoutWeight(1)
+          Column() { this.buildKeypadButton('.', '.') }.layoutWeight(1)
+          Column() {
+            Button(
+              CalculatorUtils.hasPendingOperator(this.amountExpr)
+                ? '='
+                : (this.editingTransaction !== null ? '保存' : '完成'),
+              { type: ButtonType.Normal }
+            )
+              .width('100%')
+              .height(46)
+              .borderRadius(12)
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Color.White)
+              .backgroundColor(this.getAccentColor())
+              .enabled(!this.isSaving)
+              .onClick(() => {
+                this.handlePrimarySubmit();
+              })
+          }.layoutWeight(1)
+        }.width('100%')
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 10, bottom: 20 })
+      .backgroundColor($r('app.color.keypad_bg'))
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.bg_card'))
+  }
+}

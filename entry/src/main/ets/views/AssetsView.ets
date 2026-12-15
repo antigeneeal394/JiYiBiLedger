@@ -1,0 +1,288 @@
+import { AppConstants } from '../common/constants/AppConstants';
+import { FormatUtils } from '../common/utils/FormatUtils';
+import { AccountEditSheet } from '../components/AccountEditSheet';
+import { LedgerRepository } from '../data/LedgerRepository';
+import { PreferencesManager } from '../data/PreferencesManager';
+import { RdbHelper } from '../data/RdbHelper';
+import { AccountItem, AccountSummary, getAccountTypeLabel } from '../model/AccountModel';
+
+/**
+ * 资产页：净资产 / 总资产 / 总负债总览、多账户余额管理与快捷转账入口
+ */
+@Component
+export struct AssetsView {
+  @Prop topSafeVp: number = 0;
+  onRequestTransfer: () => void = () => {};
+
+  @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
+  @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
+  @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+
+  @State accounts: AccountItem[] = [];
+  @State summary: AccountSummary = new AccountSummary();
+  @State showAccountSheet: boolean = false;
+  @State editingAccount: AccountItem | null = null;
+
+  private repo: LedgerRepository = LedgerRepository.getInstance();
+
+  aboutToAppear(): void {
+    this.reloadAssets();
+  }
+
+  onDataVersionChange(): void {
+    this.reloadAssets();
+  }
+
+  private async reloadAssets(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      return;
+    }
+    this.accounts = await this.repo.getAccounts();
+    this.summary = await this.repo.getAccountSummary();
+  }
+
+  private openCreateAccount(): void {
+    this.editingAccount = null;
+    this.showAccountSheet = true;
+  }
+
+  private openEditAccount(account: AccountItem): void {
+    this.editingAccount = account.clone();
+    this.showAccountSheet = true;
+  }
+
+  @Builder
+  private buildAccountSheetContent() {
+    AccountEditSheet({
+      editingAccount: this.editingAccount,
+      onDismiss: () => {
+        this.showAccountSheet = false;
+      }
+    })
+  }
+
+  build() {
+    Column() {
+      // 顶部栏
+      Row() {
+        Text('多账户资产')
+          .fontSize(20)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+
+        Row({ space: 10 }) {
+          Text(this.hideAmount ? '🙈' : '👁')
+            .fontSize(16)
+            .padding(6)
+            .onClick(() => {
+              PreferencesManager.getInstance().setHideAmount(!this.hideAmount);
+            })
+
+          Button('+ 新建账户')
+            .height(32)
+            .padding({ left: 12, right: 12 })
+            .borderRadius(16)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .backgroundColor($r('app.color.brand_primary'))
+            .onClick(() => this.openCreateAccount())
+        }
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
+      .backgroundColor($r('app.color.bg_card'))
+
+      Scroll() {
+        Column({ space: 14 }) {
+          // 净资产主卡片
+          Column({ space: 16 }) {
+            Row() {
+              Column({ space: 4 }) {
+                Text('净资产（资产 - 负债）')
+                  .fontSize(12)
+                  .fontColor('#CCFBF1')
+                Text(FormatUtils.formatCurrency(this.summary.netWorth, this.currencySymbol, this.hideAmount))
+                  .fontSize(28)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+              }
+              .alignItems(HorizontalAlign.Start)
+
+              Button('🔁 记转账')
+                .height(34)
+                .padding({ left: 14, right: 14 })
+                .borderRadius(17)
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Color.White)
+                .backgroundColor('#28FFFFFF')
+                .onClick(() => {
+                  this.onRequestTransfer();
+                })
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
+
+            Divider().color('#2AFFFFFF').strokeWidth(0.6)
+
+            Row() {
+              Column({ space: 3 }) {
+                Text('总资产')
+                  .fontSize(11)
+                  .fontColor('#CCFBF1')
+                Text(FormatUtils.formatCurrency(this.summary.totalAssets, this.currencySymbol, this.hideAmount))
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Column({ space: 3 }) {
+                Text('总负债')
+                  .fontSize(11)
+                  .fontColor('#CCFBF1')
+                Text(FormatUtils.formatCurrency(this.summary.totalLiabilities, this.currencySymbol, this.hideAmount))
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.summary.totalLiabilities > 0 ? '#FECACA' : Color.White)
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Column({ space: 3 }) {
+                Text('账户数')
+                  .fontSize(11)
+                  .fontColor('#CCFBF1')
+                Text(`${this.summary.accountCount} 个`)
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+              }
+              .alignItems(HorizontalAlign.End)
+            }
+            .width('100%')
+          }
+          .width('100%')
+          .padding(18)
+          .borderRadius(20)
+          .linearGradient({
+            direction: GradientDirection.RightBottom,
+            colors: [['#0A7E62', 0.0], ['#0F9D7A', 0.55], ['#14B88A', 1.0]]
+          })
+          .shadow({ radius: 14, color: '#220F9D7A', offsetX: 0, offsetY: 6 })
+
+          // 账户清单标题
+          Row() {
+            Text('全部账户')
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text('点击卡片可校准余额或编辑')
+              .fontSize(11)
+              .fontColor($r('app.color.text_tertiary'))
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .padding({ left: 2, right: 2 })
+
+          // 账户列表
+          Column({ space: 10 }) {
+            ForEach(this.accounts, (acc: AccountItem) => {
+              Row({ space: 12 }) {
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(44)
+                    .height(44)
+                    .fill(acc.color)
+                    .opacity(0.16)
+                  Text(acc.icon).fontSize(21)
+                }
+
+                Column({ space: 4 }) {
+                  Row({ space: 6 }) {
+                    Text(acc.name)
+                      .fontSize(15)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.text_primary'))
+                    Text(getAccountTypeLabel(acc.accountType))
+                      .fontSize(10)
+                      .fontColor(acc.color)
+                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                      .borderRadius(6)
+                      .backgroundColor($r('app.color.bg_input'))
+                    if (!acc.includeInNetWorth) {
+                      Text('不计净资产')
+                        .fontSize(10)
+                        .fontColor($r('app.color.text_tertiary'))
+                        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                        .borderRadius(6)
+                        .backgroundColor($r('app.color.bg_input'))
+                    }
+                  }
+
+                  Text(acc.note.length > 0 ? acc.note : '点击编辑账户信息与余额')
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_tertiary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Start)
+
+                Column({ space: 2 }) {
+                  Text(FormatUtils.formatCurrency(acc.balance, this.currencySymbol, this.hideAmount))
+                    .fontSize(16)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(acc.balance < 0 ? $r('app.color.expense_color') : $r('app.color.text_primary'))
+                  if (acc.balance < 0) {
+                    Text('待还欠款')
+                      .fontSize(10)
+                      .fontColor($r('app.color.expense_color'))
+                  }
+                }
+                .alignItems(HorizontalAlign.End)
+              }
+              .width('100%')
+              .padding(14)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+              .onClick(() => this.openEditAccount(acc))
+            }, (acc: AccountItem) => `acc_card_${acc.id}_${acc.balance}_${acc.name}_${acc.color}`)
+          }
+          .width('100%')
+
+          // 同步说明提示
+          Row({ space: 8 }) {
+            Text('💡').fontSize(14)
+            Text('记一笔支出、收入或转账时，对应账户余额将通过 SQLite 事务实时自动联动增减。')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding(12)
+          .borderRadius(12)
+          .backgroundColor($r('app.color.brand_primary_soft'))
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 14, bottom: 24 })
+      }
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.bg_page'))
+    .bindSheet($$this.showAccountSheet, this.buildAccountSheetContent(), {
+      height: SheetSize.LARGE,
+      showClose: false,
+      dragBar: true,
+      backgroundColor: $r('app.color.bg_card')
+    })
+  }
+}

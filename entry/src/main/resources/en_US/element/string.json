@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "JiYiBiLedger main module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "JiYiBiLedger HarmonyOS NEXT personal ledger"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "记一笔账"
+    },
+    {
+      "name": "tab_ledger",
+      "value": "Ledger"
+    },
+    {
+      "name": "tab_statistics",
+      "value": "Stats"
+    },
+    {
+      "name": "tab_assets",
+      "value": "Assets"
+    },
+    {
+      "name": "tab_profile",
+      "value": "Mine"
+    }
+  ]
+}

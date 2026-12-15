@@ -1,0 +1,35 @@
+# DevEco Studio / IntelliJ IDEA
+.idea/
+.deveco/
+*.iml
+local.properties
+
+# Hvigor & Build outputs
+.hvigor/
+build/
+entry/build/
+*/build/
+outputs/
+*.hap
+*.hsp
+*.har
+*.app
+
+# OHPM & Node dependencies
+oh_modules/
+entry/oh_modules/
+*/oh_modules/
+node_modules/
+hvigor/node_modules/
+oh-package-lock.json5
+entry/oh-package-lock.json5
+
+# Preview & Testing
+.preview/
+.test/
+coverage/
+
+# OS files
+.DS_Store
+Thumbs.db
+*.log

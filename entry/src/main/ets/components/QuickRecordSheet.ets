@@ -9,10 +9,11 @@ import { AccountItem } from '../model/AccountModel';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
 import { CategoryManageSheet } from './CategoryManageSheet';
+import { DateTimeGridPickerModal } from './DateTimeGridPickerModal';
 
 /**
  * 快速记账 / 编辑账单半模态内容组件
- * 支持支出/收入/转账切换、分类网格（含快捷管理）、账户选择、日期选择、备注与内置加减计算器键盘
+ * 支持支出/收入/转账切换、分类网格（含快捷管理）、账户选择、合并式非滚轮日期时间点选、备注与内置加减计算器键盘
  */
 @Component
 export struct QuickRecordSheet {
@@ -37,6 +38,7 @@ export struct QuickRecordSheet {
   @State recentNotes: string[] = [];
   @State isSaving: boolean = false;
   @State showCategoryManager: boolean = false;
+  @State showDateTimePicker: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private cachedRecentTxs: TransactionItem[] = [];
@@ -199,35 +201,8 @@ export struct QuickRecordSheet {
     this.amountExpr = CalculatorUtils.appendKey(this.amountExpr, key);
   }
 
-  private isSameDayAsOffset(daysAgo: number): boolean {
-    const targetMs: number = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
-    return DateUtils.formatDateKey(this.occurredAt) === DateUtils.formatDateKey(targetMs);
-  }
-
-  private setDateByOffset(daysAgo: number): void {
-    const targetDate: Date = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
-    this.occurredAt = DateUtils.combineDateWithTime(targetDate, this.occurredAt);
-  }
-
-  private openDatePicker(): void {
-    this.getUIContext().showDatePickerDialog({
-      start: new Date('2020-01-01'),
-      end: new Date('2035-12-31'),
-      selected: new Date(this.occurredAt),
-      onDateAccept: (value: Date) => {
-        this.occurredAt = DateUtils.combineDateWithTime(value, this.occurredAt);
-      }
-    });
-  }
-
-  private openTimePicker(): void {
-    this.getUIContext().showTimePickerDialog({
-      useMilitaryTime: true,
-      selected: new Date(this.occurredAt),
-      onAccept: (value: TimePickerResult) => {
-        this.occurredAt = DateUtils.combineTimeWithDate(this.occurredAt, value.hour, value.minute);
-      }
-    });
+  private openDateTimePicker(): void {
+    this.showDateTimePicker = true;
   }
 
   private async handlePrimarySubmit(keepOpen: boolean = false): Promise<void> {
@@ -253,7 +228,7 @@ export struct QuickRecordSheet {
         return;
       }
     } else if (this.selectedCategoryId <= 0) {
-      this.getUIContext().getPromptAction().showToast({ message: '请选择账单分类', duration: 1800 });
+      this.getUIContext().getPromptAction().showToast({ message: '请选择记账分类', duration: 1800 });
       return;
     }
 
@@ -278,6 +253,7 @@ export struct QuickRecordSheet {
       if (keepOpen && this.editingTransaction === null) {
         this.amountExpr = '0';
         this.noteText = '';
+        this.occurredAt = Date.now();
         await this.refreshRecentNotes();
         this.getUIContext().getPromptAction().showToast({
           message: '已记一笔，请继续记下一笔',
@@ -556,80 +532,50 @@ export struct QuickRecordSheet {
         .margin({ bottom: 6 })
       }
 
-      // 快捷日期（今天/昨天/自定义日期）与时间选择栏
-      Scroll() {
-        Row({ space: 6 }) {
-          Text('今天')
-            .fontSize(11)
-            .fontWeight(this.isSameDayAsOffset(0) ? FontWeight.Bold : FontWeight.Normal)
-            .fontColor(this.isSameDayAsOffset(0) ? Color.White : $r('app.color.text_secondary'))
-            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-            .borderRadius(12)
-            .backgroundColor(this.isSameDayAsOffset(0) ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-            .onClick(() => this.setDateByOffset(0))
-
-          Text('昨天')
-            .fontSize(11)
-            .fontWeight(this.isSameDayAsOffset(1) ? FontWeight.Bold : FontWeight.Normal)
-            .fontColor(this.isSameDayAsOffset(1) ? Color.White : $r('app.color.text_secondary'))
-            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-            .borderRadius(12)
-            .backgroundColor(this.isSameDayAsOffset(1) ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-            .onClick(() => this.setDateByOffset(1))
-
-          Row({ space: 4 }) {
-            Text('📅').fontSize(12)
-            Text(DateUtils.formatShortDate(this.occurredAt))
-              .fontSize(11)
-              .fontColor($r('app.color.text_primary'))
-          }
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .borderRadius(12)
-          .backgroundColor($r('app.color.bg_input'))
-          .onClick(() => this.openDatePicker())
-
-          Row({ space: 4 }) {
-            Text('⏰').fontSize(12)
-            Text(DateUtils.formatTimeHm(this.occurredAt))
-              .fontSize(11)
-              .fontColor($r('app.color.text_primary'))
-          }
-          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-          .borderRadius(12)
-          .backgroundColor($r('app.color.bg_input'))
-          .onClick(() => this.openTimePicker())
+      // 合并式日期时间选择（默认当日当时）+ 常用备注联想栏
+      Row({ space: 8 }) {
+        Row({ space: 5 }) {
+          Text('📅').fontSize(12)
+          Text(`${DateUtils.formatShortDate(this.occurredAt)} ${DateUtils.formatTimeHm(this.occurredAt)}`)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary'))
+          Text('▾')
+            .fontSize(10)
+            .fontColor($r('app.color.brand_primary'))
         }
-        .padding({ left: 16, right: 16 })
+        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+        .borderRadius(12)
+        .backgroundColor($r('app.color.bg_input'))
+        .alignItems(VerticalAlign.Center)
+        .onClick(() => this.openDateTimePicker())
+
+        if (this.recentNotes.length > 0) {
+          Scroll() {
+            Row({ space: 6 }) {
+              ForEach(this.recentNotes, (noteItem: string) => {
+                Text(noteItem)
+                  .fontSize(11)
+                  .fontColor(this.noteText === noteItem ? Color.White : $r('app.color.text_secondary'))
+                  .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+                  .borderRadius(11)
+                  .backgroundColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                  .maxLines(1)
+                  .onClick(() => {
+                    this.noteText = noteItem;
+                  })
+              }, (noteItem: string) => `rn_${noteItem}_${this.noteText === noteItem}`)
+            }
+          }
+          .scrollable(ScrollDirection.Horizontal)
+          .scrollBar(BarState.Off)
+          .layoutWeight(1)
+        }
       }
-      .scrollable(ScrollDirection.Horizontal)
-      .scrollBar(BarState.Off)
       .width('100%')
+      .padding({ left: 16, right: 16 })
       .margin({ bottom: 6 })
-
-      // 常用备注联想栏
-      if (this.recentNotes.length > 0) {
-        Scroll() {
-          Row({ space: 6 }) {
-            ForEach(this.recentNotes, (noteItem: string) => {
-              Text(noteItem)
-                .fontSize(11)
-                .fontColor(this.noteText === noteItem ? Color.White : $r('app.color.text_secondary'))
-                .padding({ left: 9, right: 9, top: 4, bottom: 4 })
-                .borderRadius(11)
-                .backgroundColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-                .maxLines(1)
-                .onClick(() => {
-                  this.noteText = noteItem;
-                })
-            }, (noteItem: string) => `rn_${noteItem}_${this.noteText === noteItem}`)
-          }
-          .padding({ left: 16, right: 16 })
-        }
-        .scrollable(ScrollDirection.Horizontal)
-        .scrollBar(BarState.Off)
-        .width('100%')
-        .margin({ bottom: 6 })
-      }
+      .alignItems(VerticalAlign.Center)
 
       // 备注输入行
       Row({ space: 8 }) {
@@ -712,6 +658,19 @@ export struct QuickRecordSheet {
           onDismiss: () => {
             this.showCategoryManager = false;
             this.reloadCategoriesAfterManage();
+          }
+        })
+      }
+
+      if (this.showDateTimePicker) {
+        DateTimeGridPickerModal({
+          initialTimestamp: this.occurredAt,
+          onConfirm: (ts: number) => {
+            this.occurredAt = ts;
+            this.showDateTimePicker = false;
+          },
+          onCancel: () => {
+            this.showDateTimePicker = false;
           }
         })
       }

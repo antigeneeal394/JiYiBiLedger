@@ -144,17 +144,23 @@ export class RdbHelper {
     await store.executeSql(DatabaseSchema.SQL_CREATE_CATEGORIES);
     await store.executeSql(DatabaseSchema.SQL_CREATE_TRANSACTIONS);
     await store.executeSql(DatabaseSchema.SQL_CREATE_BUDGETS);
+    await store.executeSql(DatabaseSchema.SQL_CREATE_RECURRING_RULES);
     await store.executeSql(DatabaseSchema.SQL_INDEX_TX_OCCURRED);
     await store.executeSql(DatabaseSchema.SQL_INDEX_TX_CATEGORY);
     await store.executeSql(DatabaseSchema.SQL_INDEX_TX_ACCOUNT);
     await store.executeSql(DatabaseSchema.SQL_INDEX_BUDGET_YM);
+    await store.executeSql(DatabaseSchema.SQL_INDEX_RECURRING_NEXT);
   }
 
   private async migrate(store: relationalStore.RdbStore, oldVersion: number, newVersion: number): Promise<void> {
     Logger.info('RdbHelper', `Migrating database from v${oldVersion} to v${newVersion}`);
-    // 预留后续版本增量迁移入口
-    if (oldVersion === 0 && newVersion >= 1) {
+    if (oldVersion < 1 && newVersion >= 1) {
       await this.createSchema(store);
+    }
+    if (oldVersion < 2 && newVersion >= 2) {
+      await store.executeSql(DatabaseSchema.SQL_CREATE_RECURRING_RULES);
+      await store.executeSql(DatabaseSchema.SQL_INDEX_RECURRING_NEXT);
+      Logger.info('RdbHelper', 'Migrated schema to v2 (recurring_rules)');
     }
   }
 

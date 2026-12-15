@@ -27,6 +27,22 @@
     {
       "name": "tab_profile",
       "value": "我的"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "记一笔账桌面卡片"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "提供本月支出、预算进度与一键记账桌面服务卡片"
+    },
+    {
+      "name": "widget_display_name",
+      "value": "记一笔账 · 月度支出"
+    },
+    {
+      "name": "widget_desc",
+      "value": "实时展示本月与今日支出、月度预算余量，一键直达快速记账"
     }
   ]
 }

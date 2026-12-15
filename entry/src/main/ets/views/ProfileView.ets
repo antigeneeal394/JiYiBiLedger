@@ -1,16 +1,21 @@
 import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { BackupFileService } from '../common/utils/BackupFileService';
+import { BackupSnapshot, BackupUtils } from '../common/utils/BackupUtils';
+import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
 import { CsvFileExporter } from '../common/utils/CsvFileExporter';
 import { DateUtils } from '../common/utils/DateUtils';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
+import { RecurringManageSheet } from '../components/RecurringManageSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
+import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、预算与分类管理入口、货币与隐私偏好、CSV 导出与数据维护
+ * 我的页：账本概览、预算/分类/周期账单管理、生物识别应用锁、JSON 备份恢复、CSV 导入导出与数据维护
  */
 @Component
 export struct ProfileView {
@@ -19,16 +24,22 @@ export struct ProfileView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_APP_LOCK_ENABLED) @Watch('onAppLockStorageChange') appLockEnabled: boolean = false;
 
   @State overview: LedgerOverview = new LedgerOverview();
+  @State recurringCount: number = 0;
   @State showBudgetSheet: boolean = false;
   @State showCategorySheet: boolean = false;
-  @State isExporting: boolean = false;
+  @State showRecurringSheet: boolean = false;
+  @State isBusy: boolean = false;
+  @State lockSwitchOn: boolean = false;
+  @State isTogglingLock: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private readonly currencyOptions: string[] = ['¥', '$', '€', '£', 'HK$'];
 
   aboutToAppear(): void {
+    this.lockSwitchOn = this.appLockEnabled;
     this.reloadOverview();
   }
 
@@ -36,11 +47,17 @@ export struct ProfileView {
     this.reloadOverview();
   }
 
+  onAppLockStorageChange(): void {
+    this.lockSwitchOn = this.appLockEnabled;
+  }
+
   private async reloadOverview(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
     this.overview = await this.repo.getLedgerOverview();
+    const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
+    this.recurringCount = rules.length;
   }
 
   private cycleCurrencySymbol(): void {
@@ -55,15 +72,52 @@ export struct ProfileView {
     });
   }
 
+  private async handleAppLockSwitchChange(targetOn: boolean): Promise<void> {
+    if (this.isTogglingLock || targetOn === this.appLockEnabled) {
+      return;
+    }
+    this.isTogglingLock = true;
+    this.lockSwitchOn = targetOn;
+    try {
+      if (!BiometricAuthHelper.isDeviceAuthSupported()) {
+        this.lockSwitchOn = this.appLockEnabled;
+        this.getUIContext().getPromptAction().showToast({
+          message: '请先在系统设置中录入指纹、人脸或锁屏密码',
+          duration: 2200
+        });
+        return;
+      }
+
+      const reason: string = targetOn ? '验证身份以开启隐私应用锁' : '验证身份以关闭隐私应用锁';
+      const verified: boolean = await BiometricAuthHelper.authenticate(reason);
+      if (verified) {
+        await PreferencesManager.getInstance().setAppLockEnabled(targetOn);
+        this.lockSwitchOn = targetOn;
+        this.getUIContext().getPromptAction().showToast({
+          message: targetOn ? '隐私应用锁已开启' : '隐私应用锁已关闭',
+          duration: 1800
+        });
+      } else {
+        this.lockSwitchOn = this.appLockEnabled;
+        this.getUIContext().getPromptAction().showToast({
+          message: '身份验证未通过，设置未更改',
+          duration: 1800
+        });
+      }
+    } finally {
+      this.isTogglingLock = false;
+    }
+  }
+
   private async exportAllToCsv(): Promise<void> {
-    if (this.isExporting) {
+    if (this.isBusy) {
       return;
     }
     if (!RdbHelper.getInstance().isReady()) {
       this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
       return;
     }
-    this.isExporting = true;
+    this.isBusy = true;
     try {
       const overview: LedgerOverview = await this.repo.getLedgerOverview();
       if (overview.totalRecordCount === 0) {
@@ -82,7 +136,114 @@ export struct ProfileView {
       const msg: string = err instanceof Error ? err.message : '导出失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
     } finally {
-      this.isExporting = false;
+      this.isBusy = false;
+    }
+  }
+
+  private async exportJsonBackup(): Promise<void> {
+    if (this.isBusy) {
+      return;
+    }
+    if (!RdbHelper.getInstance().isReady()) {
+      this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
+      return;
+    }
+    this.isBusy = true;
+    try {
+      const jsonContent: string = await this.repo.exportBackupJson();
+      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const dateStr: string = DateUtils.formatDateKey(Date.now()).replace(/-/g, '');
+      const fileName: string = `记一笔账_全量备份_${dateStr}.json`;
+      const saved: boolean = await BackupFileService.saveJsonBackup(context, fileName, jsonContent);
+      if (saved) {
+        this.getUIContext().getPromptAction().showToast({ message: `已保存全量备份 ${fileName}`, duration: 2000 });
+      }
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '导出备份失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
+  private async importJsonBackup(): Promise<void> {
+    if (this.isBusy) {
+      return;
+    }
+    if (!RdbHelper.getInstance().isReady()) {
+      this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
+      return;
+    }
+    this.isBusy = true;
+    try {
+      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const content: string | null = await BackupFileService.pickAndReadJsonBackup(context);
+      if (content === null) {
+        return;
+      }
+      const preview: BackupSnapshot = BackupUtils.parseBackup(content);
+      this.getUIContext().showAlertDialog({
+        title: '确认恢复全量备份',
+        message:
+          `检测到备份包含 ${preview.accounts.length} 个账户、${preview.categories.length} 个分类、` +
+          `${preview.transactions.length} 笔账单、${preview.recurringRules.length} 条周期规则。` +
+          `恢复将覆盖当前本机账本，是否继续？`,
+        autoCancel: true,
+        alignment: DialogAlignment.Center,
+        primaryButton: { value: '取消', action: () => {} },
+        secondaryButton: {
+          value: '立即恢复',
+          fontColor: '#0F9D7A',
+          action: () => {
+            this.repo.restoreFromBackupJson(content).then((txCount: number) => {
+              this.getUIContext().getPromptAction().showToast({
+                message: `备份恢复成功（共 ${txCount} 笔账单）`,
+                duration: 2200
+              });
+            }).catch((err: Error) => {
+              this.getUIContext().getPromptAction().showToast({
+                message: err.message || '恢复失败',
+                duration: 2200
+              });
+            });
+          }
+        }
+      });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '读取备份文件失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
+  private async importCsvBills(): Promise<void> {
+    if (this.isBusy) {
+      return;
+    }
+    if (!RdbHelper.getInstance().isReady()) {
+      this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
+      return;
+    }
+    this.isBusy = true;
+    try {
+      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const csvText: string | null = await BackupFileService.pickAndReadCsvStatement(context);
+      if (csvText === null) {
+        return;
+      }
+      const res: CsvImportResult = await this.repo.importFromCsvText(csvText);
+      this.getUIContext().getPromptAction().showToast({
+        message:
+          `[${res.detectedSource}] 导入 ${res.importedCount} 笔` +
+          (res.skippedDuplicateCount > 0 ? `，跳过重复 ${res.skippedDuplicateCount} 笔` : ''),
+        duration: 2600
+      });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '导入 CSV 失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2400 });
+    } finally {
+      this.isBusy = false;
     }
   }
 
@@ -97,7 +258,7 @@ export struct ProfileView {
   private confirmClearAllBills(): void {
     this.getUIContext().showAlertDialog({
       title: '清空全部账单',
-      message: '将删除所有历史收支与转账记录，并自动回滚各账户余额。账户与分类配置会保留。确认继续？',
+      message: '将删除所有历史收支与转账记录，并自动回滚各账户余额。账户、分类与周期规则会保留。确认继续？',
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: {
@@ -132,6 +293,15 @@ export struct ProfileView {
     CategoryManageSheet({
       onDismiss: () => {
         this.showCategorySheet = false;
+      }
+    })
+  }
+
+  @Builder
+  private buildRecurringSheetContent() {
+    RecurringManageSheet({
+      onDismiss: () => {
+        this.showRecurringSheet = false;
       }
     })
   }
@@ -263,10 +433,15 @@ export struct ProfileView {
             colors: [['#0B8769', 0.0], ['#12B588', 1.0]]
           })
 
-          // 账本设置卡片
+          // 账本设置与安全卡片
           Column() {
             this.buildMenuRow('🎯', '月度预算管理', '设置月度总预算与分类专项预算', '', () => {
               this.showBudgetSheet = true;
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+
+            this.buildMenuRow('🔁', '周期固定账单', '房租、月薪、会员订阅到期自动入账', `${this.recurringCount} 条`, () => {
+              this.showRecurringSheet = true;
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
 
@@ -281,7 +456,31 @@ export struct ProfileView {
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
 
             Row({ space: 12 }) {
-              Text('🔒').fontSize(20)
+              Text('🔐').fontSize(20)
+              Column({ space: 2 }) {
+                Text('隐私应用锁')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                Text('进入账本前通过指纹、人脸或系统锁屏密码解锁')
+                  .fontSize(12)
+                  .fontColor($r('app.color.text_tertiary'))
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+
+              Toggle({ type: ToggleType.Switch, isOn: this.lockSwitchOn })
+                .selectedColor($r('app.color.brand_primary'))
+                .onChange((isOn: boolean) => {
+                  this.handleAppLockSwitchChange(isOn);
+                })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+
+            Row({ space: 12 }) {
+              Text('🙈').fontSize(20)
               Column({ space: 2 }) {
                 Text('金额隐私隐藏模式')
                   .fontSize(15)
@@ -313,20 +512,53 @@ export struct ProfileView {
             backgroundColor: $r('app.color.bg_card')
           })
 
-          // 数据管理卡片
+          // 数据迁移与备份卡片
           Column() {
+            this.buildMenuRow(
+              '💾',
+              '导出全量备份（JSON）',
+              '完整备份账户、分类、预算、周期规则与全部账单',
+              this.isBusy ? '处理中...' : '',
+              () => {
+                this.exportJsonBackup();
+              }
+            )
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+
+            this.buildMenuRow(
+              '♻️',
+              '从 JSON 备份恢复',
+              '换机或重装后一键完整还原历史账本',
+              '',
+              () => {
+                this.importJsonBackup();
+              }
+            )
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+
+            this.buildMenuRow(
+              '📥',
+              '导入 CSV 账单（微信 / 支付宝）',
+              '自动识别记一笔账、微信与支付宝账单，智能分类并去重',
+              '',
+              () => {
+                this.importCsvBills();
+              }
+            )
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+
             this.buildMenuRow(
               '📤',
               '导出账单为 CSV',
               '调用系统文件选择器保存，支持 Excel 直接打开',
-              this.isExporting ? '导出中...' : '',
+              '',
               () => {
                 this.exportAllToCsv();
               }
             )
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
 
-            this.buildMenuRow('✨', '生成本月演示账单', '一键写入 12 笔样例数据，快速体验图表与预算', '', () => {
+            this.buildMenuRow('✨', '生成本月演示账单', '一键写入 12 笔样例数据，快速体验图表与日历', '', () => {
               this.seedSampleBills();
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
@@ -338,6 +570,25 @@ export struct ProfileView {
           .width('100%')
           .borderRadius(16)
           .backgroundColor($r('app.color.bg_card'))
+          .bindSheet($$this.showRecurringSheet, this.buildRecurringSheetContent(), {
+            height: SheetSize.LARGE,
+            showClose: false,
+            dragBar: true,
+            backgroundColor: $r('app.color.bg_card')
+          })
+
+          // 桌面卡片使用提示
+          Row({ space: 8 }) {
+            Text('🧩').fontSize(15)
+            Text('长按桌面《记一笔账》图标 → 服务卡片，可添加 2×2 或 2×4 月度支出卡片，一键直达记一笔。')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .padding(12)
+          .borderRadius(12)
+          .backgroundColor($r('app.color.brand_primary_soft'))
 
           // 关于信息
           Column({ space: 4 }) {
@@ -350,7 +601,7 @@ export struct ProfileView {
               .fontColor($r('app.color.text_tertiary'))
           }
           .width('100%')
-          .padding({ top: 10, bottom: 16 })
+          .padding({ top: 8, bottom: 16 })
           .alignItems(HorizontalAlign.Center)
         }
         .width('100%')

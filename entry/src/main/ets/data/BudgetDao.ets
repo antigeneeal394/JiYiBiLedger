@@ -12,6 +12,24 @@ export class BudgetDao {
     return RdbHelper.getInstance().getStore();
   }
 
+  public async getAllBudgets(): Promise<BudgetItem[]> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
+    predicates.orderByAsc('year_month').orderByAsc('category_id');
+
+    const resultSet: relationalStore.ResultSet = await store.query(predicates);
+    const list: BudgetItem[] = [];
+    try {
+      while (resultSet.goToNextRow()) {
+        list.push(this.parseRow(resultSet));
+      }
+    } finally {
+      resultSet.close();
+    }
+    return list;
+  }
+
   public async getBudgetsForMonth(yearMonth: string): Promise<BudgetItem[]> {
     const store: relationalStore.RdbStore = this.getStore();
     const predicates: relationalStore.RdbPredicates =

@@ -2,11 +2,13 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
+import { LedgerCalendarView } from '../components/LedgerCalendarView';
 import { TransactionDetailSheet } from '../components/TransactionDetailSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 import { BudgetProgress } from '../model/BudgetModel';
+import { CalendarDayCell } from '../model/RecurringModel';
 import {
   DailyTransactionGroup,
   TransactionFilter,
@@ -15,7 +17,7 @@ import {
 } from '../model/TransactionModel';
 
 /**
- * 首页：收支明细、月度汇总、预算进度与快捷筛选
+ * 首页：收支明细、月度汇总、预算进度、记账日历与快捷筛选
  */
 @Component
 export struct LedgerHomeView {
@@ -31,6 +33,9 @@ export struct LedgerHomeView {
   @State currentMonth: number = new Date().getMonth() + 1;
   @State selectedTypeFilter: number = -1; // -1 全部
   @State searchKeyword: string = '';
+  @State isCalendarMode: boolean = false;
+  @State selectedDateKey: string = '';
+  @State calendarCells: CalendarDayCell[] = [];
   @State monthlyExpense: number = 0;
   @State monthlyIncome: number = 0;
   @State dailyGroups: DailyTransactionGroup[] = [];
@@ -82,8 +87,20 @@ export struct LedgerHomeView {
       activeFilter.transactionType = this.selectedTypeFilter;
       activeFilter.keyword = this.searchKeyword;
       const filtered: TransactionItem[] = await this.repo.getMonthlyTransactions(activeFilter);
-      this.dailyGroups = this.repo.groupTransactionsByDay(filtered);
 
+      let displayItems: TransactionItem[] = filtered;
+      if (this.isCalendarMode && this.selectedDateKey.length > 0) {
+        const byDate: TransactionItem[] = [];
+        for (let i: number = 0; i < filtered.length; i++) {
+          if (DateUtils.formatDateKey(filtered[i].occurredAt) === this.selectedDateKey) {
+            byDate.push(filtered[i]);
+          }
+        }
+        displayItems = byDate;
+      }
+
+      this.dailyGroups = this.repo.groupTransactionsByDay(displayItems);
+      this.calendarCells = await this.repo.getMonthCalendarCells(this.currentYear, this.currentMonth);
       this.budgetProgress = await this.repo.getMonthlyBudgetProgress(this.currentYear, this.currentMonth);
     } finally {
       this.isLoading = false;
@@ -102,6 +119,7 @@ export struct LedgerHomeView {
     }
     this.currentYear = targetYear;
     this.currentMonth = targetMonth;
+    this.selectedDateKey = '';
     this.reloadData();
   }
 
@@ -473,24 +491,84 @@ export struct LedgerHomeView {
         }
         .width('100%')
 
-        Row({ space: 8 }) {
-          this.buildFilterChip('全部', -1)
-          this.buildFilterChip('支出', TransactionType.EXPENSE)
-          this.buildFilterChip('收入', TransactionType.INCOME)
-          this.buildFilterChip('转账', TransactionType.TRANSFER)
+        Row() {
+          Row({ space: 6 }) {
+            this.buildFilterChip('全部', -1)
+            this.buildFilterChip('支出', TransactionType.EXPENSE)
+            this.buildFilterChip('收入', TransactionType.INCOME)
+            this.buildFilterChip('转账', TransactionType.TRANSFER)
+          }
+
+          Row({ space: 2 }) {
+            Text('列表')
+              .fontSize(11)
+              .fontWeight(!this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
+              .fontColor(!this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
+              .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+              .borderRadius(12)
+              .backgroundColor(!this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
+              .onClick(() => {
+                if (this.isCalendarMode) {
+                  this.isCalendarMode = false;
+                  this.selectedDateKey = '';
+                  this.reloadData();
+                }
+              })
+
+            Text('日历')
+              .fontSize(11)
+              .fontWeight(this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
+              .fontColor(this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
+              .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+              .borderRadius(12)
+              .backgroundColor(this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
+              .onClick(() => {
+                if (!this.isCalendarMode) {
+                  this.isCalendarMode = true;
+                  this.reloadData();
+                }
+              })
+          }
+          .padding(2)
+          .borderRadius(14)
+          .backgroundColor($r('app.color.bg_card'))
         }
         .width('100%')
+        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 12, bottom: 8 })
+
+      if (this.isCalendarMode) {
+        Column() {
+          LedgerCalendarView({
+            cells: this.calendarCells,
+            selectedDateKey: this.selectedDateKey,
+            hideAmount: this.hideAmount,
+            onSelectDate: (dateKey: string) => {
+              this.selectedDateKey = dateKey;
+              this.reloadData();
+            }
+          })
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, bottom: 8 })
+      }
 
       // 账单明细列表
       if (this.dailyGroups.length === 0) {
         Column({ space: 12 }) {
           Text('📒')
             .fontSize(48)
-            .margin({ top: 36 })
-          Text(this.searchKeyword.length > 0 || this.selectedTypeFilter >= 0 ? '没有符合筛选条件的账单' : '本月暂无记账记录')
+            .margin({ top: this.isCalendarMode ? 12 : 36 })
+          Text(
+            this.selectedDateKey.length > 0
+              ? `${this.selectedDateKey} 当日暂无账单`
+              : (this.searchKeyword.length > 0 || this.selectedTypeFilter >= 0
+                ? '没有符合筛选条件的账单'
+                : '本月暂无记账记录')
+          )
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_secondary'))
@@ -510,7 +588,7 @@ export struct LedgerHomeView {
                 this.onRequestQuickRecord(TransactionType.EXPENSE);
               })
 
-            if (this.searchKeyword.length === 0 && this.selectedTypeFilter < 0) {
+            if (this.searchKeyword.length === 0 && this.selectedTypeFilter < 0 && this.selectedDateKey.length === 0) {
               Button('体验演示账单')
                 .height(38)
                 .padding({ left: 16, right: 16 })

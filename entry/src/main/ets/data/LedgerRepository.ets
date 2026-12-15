@@ -1,11 +1,29 @@
+import { relationalStore } from '@kit.ArkData';
 import { AppConstants } from '../common/constants/AppConstants';
+import { DatabaseSchema } from '../common/constants/DatabaseSchema';
+import {
+  BackupAccountRecord,
+  BackupBudgetRecord,
+  BackupCategoryRecord,
+  BackupRecurringRecord,
+  BackupSnapshot,
+  BackupTransactionRecord,
+  BackupUtils
+} from '../common/utils/BackupUtils';
 import { CsvFormatter, CsvTransactionRow } from '../common/utils/CsvFormatter';
+import { CsvImportParser, ParsedCsvBatch, ParsedCsvTransaction } from '../common/utils/CsvImportParser';
 import { DateUtils, TimeRange } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { Logger } from '../common/utils/Logger';
-import { AccountItem, AccountSummary } from '../model/AccountModel';
+import { AccountItem, AccountSummary, AccountType } from '../model/AccountModel';
 import { BudgetItem, BudgetProgress } from '../model/BudgetModel';
 import { CategoryItem } from '../model/CategoryModel';
+import {
+  CalendarDayCell,
+  CsvImportResult,
+  RecurringRuleItem,
+  WidgetSummaryData
+} from '../model/RecurringModel';
 import { CategoryStatItem, LedgerOverview, PeriodStatistics, TrendPoint } from '../model/StatisticsModel';
 import {
   DailyTransactionGroup,
@@ -18,6 +36,8 @@ import { AccountDao } from './AccountDao';
 import { BudgetDao } from './BudgetDao';
 import { CategoryDao } from './CategoryDao';
 import { PreferencesManager } from './PreferencesManager';
+import { RdbHelper } from './RdbHelper';
+import { RecurringDao } from './RecurringDao';
 import { TransactionDao } from './TransactionDao';
 
 interface SampleBillSpec {
@@ -33,7 +53,7 @@ interface SampleBillSpec {
 }
 
 /**
- * 账本业务仓库门面：封装全部读写、分组聚合、预算计算、图表统计与 CSV 导出
+ * 账本业务仓库门面：封装全部读写、分组聚合、预算计算、图表统计、周期账单、备份恢复与 CSV 导入导出
  */
 export class LedgerRepository {
   private static instance: LedgerRepository = new LedgerRepository();
@@ -41,6 +61,8 @@ export class LedgerRepository {
   private categoryDao: CategoryDao = new CategoryDao();
   private budgetDao: BudgetDao = new BudgetDao();
   private transactionDao: TransactionDao = new TransactionDao();
+  private recurringDao: RecurringDao = new RecurringDao();
+  private onDataChangedHook: (() => void) | null = null;
 
   private constructor() {}
 
@@ -48,12 +70,23 @@ export class LedgerRepository {
     return LedgerRepository.instance;
   }
 
+  public setOnDataChangedHook(hook: (() => void) | null): void {
+    this.onDataChangedHook = hook;
+  }
+
   /**
-   * 触发全局数据版本号递增，驱动所有活跃视图响应式刷新
+   * 触发全局数据版本号递增，驱动所有活跃视图响应式刷新，并通知外部同步钩子（如桌面卡片）
    */
   public notifyDataChanged(): void {
     const current: number = AppStorage.get<number>(AppConstants.KEY_DATA_VERSION) ?? 0;
     AppStorage.setOrCreate<number>(AppConstants.KEY_DATA_VERSION, current + 1);
+    if (this.onDataChangedHook !== null) {
+      try {
+        this.onDataChangedHook();
+      } catch (err) {
+        Logger.warn('LedgerRepository', `onDataChangedHook failed: ${err instanceof Error ? err.message : ''}`);
+      }
+    }
   }
 
   // ==================== 账户管理 ====================
@@ -540,6 +573,612 @@ export class LedgerRepository {
   public async clearAllTransactions(): Promise<void> {
     await this.transactionDao.clearAllWithBalanceRollback();
     this.notifyDataChanged();
+  }
+
+  // ==================== 下钻查询、日历聚合与常用备注 ====================
+
+  public async getAccountTransactions(accountId: number): Promise<TransactionItem[]> {
+    const rawList: TransactionItem[] = await this.transactionDao.getAllTransactions();
+    const matched: TransactionItem[] = [];
+    for (let i: number = 0; i < rawList.length; i++) {
+      const tx: TransactionItem = rawList[i];
+      if (tx.accountId === accountId || tx.toAccountId === accountId) {
+        matched.push(tx);
+      }
+    }
+    return await this.enrichTransactions(matched);
+  }
+
+  public async getCategoryPeriodTransactions(
+    isYearly: boolean,
+    year: number,
+    month: number,
+    targetType: TransactionType,
+    categoryId: number
+  ): Promise<TransactionItem[]> {
+    const range: TimeRange = isYearly
+      ? DateUtils.getYearRange(year)
+      : DateUtils.getMonthRange(year, month);
+    const rawList: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    const matched: TransactionItem[] = [];
+    for (let i: number = 0; i < rawList.length; i++) {
+      const tx: TransactionItem = rawList[i];
+      if (tx.transactionType === targetType && tx.categoryId === categoryId) {
+        matched.push(tx);
+      }
+    }
+    return await this.enrichTransactions(matched);
+  }
+
+  public async getMonthCalendarCells(year: number, month: number): Promise<CalendarDayCell[]> {
+    const range: TimeRange = DateUtils.getMonthRange(year, month);
+    const txs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    const expenseByDay: Map<string, number> = new Map<string, number>();
+    const incomeByDay: Map<string, number> = new Map<string, number>();
+    const countByDay: Map<string, number> = new Map<string, number>();
+
+    for (let i: number = 0; i < txs.length; i++) {
+      const tx: TransactionItem = txs[i];
+      const key: string = DateUtils.formatDateKey(tx.occurredAt);
+      countByDay.set(key, (countByDay.get(key) ?? 0) + 1);
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        expenseByDay.set(key, FormatUtils.roundCurrency((expenseByDay.get(key) ?? 0) + tx.amount));
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        incomeByDay.set(key, FormatUtils.roundCurrency((incomeByDay.get(key) ?? 0) + tx.amount));
+      }
+    }
+    return DateUtils.buildMonthCalendarCells(year, month, expenseByDay, incomeByDay, countByDay);
+  }
+
+  /**
+   * 获取最近常用备注（优先同分类近期备注，不足时补充全局近期备注）
+   */
+  public async getRecentNotes(categoryId: number, limit: number = 8): Promise<string[]> {
+    const allTx: TransactionItem[] = await this.transactionDao.getAllTransactions();
+    const notes: string[] = [];
+    const seen: Set<string> = new Set<string>();
+
+    if (categoryId > 0) {
+      for (let i: number = 0; i < allTx.length && notes.length < limit; i++) {
+        const tx: TransactionItem = allTx[i];
+        const note: string = tx.note.trim();
+        if (tx.categoryId === categoryId && note.length > 0 && !seen.has(note)) {
+          seen.add(note);
+          notes.push(note);
+        }
+      }
+    }
+
+    for (let i: number = 0; i < allTx.length && notes.length < limit; i++) {
+      const note: string = allTx[i].note.trim();
+      if (note.length > 0 && !seen.has(note)) {
+        seen.add(note);
+        notes.push(note);
+      }
+    }
+    return notes;
+  }
+
+  // ==================== 周期固定账单 ====================
+
+  public async getRecurringRules(): Promise<RecurringRuleItem[]> {
+    const rawRules: RecurringRuleItem[] = await this.recurringDao.getAllRules();
+    return await this.enrichRecurringRules(rawRules);
+  }
+
+  public async saveRecurringRule(rule: RecurringRuleItem): Promise<number> {
+    if (rule.title.trim().length === 0) {
+      throw new Error('请输入周期账单名称');
+    }
+    if (!Number.isFinite(rule.amount) || rule.amount <= 0) {
+      throw new Error('周期账单金额必须大于 0');
+    }
+    if (rule.accountId <= 0) {
+      throw new Error('请选择扣款/入账账户');
+    }
+    if (rule.nextRunAt <= 0) {
+      rule.nextRunAt = DateUtils.computeNextRecurringRun(
+        rule.frequency,
+        rule.dayOfPeriod,
+        Date.now(),
+        false
+      );
+    }
+
+    let id: number = rule.id;
+    if (rule.id > 0) {
+      await this.recurringDao.updateRule(rule);
+    } else {
+      id = await this.recurringDao.insertRule(rule);
+    }
+    this.notifyDataChanged();
+    return id;
+  }
+
+  public async toggleRecurringRule(ruleId: number, enabled: boolean): Promise<void> {
+    const existing: RecurringRuleItem | null = await this.recurringDao.getById(ruleId);
+    if (existing === null) {
+      return;
+    }
+    const now: number = Date.now();
+    if (enabled && existing.nextRunAt <= now) {
+      const freshNext: number = DateUtils.computeNextRecurringRun(
+        existing.frequency,
+        existing.dayOfPeriod,
+        now,
+        false
+      );
+      await this.recurringDao.setEnabled(ruleId, true, freshNext);
+    } else {
+      await this.recurringDao.setEnabled(ruleId, enabled);
+    }
+    this.notifyDataChanged();
+  }
+
+  public async deleteRecurringRule(ruleId: number): Promise<void> {
+    await this.recurringDao.deleteRule(ruleId);
+    this.notifyDataChanged();
+  }
+
+  /**
+   * 立即手动执行一次指定周期账单入账
+   */
+  public async triggerRecurringRuleNow(ruleId: number): Promise<number> {
+    const rule: RecurringRuleItem | null = await this.recurringDao.getById(ruleId);
+    if (rule === null) {
+      throw new Error('未找到对应的周期账单规则');
+    }
+    const now: number = Date.now();
+    const tx: TransactionItem = new TransactionItem();
+    tx.transactionType = rule.transactionType;
+    tx.amount = rule.amount;
+    tx.categoryId = rule.categoryId;
+    tx.accountId = rule.accountId;
+    tx.toAccountId = rule.toAccountId;
+    tx.note = rule.note.trim().length > 0 ? rule.note.trim() : `[周期] ${rule.title}`;
+    tx.occurredAt = now;
+
+    const txId: number = await this.transactionDao.insertWithBalanceSync(tx);
+    if (rule.nextRunAt <= now) {
+      const nextRun: number = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, now, false);
+      await this.recurringDao.updateNextRunAt(rule.id, nextRun);
+    }
+    this.notifyDataChanged();
+    return txId;
+  }
+
+  /**
+   * 检查并自动入账所有已到期的启用周期规则（单条规则最多补录 12 期防止异常死循环）
+   */
+  public async processDueRecurringRules(nowMs: number = Date.now()): Promise<number> {
+    const dueRules: RecurringRuleItem[] = await this.recurringDao.queryDueRules(nowMs);
+    if (dueRules.length === 0) {
+      return 0;
+    }
+
+    let postedCount: number = 0;
+    const maxCatchUpCycles: number = 12;
+
+    for (let i: number = 0; i < dueRules.length; i++) {
+      const rule: RecurringRuleItem = dueRules[i];
+      let scheduledAt: number = rule.nextRunAt;
+      let cycles: number = 0;
+
+      while (scheduledAt > 0 && scheduledAt <= nowMs && cycles < maxCatchUpCycles) {
+        const tx: TransactionItem = new TransactionItem();
+        tx.transactionType = rule.transactionType;
+        tx.amount = rule.amount;
+        tx.categoryId = rule.categoryId;
+        tx.accountId = rule.accountId;
+        tx.toAccountId = rule.toAccountId;
+        tx.note = rule.note.trim().length > 0 ? rule.note.trim() : `[周期自动] ${rule.title}`;
+        tx.occurredAt = scheduledAt;
+
+        await this.transactionDao.insertWithBalanceSync(tx);
+        postedCount++;
+        cycles++;
+
+        const nextAt: number = DateUtils.computeNextRecurringRun(
+          rule.frequency,
+          rule.dayOfPeriod,
+          scheduledAt,
+          false
+        );
+        if (nextAt <= scheduledAt) {
+          scheduledAt = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false);
+          break;
+        }
+        scheduledAt = nextAt;
+      }
+
+      if (scheduledAt <= nowMs) {
+        scheduledAt = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false);
+      }
+      await this.recurringDao.updateNextRunAt(rule.id, scheduledAt);
+    }
+
+    if (postedCount > 0) {
+      this.notifyDataChanged();
+      Logger.info('LedgerRepository', `Auto-posted ${postedCount} recurring bills`);
+    }
+    return postedCount;
+  }
+
+  // ==================== JSON 全量备份与恢复 ====================
+
+  public async exportBackupJson(): Promise<string> {
+    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
+    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
+    const budgets: BudgetItem[] = await this.budgetDao.getAllBudgets();
+    const transactions: TransactionItem[] = await this.transactionDao.getAllTransactions();
+    const recurringRules: RecurringRuleItem[] = await this.recurringDao.getAllRules();
+
+    const snapshot: BackupSnapshot = BackupUtils.createSnapshot(
+      accounts,
+      categories,
+      budgets,
+      transactions,
+      recurringRules
+    );
+    return BackupUtils.serializeBackup(snapshot);
+  }
+
+  /**
+   * 在单个 SQLite 事务内原子恢复完整账本快照（失败自动回滚，不破坏原数据）
+   */
+  public async restoreFromBackupJson(jsonText: string): Promise<number> {
+    const snapshot: BackupSnapshot = BackupUtils.parseBackup(jsonText);
+    const store: relationalStore.RdbStore = RdbHelper.getInstance().getStore();
+
+    store.beginTransaction();
+    try {
+      await store.executeSql(`DELETE FROM ${DatabaseSchema.TABLE_TRANSACTIONS}`);
+      await store.executeSql(`DELETE FROM ${DatabaseSchema.TABLE_BUDGETS}`);
+      await store.executeSql(`DELETE FROM ${DatabaseSchema.TABLE_RECURRING_RULES}`);
+      await store.executeSql(`DELETE FROM ${DatabaseSchema.TABLE_CATEGORIES}`);
+      await store.executeSql(`DELETE FROM ${DatabaseSchema.TABLE_ACCOUNTS}`);
+
+      for (let i: number = 0; i < snapshot.accounts.length; i++) {
+        const a: BackupAccountRecord = snapshot.accounts[i];
+        const bucket: relationalStore.ValuesBucket = {
+          'id': a.id,
+          'name': a.name,
+          'account_type': a.accountType,
+          'balance': FormatUtils.roundCurrency(a.balance),
+          'icon': a.icon,
+          'color': a.color,
+          'include_in_net_worth': a.includeInNetWorth ? 1 : 0,
+          'note': a.note,
+          'sort_order': a.sortOrder,
+          'created_at': a.createdAt
+        };
+        await store.insert(DatabaseSchema.TABLE_ACCOUNTS, bucket);
+      }
+
+      for (let i: number = 0; i < snapshot.categories.length; i++) {
+        const c: BackupCategoryRecord = snapshot.categories[i];
+        const bucket: relationalStore.ValuesBucket = {
+          'id': c.id,
+          'name': c.name,
+          'transaction_type': c.transactionType,
+          'icon': c.icon,
+          'color': c.color,
+          'is_preset': c.isPreset ? 1 : 0,
+          'sort_order': c.sortOrder
+        };
+        await store.insert(DatabaseSchema.TABLE_CATEGORIES, bucket);
+      }
+
+      for (let i: number = 0; i < snapshot.budgets.length; i++) {
+        const b: BackupBudgetRecord = snapshot.budgets[i];
+        const bucket: relationalStore.ValuesBucket = {
+          'id': b.id,
+          'year_month': b.yearMonth,
+          'category_id': b.categoryId,
+          'amount': FormatUtils.roundCurrency(b.amount),
+          'updated_at': b.updatedAt
+        };
+        await store.insert(DatabaseSchema.TABLE_BUDGETS, bucket);
+      }
+
+      for (let i: number = 0; i < snapshot.transactions.length; i++) {
+        const t: BackupTransactionRecord = snapshot.transactions[i];
+        const bucket: relationalStore.ValuesBucket = {
+          'id': t.id,
+          'transaction_type': t.transactionType,
+          'amount': FormatUtils.roundCurrency(t.amount),
+          'category_id': t.categoryId,
+          'account_id': t.accountId,
+          'to_account_id': t.toAccountId,
+          'note': t.note,
+          'occurred_at': t.occurredAt,
+          'created_at': t.createdAt,
+          'updated_at': t.updatedAt
+        };
+        await store.insert(DatabaseSchema.TABLE_TRANSACTIONS, bucket);
+      }
+
+      for (let i: number = 0; i < snapshot.recurringRules.length; i++) {
+        const r: BackupRecurringRecord = snapshot.recurringRules[i];
+        const bucket: relationalStore.ValuesBucket = {
+          'id': r.id,
+          'title': r.title,
+          'transaction_type': r.transactionType,
+          'amount': FormatUtils.roundCurrency(r.amount),
+          'category_id': r.categoryId,
+          'account_id': r.accountId,
+          'to_account_id': r.toAccountId,
+          'note': r.note,
+          'frequency': r.frequency,
+          'day_of_period': r.dayOfPeriod,
+          'next_run_at': r.nextRunAt,
+          'enabled': r.enabled ? 1 : 0,
+          'created_at': r.createdAt
+        };
+        await store.insert(DatabaseSchema.TABLE_RECURRING_RULES, bucket);
+      }
+
+      store.commit();
+    } catch (err) {
+      store.rollBack();
+      throw new Error(err instanceof Error ? err.message : '恢复账本备份失败');
+    }
+
+    this.notifyDataChanged();
+    Logger.info('LedgerRepository', `Restored backup with ${snapshot.transactions.length} transactions`);
+    return snapshot.transactions.length;
+  }
+
+  // ==================== CSV 账单导入（标准/微信/支付宝） ====================
+
+  public async importFromCsvText(csvText: string): Promise<CsvImportResult> {
+    const batch: ParsedCsvBatch = CsvImportParser.parseStatement(csvText);
+    const result: CsvImportResult = new CsvImportResult();
+    result.detectedSource = batch.detectedSource;
+    result.skippedInvalidCount = batch.skippedInvalidCount;
+
+    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
+    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
+    if (accounts.length === 0 || categories.length === 0) {
+      throw new Error('请先确保账本内存在可用账户与分类');
+    }
+
+    const existingTxs: TransactionItem[] = await this.transactionDao.getAllTransactions();
+    const fingerprints: Set<string> = new Set<string>();
+    for (let i: number = 0; i < existingTxs.length; i++) {
+      const tx: TransactionItem = existingTxs[i];
+      fingerprints.add(CsvImportParser.buildFingerprint(tx.occurredAt, tx.transactionType, tx.amount, tx.note));
+    }
+
+    for (let i: number = 0; i < batch.rows.length; i++) {
+      const row: ParsedCsvTransaction = batch.rows[i];
+      const fp: string = CsvImportParser.buildFingerprint(
+        row.occurredAt,
+        row.transactionType,
+        row.amount,
+        row.note
+      );
+      if (fingerprints.has(fp)) {
+        result.skippedDuplicateCount++;
+        continue;
+      }
+
+      const accountId: number = this.matchAccountId(accounts, row.accountHint, batch.detectedSource, -1);
+      let toAccountId: number = 0;
+      let categoryId: number = 0;
+
+      if (row.transactionType === TransactionType.TRANSFER) {
+        toAccountId = this.matchAccountId(accounts, row.toAccountHint, batch.detectedSource, accountId);
+        if (toAccountId <= 0 || toAccountId === accountId) {
+          result.skippedInvalidCount++;
+          continue;
+        }
+      } else {
+        categoryId = this.matchCategoryId(categories, row.transactionType, row.categoryHint, row.note);
+      }
+
+      const tx: TransactionItem = new TransactionItem();
+      tx.transactionType = row.transactionType;
+      tx.amount = row.amount;
+      tx.categoryId = categoryId;
+      tx.accountId = accountId;
+      tx.toAccountId = toAccountId;
+      tx.note = row.note;
+      tx.occurredAt = row.occurredAt;
+
+      await this.transactionDao.insertWithBalanceSync(tx);
+      fingerprints.add(fp);
+      result.importedCount++;
+    }
+
+    if (result.importedCount > 0) {
+      this.notifyDataChanged();
+      Logger.info('LedgerRepository', `Imported ${result.importedCount} bills from ${result.detectedSource}`);
+    }
+    return result;
+  }
+
+  // ==================== 桌面卡片数据快照 ====================
+
+  public async getWidgetSummaryData(nowMs: number = Date.now()): Promise<WidgetSummaryData> {
+    const now: Date = new Date(nowMs);
+    const year: number = now.getFullYear();
+    const month: number = now.getMonth() + 1;
+    const todayKey: string = DateUtils.formatDateKey(nowMs);
+    const symbol: string = await PreferencesManager.getInstance().getCurrencySymbol();
+
+    const range: TimeRange = DateUtils.getMonthRange(year, month);
+    const monthTxs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    let monthExpense: number = 0;
+    let todayExpense: number = 0;
+
+    for (let i: number = 0; i < monthTxs.length; i++) {
+      const tx: TransactionItem = monthTxs[i];
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        monthExpense = FormatUtils.roundCurrency(monthExpense + tx.amount);
+        if (DateUtils.formatDateKey(tx.occurredAt) === todayKey) {
+          todayExpense = FormatUtils.roundCurrency(todayExpense + tx.amount);
+        }
+      }
+    }
+
+    const budgetProgress: BudgetProgress = await this.getMonthlyBudgetProgress(year, month);
+    const data: WidgetSummaryData = new WidgetSummaryData();
+    data.monthLabel = `${month}月支出`;
+    data.monthExpenseText = FormatUtils.formatCurrency(monthExpense, symbol, false);
+    data.todayExpenseText = FormatUtils.formatCurrency(todayExpense, symbol, false);
+    data.recordCount = monthTxs.length;
+    data.updatedTime = DateUtils.formatTimeHm(nowMs);
+
+    if (budgetProgress.budgetAmount > 0) {
+      data.budgetPercent = Math.min(100, Math.round(budgetProgress.usageRatio * 100));
+      data.isOverBudget = budgetProgress.isOverBudget;
+      data.budgetRemainingText = budgetProgress.isOverBudget
+        ? `超支 ${FormatUtils.formatCurrency(Math.abs(budgetProgress.remainingAmount), symbol, false)}`
+        : `剩余 ${FormatUtils.formatCurrency(budgetProgress.remainingAmount, symbol, false)}`;
+    } else {
+      data.budgetPercent = 0;
+      data.isOverBudget = false;
+      data.budgetRemainingText = '未设月度预算';
+    }
+    return data;
+  }
+
+  private matchAccountId(
+    accounts: AccountItem[],
+    hint: string,
+    detectedSource: string,
+    excludeId: number
+  ): number {
+    const cleaned: string = hint.trim().toLowerCase();
+    if (cleaned.length > 0) {
+      for (let i: number = 0; i < accounts.length; i++) {
+        if (accounts[i].id !== excludeId && accounts[i].name.toLowerCase() === cleaned) {
+          return accounts[i].id;
+        }
+      }
+      for (let i: number = 0; i < accounts.length; i++) {
+        const lowerName: string = accounts[i].name.toLowerCase();
+        if (accounts[i].id !== excludeId && (lowerName.indexOf(cleaned) >= 0 || cleaned.indexOf(lowerName) >= 0)) {
+          return accounts[i].id;
+        }
+      }
+      const targetType: number = this.guessAccountType(cleaned);
+      if (targetType >= 0) {
+        for (let i: number = 0; i < accounts.length; i++) {
+          if (accounts[i].id !== excludeId && accounts[i].accountType === targetType) {
+            return accounts[i].id;
+          }
+        }
+      }
+    }
+
+    if (detectedSource.indexOf('微信') >= 0) {
+      for (let i: number = 0; i < accounts.length; i++) {
+        if (accounts[i].id !== excludeId && accounts[i].accountType === AccountType.WECHAT) {
+          return accounts[i].id;
+        }
+      }
+    } else if (detectedSource.indexOf('支付宝') >= 0) {
+      for (let i: number = 0; i < accounts.length; i++) {
+        if (accounts[i].id !== excludeId && accounts[i].accountType === AccountType.ALIPAY) {
+          return accounts[i].id;
+        }
+      }
+    }
+
+    for (let i: number = 0; i < accounts.length; i++) {
+      if (accounts[i].id !== excludeId) {
+        return accounts[i].id;
+      }
+    }
+    return 0;
+  }
+
+  private guessAccountType(lowerHint: string): number {
+    if (lowerHint.indexOf('微信') >= 0 || lowerHint.indexOf('零钱') >= 0) {
+      return AccountType.WECHAT;
+    }
+    if (lowerHint.indexOf('支付宝') >= 0 || lowerHint.indexOf('余额宝') >= 0) {
+      return AccountType.ALIPAY;
+    }
+    if (lowerHint.indexOf('信用') >= 0 || lowerHint.indexOf('花呗') >= 0 || lowerHint.indexOf('白条') >= 0) {
+      return AccountType.CREDIT_CARD;
+    }
+    if (lowerHint.indexOf('银行') >= 0 || lowerHint.indexOf('储蓄') >= 0) {
+      return AccountType.BANK_CARD;
+    }
+    if (lowerHint.indexOf('现金') >= 0) {
+      return AccountType.CASH;
+    }
+    return -1;
+  }
+
+  private matchCategoryId(
+    categories: CategoryItem[],
+    type: TransactionType,
+    categoryHint: string,
+    note: string
+  ): number {
+    const cleanedHint: string = categoryHint.trim();
+    if (cleanedHint.length > 0) {
+      for (let i: number = 0; i < categories.length; i++) {
+        if (categories[i].transactionType === type && categories[i].name === cleanedHint) {
+          return categories[i].id;
+        }
+      }
+    }
+
+    const inferredName: string = CsvImportParser.inferCategoryName(type, cleanedHint, note);
+    for (let i: number = 0; i < categories.length; i++) {
+      if (categories[i].transactionType === type && categories[i].name === inferredName) {
+        return categories[i].id;
+      }
+    }
+
+    const fallbackName: string = type === TransactionType.INCOME ? '其他收入' : '其他支出';
+    for (let i: number = 0; i < categories.length; i++) {
+      if (categories[i].transactionType === type && categories[i].name === fallbackName) {
+        return categories[i].id;
+      }
+    }
+    for (let i: number = 0; i < categories.length; i++) {
+      if (categories[i].transactionType === type) {
+        return categories[i].id;
+      }
+    }
+    return categories[0].id;
+  }
+
+  private async enrichRecurringRules(list: RecurringRuleItem[]): Promise<RecurringRuleItem[]> {
+    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
+    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
+
+    const catMap: Map<number, CategoryItem> = new Map<number, CategoryItem>();
+    for (let i: number = 0; i < categories.length; i++) {
+      catMap.set(categories[i].id, categories[i]);
+    }
+    const accMap: Map<number, AccountItem> = new Map<number, AccountItem>();
+    for (let i: number = 0; i < accounts.length; i++) {
+      accMap.set(accounts[i].id, accounts[i]);
+    }
+
+    for (let i: number = 0; i < list.length; i++) {
+      const rule: RecurringRuleItem = list[i];
+      const cat: CategoryItem | undefined = catMap.get(rule.categoryId);
+      if (cat !== undefined) {
+        rule.categoryName = cat.name;
+        rule.categoryIcon = cat.icon;
+        rule.categoryColor = cat.color;
+      }
+      const srcAcc: AccountItem | undefined = accMap.get(rule.accountId);
+      rule.accountName = srcAcc !== undefined ? srcAcc.name : '未知账户';
+      if (rule.toAccountId > 0) {
+        const dstAcc: AccountItem | undefined = accMap.get(rule.toAccountId);
+        rule.toAccountName = dstAcc !== undefined ? dstAcc.name : '';
+      }
+    }
+    return list;
   }
 
   private async enrichTransactions(list: TransactionItem[]): Promise<TransactionItem[]> {

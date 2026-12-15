@@ -3,7 +3,7 @@
  */
 export class AppConstants {
   public static readonly APP_NAME: string = '记一笔账';
-  public static readonly APP_VERSION: string = '1.0.0';
+  public static readonly APP_VERSION: string = '1.1.0';
   public static readonly BUNDLE_NAME: string = 'com.jiyibi.ledger';
 
   // AppStorage 同步键名
@@ -13,6 +13,10 @@ export class AppConstants {
   public static readonly KEY_HIDE_AMOUNT: string = 'hideAmountEnabled';
   public static readonly KEY_CURRENCY_SYMBOL: string = 'currencySymbol';
   public static readonly KEY_DB_READY: string = 'rdbInitialized';
+  public static readonly KEY_APP_LOCK_ENABLED: string = 'appLockEnabled';
+  public static readonly KEY_APP_LOCKED: string = 'appLocked';
+  public static readonly KEY_SUPPRESS_NEXT_LOCK: string = 'suppressNextLock';
+  public static readonly KEY_QUICK_RECORD_TRIGGER: string = 'quickRecordTrigger';
 
   // 默认配置
   public static readonly DEFAULT_CURRENCY_SYMBOL: string = '¥';

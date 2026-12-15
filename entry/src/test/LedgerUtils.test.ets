@@ -1,8 +1,15 @@
 import { describe, it, expect } from '@ohos/hypium';
+import { BackupSnapshot, BackupUtils } from '../main/ets/common/utils/BackupUtils';
 import { CalculatorUtils } from '../main/ets/common/utils/CalculatorUtils';
 import { CsvFormatter, CsvTransactionRow } from '../main/ets/common/utils/CsvFormatter';
+import { CsvImportParser, ParsedCsvBatch } from '../main/ets/common/utils/CsvImportParser';
 import { DateUtils, TimeRange } from '../main/ets/common/utils/DateUtils';
 import { FormatUtils } from '../main/ets/common/utils/FormatUtils';
+import { AccountItem, AccountType } from '../main/ets/model/AccountModel';
+import { BudgetItem } from '../main/ets/model/BudgetModel';
+import { CategoryItem } from '../main/ets/model/CategoryModel';
+import { CalendarDayCell, RecurringFrequency, RecurringRuleItem } from '../main/ets/model/RecurringModel';
+import { TransactionItem, TransactionType } from '../main/ets/model/TransactionModel';
 
 export default function ledgerUtilsTest(): void {
   describe('JiYiBiLedgerCoreUtilsTest', () => {
@@ -69,6 +76,46 @@ export default function ledgerUtilsTest(): void {
       expect(DateUtils.getRemainingDaysInMonth(2027, 1, midMonth)).assertEqual(31);
     });
 
+    it('date_utils_calendar_recurring_and_flexible_parse', 0, () => {
+      const refMs: number = new Date(2026, 11, 15, 10, 30, 0).getTime();
+      const updatedTimeMs: number = DateUtils.combineTimeWithDate(refMs, 18, 45);
+      expect(DateUtils.formatTimeHm(updatedTimeMs)).assertEqual('18:45');
+      expect(DateUtils.formatDateKey(updatedTimeMs)).assertEqual('2026-12-15');
+
+      // 周期账单跨年推进（12月15日后，每月5日应推到次年1月5日）
+      const nextMonthly: number = DateUtils.computeNextRecurringRun(RecurringFrequency.MONTHLY, 5, refMs, false);
+      expect(DateUtils.formatDateKey(nextMonthly)).assertEqual('2027-01-05');
+
+      const nextDaily: number = DateUtils.computeNextRecurringRun(RecurringFrequency.DAILY, 1, refMs, false);
+      expect(DateUtils.formatDateKey(nextDaily)).assertEqual('2026-12-16');
+
+      // 月历网格应为 7 的整数倍并准确填充当日金额
+      const expMap: Map<string, number> = new Map<string, number>();
+      expMap.set('2026-12-15', 88.5);
+      const incMap: Map<string, number> = new Map<string, number>();
+      incMap.set('2026-12-15', 5000);
+      const cntMap: Map<string, number> = new Map<string, number>();
+      cntMap.set('2026-12-15', 2);
+      const cells: CalendarDayCell[] = DateUtils.buildMonthCalendarCells(2026, 12, expMap, incMap, cntMap, '2026-12-15');
+      expect(cells.length % 7).assertEqual(0);
+      let foundToday: boolean = false;
+      for (let i: number = 0; i < cells.length; i++) {
+        if (cells[i].dateKey === '2026-12-15') {
+          foundToday = true;
+          expect(cells[i].isToday).assertTrue();
+          expect(cells[i].expense).assertEqual(88.5);
+          expect(cells[i].income).assertEqual(5000);
+          expect(cells[i].count).assertEqual(2);
+        }
+      }
+      expect(foundToday).assertTrue();
+
+      // 宽松日期解析
+      expect(DateUtils.formatFullDateTime(DateUtils.parseFlexibleDateTime('2026-12-14 09:05:33'))).assertEqual('2026-12-14 09:05');
+      expect(DateUtils.formatDateKey(DateUtils.parseFlexibleDateTime('2026/12/01'))).assertEqual('2026-12-01');
+      expect(DateUtils.parseFlexibleDateTime('invalid-date')).assertEqual(0);
+    });
+
     it('csv_formatter_escapes_commas_quotes_and_newlines_with_bom', 0, () => {
       const rows: CsvTransactionRow[] = [
         {
@@ -95,5 +142,131 @@ export default function ledgerUtilsTest(): void {
       expect(csv.indexOf('"午餐, ""特惠套餐"""') > 0).assertTrue();
       expect(csv.indexOf('"第一行\n第二行"') > 0).assertTrue();
     });
+
+    it('backup_utils_roundtrip_and_strict_validation', 0, () => {
+      const acc: AccountItem = new AccountItem();
+      acc.id = 1;
+      acc.name = '微信零钱';
+      acc.accountType = AccountType.WECHAT;
+      acc.balance = 1234.56;
+
+      const cat: CategoryItem = new CategoryItem();
+      cat.id = 1;
+      cat.name = '餐饮';
+      cat.transactionType = TransactionType.EXPENSE;
+      cat.isPreset = true;
+
+      const budget: BudgetItem = new BudgetItem();
+      budget.id = 1;
+      budget.yearMonth = '2026-12';
+      budget.categoryId = 0;
+      budget.amount = 3000;
+
+      const tx: TransactionItem = new TransactionItem();
+      tx.id = 10;
+      tx.transactionType = TransactionType.EXPENSE;
+      tx.amount = 42.5;
+      tx.categoryId = 1;
+      tx.accountId = 1;
+      tx.note = '拉面';
+      tx.occurredAt = 1765700000000;
+
+      const rule: RecurringRuleItem = new RecurringRuleItem();
+      rule.id = 3;
+      rule.title = '房租';
+      rule.amount = 3500;
+      rule.categoryId = 1;
+      rule.accountId = 1;
+      rule.frequency = RecurringFrequency.MONTHLY;
+      rule.dayOfPeriod = 5;
+      rule.nextRunAt = 1767574800000;
+
+      const snapshot: BackupSnapshot = BackupUtils.createSnapshot([acc], [cat], [budget], [tx], [rule], 1765700100000);
+      const serialized: string = BackupUtils.serializeBackup(snapshot);
+      const parsed: BackupSnapshot = BackupUtils.parseBackup(serialized);
+
+      expect(parsed.schemaVersion).assertEqual(2);
+      expect(parsed.accounts.length).assertEqual(1);
+      expect(parsed.accounts[0].balance).assertEqual(1234.56);
+      expect(parsed.transactions.length).assertEqual(1);
+      expect(parsed.transactions[0].note).assertEqual('拉面');
+      expect(parsed.recurringRules.length).assertEqual(1);
+      expect(parsed.recurringRules[0].title).assertEqual('房租');
+
+      let threwMalformed: boolean = false;
+      try {
+        BackupUtils.parseBackup('{not valid json');
+      } catch (_err) {
+        threwMalformed = true;
+      }
+      expect(threwMalformed).assertTrue();
+
+      let threwEmptyAccounts: boolean = false;
+      try {
+        BackupUtils.parseBackup('{"accounts":[],"categories":[{"id":1,"name":"餐饮"}],"budgets":[],"transactions":[]}');
+      } catch (_err) {
+        threwEmptyAccounts = true;
+      }
+      expect(threwEmptyAccounts).assertTrue();
+    });
+
+    it('csv_import_parser_supports_standard_wechat_and_alipay_statements', 0, () => {
+      // 1. 记一笔账标准 CSV（含引号与换行）
+      const standardCsv: string = '\uFEFF日期时间,类型,分类,账户,转入账户,金额,备注\n' +
+        '2026-12-14 12:30,支出,餐饮,微信零钱,,38.50,"午餐, ""特惠"""\n' +
+        '2026-12-14 14:00,转账,账户互转,工资储蓄卡,支付宝,500.00,"备注\n换行的"';
+      const stdBatch: ParsedCsvBatch = CsvImportParser.parseStatement(standardCsv);
+      expect(stdBatch.detectedSource).assertEqual('记一笔账标准 CSV');
+      expect(stdBatch.rows.length).assertEqual(2);
+      expect(stdBatch.rows[0].amount).assertEqual(38.5);
+      expect(stdBatch.rows[0].note).assertEqual('午餐, "特惠"');
+      expect(stdBatch.rows[1].transactionType).assertEqual(TransactionType.TRANSFER);
+
+      // 2. 微信支付账单（含顶部说明行、¥ 符号、退款过滤）
+      const wechatCsv: string =
+        '微信支付账单明细,,,,,,,,\n' +
+        '----------------------微信支付账单明细列表--------------------\n' +
+        '交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注\n' +
+        '2026-12-14 08:45:12,商户消费,瑞幸咖啡,生椰拿铁,支出,¥18.90,零钱,支付成功,1001,2001,/\n' +
+        '2026-12-14 09:00:00,商户消费,测试商家,已退订单,支出,¥99.00,零钱,已全额退款,1002,2002,/\n' +
+        '2026-12-14 10:15:00,微信红包,好友A,/,收入,¥66.00,/,已存入零钱,1003,2003,/';
+      const wxBatch: ParsedCsvBatch = CsvImportParser.parseStatement(wechatCsv);
+      expect(wxBatch.detectedSource).assertEqual('微信支付账单');
+      expect(wxBatch.rows.length).assertEqual(2);
+      expect(wxBatch.skippedInvalidCount).assertEqual(1);
+      expect(wxBatch.rows[0].amount).assertEqual(18.9);
+      expect(CsvImportParser.inferCategoryName(TransactionType.EXPENSE, '', wxBatch.rows[0].note)).assertEqual('饮品零食');
+      expect(wxBatch.rows[1].transactionType).assertEqual(TransactionType.INCOME);
+
+      // 3. 支付宝账单（含不计收支与交易关闭过滤）
+      const alipayCsv: string =
+        '支付宝交易记录明细查询\n' +
+        '交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注\n' +
+        '2026-12-14 19:20:05,交通出行,滴滴出行,didi,快车行程,支出,24.60,余额宝,交易成功,A1,B1,\n' +
+        '2026-12-14 19:25:00,投资理财,余额宝,yeb,转入,不计收支,1000.00,银行卡,交易成功,A2,B2,\n' +
+        '2026-12-14 19:30:00,日用百货,淘宝,tb,未付款,支出,50.00,支付宝,交易关闭,A3,B3,';
+      const aliBatch: ParsedCsvBatch = CsvImportParser.parseStatement(alipayCsv);
+      expect(aliBatch.detectedSource).assertEqual('支付宝账单');
+      expect(aliBatch.rows.length).assertEqual(1);
+      expect(aliBatch.skippedInvalidCount).assertEqual(2);
+      expect(CsvImportParser.inferCategoryName(TransactionType.EXPENSE, aliBatch.rows[0].categoryHint, aliBatch.rows[0].note))
+        .assertEqual('交通出行');
+
+      // 4. 分钟级去重指纹
+      const fp1: string = CsvImportParser.buildFingerprint(
+        DateUtils.parseFlexibleDateTime('2026-12-14 12:30:00'),
+        TransactionType.EXPENSE,
+        38.5,
+        '午餐'
+      );
+      const fp2: string = CsvImportParser.buildFingerprint(
+        DateUtils.parseFlexibleDateTime('2026-12-14 12:30:45'),
+        TransactionType.EXPENSE,
+        38.50,
+        ' 午餐 '
+      );
+      expect(fp1).assertEqual(fp2);
+    });
   });
 }
+

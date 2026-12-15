@@ -32,6 +32,7 @@ export struct QuickRecordSheet {
   @State expenseCategories: CategoryItem[] = [];
   @State incomeCategories: CategoryItem[] = [];
   @State accounts: AccountItem[] = [];
+  @State recentNotes: string[] = [];
   @State isSaving: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
@@ -79,6 +80,15 @@ export struct QuickRecordSheet {
       }
       this.ensureTransferAccountsValid();
     }
+    await this.refreshRecentNotes();
+  }
+
+  private async refreshRecentNotes(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      return;
+    }
+    const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
+    this.recentNotes = await this.repo.getRecentNotes(catId, 8);
   }
 
   private hasAccountId(id: number): boolean {
@@ -136,6 +146,7 @@ export struct QuickRecordSheet {
     } else {
       this.ensureDefaultCategory();
     }
+    this.refreshRecentNotes();
   }
 
   private getAccentColor(): ResourceColor {
@@ -152,6 +163,16 @@ export struct QuickRecordSheet {
     this.amountExpr = CalculatorUtils.appendKey(this.amountExpr, key);
   }
 
+  private isSameDayAsOffset(daysAgo: number): boolean {
+    const targetMs: number = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
+    return DateUtils.formatDateKey(this.occurredAt) === DateUtils.formatDateKey(targetMs);
+  }
+
+  private setDateByOffset(daysAgo: number): void {
+    const targetDate: Date = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+    this.occurredAt = DateUtils.combineDateWithTime(targetDate, this.occurredAt);
+  }
+
   private openDatePicker(): void {
     this.getUIContext().showDatePickerDialog({
       start: new Date('2020-01-01'),
@@ -163,10 +184,22 @@ export struct QuickRecordSheet {
     });
   }
 
-  private async handlePrimarySubmit(): Promise<void> {
+  private openTimePicker(): void {
+    this.getUIContext().showTimePickerDialog({
+      useMilitaryTime: true,
+      selected: new Date(this.occurredAt),
+      onAccept: (value: TimePickerResult) => {
+        this.occurredAt = DateUtils.combineTimeWithDate(this.occurredAt, value.hour, value.minute);
+      }
+    });
+  }
+
+  private async handlePrimarySubmit(keepOpen: boolean = false): Promise<void> {
     if (CalculatorUtils.hasPendingOperator(this.amountExpr)) {
       this.amountExpr = CalculatorUtils.evaluateToString(this.amountExpr);
-      return;
+      if (!keepOpen) {
+        return;
+      }
     }
 
     const amount: number = CalculatorUtils.evaluate(this.amountExpr);
@@ -204,12 +237,23 @@ export struct QuickRecordSheet {
       tx.occurredAt = this.occurredAt;
 
       await this.repo.saveTransaction(tx);
-      this.getUIContext().getPromptAction().showToast({
-        message: this.editingTransaction !== null ? '账单已更新' : '已记一笔',
-        duration: 1500
-      });
       this.onSaved();
-      this.onDismiss();
+
+      if (keepOpen && this.editingTransaction === null) {
+        this.amountExpr = '0';
+        this.noteText = '';
+        await this.refreshRecentNotes();
+        this.getUIContext().getPromptAction().showToast({
+          message: '已记一笔，请继续记下一笔',
+          duration: 1500
+        });
+      } else {
+        this.getUIContext().getPromptAction().showToast({
+          message: this.editingTransaction !== null ? '账单已更新' : '已记一笔',
+          duration: 1500
+        });
+        this.onDismiss();
+      }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '保存失败，请重试';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
@@ -262,10 +306,23 @@ export struct QuickRecordSheet {
         .borderRadius(24)
         .backgroundColor($r('app.color.bg_input'))
 
-        Text(this.editingTransaction !== null ? '编辑' : '记一笔')
-          .fontSize(14)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_tertiary'))
+        if (this.editingTransaction === null) {
+          Text('再记一笔')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.brand_primary'))
+            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .borderRadius(14)
+            .backgroundColor($r('app.color.brand_primary_soft'))
+            .onClick(() => {
+              this.handlePrimarySubmit(true);
+            })
+        } else {
+          Text('编辑')
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_tertiary'))
+        }
       }
       .width('100%')
       .justifyContent(FlexAlign.SpaceBetween)
@@ -397,6 +454,7 @@ export struct QuickRecordSheet {
               .alignItems(HorizontalAlign.Center)
               .onClick(() => {
                 this.selectedCategoryId = cat.id;
+                this.refreshRecentNotes();
               })
             }, (cat: CategoryItem) => `cat_${cat.id}`)
           }
@@ -433,23 +491,87 @@ export struct QuickRecordSheet {
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
         .width('100%')
-        .margin({ bottom: 8 })
+        .margin({ bottom: 6 })
       }
 
-      // 日期与备注输入行
-      Row({ space: 8 }) {
-        Row({ space: 4 }) {
-          Text('📅').fontSize(13)
-          Text(DateUtils.formatShortDate(this.occurredAt))
-            .fontSize(12)
-            .fontColor($r('app.color.text_primary'))
-        }
-        .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-        .borderRadius(10)
-        .backgroundColor($r('app.color.bg_input'))
-        .onClick(() => this.openDatePicker())
+      // 快捷日期（今天/昨天/自定义日期）与时间选择栏
+      Scroll() {
+        Row({ space: 6 }) {
+          Text('今天')
+            .fontSize(11)
+            .fontWeight(this.isSameDayAsOffset(0) ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(this.isSameDayAsOffset(0) ? Color.White : $r('app.color.text_secondary'))
+            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+            .borderRadius(12)
+            .backgroundColor(this.isSameDayAsOffset(0) ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+            .onClick(() => this.setDateByOffset(0))
 
-        TextInput({ placeholder: '写点备注（如：午餐、地铁、网购）', text: this.noteText })
+          Text('昨天')
+            .fontSize(11)
+            .fontWeight(this.isSameDayAsOffset(1) ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(this.isSameDayAsOffset(1) ? Color.White : $r('app.color.text_secondary'))
+            .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+            .borderRadius(12)
+            .backgroundColor(this.isSameDayAsOffset(1) ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+            .onClick(() => this.setDateByOffset(1))
+
+          Row({ space: 4 }) {
+            Text('📅').fontSize(12)
+            Text(DateUtils.formatShortDate(this.occurredAt))
+              .fontSize(11)
+              .fontColor($r('app.color.text_primary'))
+          }
+          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .borderRadius(12)
+          .backgroundColor($r('app.color.bg_input'))
+          .onClick(() => this.openDatePicker())
+
+          Row({ space: 4 }) {
+            Text('⏰').fontSize(12)
+            Text(DateUtils.formatTimeHm(this.occurredAt))
+              .fontSize(11)
+              .fontColor($r('app.color.text_primary'))
+          }
+          .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+          .borderRadius(12)
+          .backgroundColor($r('app.color.bg_input'))
+          .onClick(() => this.openTimePicker())
+        }
+        .padding({ left: 16, right: 16 })
+      }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .width('100%')
+      .margin({ bottom: 6 })
+
+      // 常用备注联想栏
+      if (this.recentNotes.length > 0) {
+        Scroll() {
+          Row({ space: 6 }) {
+            ForEach(this.recentNotes, (noteItem: string) => {
+              Text(noteItem)
+                .fontSize(11)
+                .fontColor(this.noteText === noteItem ? Color.White : $r('app.color.text_secondary'))
+                .padding({ left: 9, right: 9, top: 4, bottom: 4 })
+                .borderRadius(11)
+                .backgroundColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                .maxLines(1)
+                .onClick(() => {
+                  this.noteText = noteItem;
+                })
+            }, (noteItem: string) => `rn_${noteItem}_${this.noteText === noteItem}`)
+          }
+          .padding({ left: 16, right: 16 })
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .width('100%')
+        .margin({ bottom: 6 })
+      }
+
+      // 备注输入行
+      Row({ space: 8 }) {
+        TextInput({ placeholder: '写点备注（或点上方历史常用备注一键填入）', text: this.noteText })
           .layoutWeight(1)
           .height(36)
           .fontSize(13)
@@ -464,7 +586,7 @@ export struct QuickRecordSheet {
           })
       }
       .width('100%')
-      .padding({ left: 16, right: 16, bottom: 10 })
+      .padding({ left: 16, right: 16, bottom: 8 })
 
       // 4x4 内置加减计算器键盘
       Column({ space: 8 }) {

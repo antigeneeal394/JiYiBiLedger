@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { AppConstants } from '../constants/AppConstants';
 import { Logger } from './Logger';
 
 /**
@@ -12,6 +13,7 @@ export class CsvFileExporter {
     fileName: string,
     csvContent: string
   ): Promise<boolean> {
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
     try {
       const saveOptions: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       saveOptions.newFileNames = [fileName];

@@ -1,0 +1,93 @@
+import { AppConstants } from '../common/constants/AppConstants';
+import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
+
+/**
+ * 全屏隐私应用锁遮罩层：保护账本敏感数据，支持人脸、指纹与系统锁屏密码解锁
+ */
+@Component
+export struct AppLockOverlay {
+  onUnlocked: () => void = () => {};
+
+  @State isAuthenticating: boolean = false;
+  @State hintMessage: string = '已开启隐私保护，请验证身份查看账本';
+
+  aboutToAppear(): void {
+    setTimeout(() => {
+      this.triggerUnlock();
+    }, 220);
+  }
+
+  private async triggerUnlock(): Promise<void> {
+    if (this.isAuthenticating) {
+      return;
+    }
+    this.isAuthenticating = true;
+    this.hintMessage = '正在拉起系统生物识别验证...';
+    try {
+      const supported: boolean = BiometricAuthHelper.isDeviceAuthSupported();
+      if (!supported) {
+        this.hintMessage = '当前设备未设置系统锁屏密码或生物识别，已自动放行';
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
+        this.onUnlocked();
+        return;
+      }
+
+      const ok: boolean = await BiometricAuthHelper.authenticate('解锁《记一笔账》');
+      if (ok) {
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
+        this.onUnlocked();
+      } else {
+        this.hintMessage = '身份验证未通过或已取消，点击下方按钮重试';
+      }
+    } finally {
+      this.isAuthenticating = false;
+    }
+  }
+
+  build() {
+    Column({ space: 20 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        Circle()
+          .width(88)
+          .height(88)
+          .fill('#28FFFFFF')
+        Text('🔐').fontSize(42)
+      }
+
+      Column({ space: 6 }) {
+        Text(AppConstants.APP_NAME)
+          .fontSize(24)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Color.White)
+        Text(this.hintMessage)
+          .fontSize(13)
+          .fontColor('#D1FAE5')
+          .textAlign(TextAlign.Center)
+          .padding({ left: 32, right: 32 })
+      }
+      .alignItems(HorizontalAlign.Center)
+
+      Button(this.isAuthenticating ? '验证中...' : '指纹 / 人脸 / 密码解锁')
+        .height(46)
+        .padding({ left: 28, right: 28 })
+        .borderRadius(23)
+        .fontSize(15)
+        .fontWeight(FontWeight.Bold)
+        .fontColor('#0A7E62')
+        .backgroundColor(Color.White)
+        .enabled(!this.isAuthenticating)
+        .margin({ top: 12 })
+        .onClick(() => {
+          this.triggerUnlock();
+        })
+    }
+    .width('100%')
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .linearGradient({
+      direction: GradientDirection.RightBottom,
+      colors: [['#086A52', 0.0], ['#0F9D7A', 0.6], ['#14B88A', 1.0]]
+    })
+  }
+}

@@ -1,18 +1,20 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { CategoryTransactionsSheet } from '../components/CategoryTransactionsSheet';
 import { DonutChartCanvas } from '../components/DonutChartCanvas';
 import { TrendBarChartCanvas } from '../components/TrendBarChartCanvas';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
 import { CategoryStatItem, PeriodStatistics } from '../model/StatisticsModel';
-import { TransactionType } from '../model/TransactionModel';
+import { TransactionItem, TransactionType } from '../model/TransactionModel';
 
 /**
- * 统计页：月度/年度切换、支出/收入切换、环形占比图、趋势柱状图与分类排行榜
+ * 统计页：月度/年度切换、支出/收入切换、环形占比图、趋势柱状图与可下钻分类排行榜
  */
 @Component
 export struct StatisticsView {
   @Prop topSafeVp: number = 0;
+  onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
@@ -23,6 +25,8 @@ export struct StatisticsView {
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
   @State stats: PeriodStatistics = new PeriodStatistics();
+  @State showCategoryDetailSheet: boolean = false;
+  @State drillCategory: CategoryStatItem = new CategoryStatItem();
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
 
@@ -32,6 +36,39 @@ export struct StatisticsView {
 
   onDataVersionChange(): void {
     this.reloadStats();
+  }
+
+  private openCategoryDetail(cat: CategoryStatItem): void {
+    const copy: CategoryStatItem = new CategoryStatItem();
+    copy.categoryId = cat.categoryId;
+    copy.categoryName = cat.categoryName;
+    copy.categoryIcon = cat.categoryIcon;
+    copy.categoryColor = cat.categoryColor;
+    copy.totalAmount = cat.totalAmount;
+    copy.count = cat.count;
+    copy.ratio = cat.ratio;
+    this.drillCategory = copy;
+    this.showCategoryDetailSheet = true;
+  }
+
+  @Builder
+  private buildCategoryDetailSheetContent() {
+    CategoryTransactionsSheet({
+      categoryStat: this.drillCategory,
+      isYearly: this.isYearly,
+      year: this.currentYear,
+      month: this.currentMonth,
+      targetType: this.activeType,
+      periodLabel: this.stats.periodLabel.length > 0
+        ? this.stats.periodLabel
+        : `${this.currentYear}年${this.currentMonth}月`,
+      onDismiss: () => {
+        this.showCategoryDetailSheet = false;
+      },
+      onRequestEditTransaction: (tx: TransactionItem) => {
+        this.onRequestEditTransaction(tx);
+      }
+    })
   }
 
   private async reloadStats(): Promise<void> {
@@ -289,6 +326,7 @@ export struct StatisticsView {
                     }
                     .width('100%')
                     .alignItems(VerticalAlign.Center)
+                    .onClick(() => this.openCategoryDetail(cat))
                   }, (cat: CategoryStatItem) =>
                     `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}`
                   )
@@ -333,11 +371,20 @@ export struct StatisticsView {
 
           // 分类排行明细卡片
           Column({ space: 12 }) {
-            Text(this.activeType === TransactionType.EXPENSE ? '支出分类排行' : '收入分类排行')
-              .fontSize(15)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
+            Row() {
+              Text(this.activeType === TransactionType.EXPENSE ? '支出分类排行' : '收入分类排行')
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+              if (this.stats.categoryStats.length > 0) {
+                Text('点击下钻查看明细 ›')
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_tertiary'))
+              }
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
 
             if (this.stats.categoryStats.length === 0) {
               Column({ space: 6 }) {
@@ -386,14 +433,21 @@ export struct StatisticsView {
                     .layoutWeight(1)
                     .alignItems(HorizontalAlign.Start)
 
-                    Text(FormatUtils.formatCurrency(cat.totalAmount, this.currencySymbol, this.hideAmount))
-                      .fontSize(14)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor($r('app.color.text_primary'))
+                    Row({ space: 4 }) {
+                      Text(FormatUtils.formatCurrency(cat.totalAmount, this.currencySymbol, this.hideAmount))
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor($r('app.color.text_primary'))
+                      Text('›')
+                        .fontSize(16)
+                        .fontColor($r('app.color.text_tertiary'))
+                    }
                   }
                   .width('100%')
                   .alignItems(VerticalAlign.Center)
                 }
+                .padding({ top: 4, bottom: 4 })
+                .onClick(() => this.openCategoryDetail(cat))
               }, (cat: CategoryStatItem) =>
                 `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_${cat.categoryName}_${this.hideAmount}_${this.currencySymbol}`
               )
@@ -413,5 +467,11 @@ export struct StatisticsView {
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.bg_page'))
+    .bindSheet($$this.showCategoryDetailSheet, this.buildCategoryDetailSheetContent(), {
+      height: SheetSize.LARGE,
+      showClose: false,
+      dragBar: true,
+      backgroundColor: $r('app.color.bg_card')
+    })
   }
 }

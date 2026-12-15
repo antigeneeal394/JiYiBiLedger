@@ -1,14 +1,15 @@
 /**
- * RelationalStore (SQLite) 数据库架构定义
+ * RelationalStore (SQLite) 数据库架构定义（v2：新增周期固定账单表）
  */
 export class DatabaseSchema {
   public static readonly DB_NAME: string = 'jiyibi_ledger.db';
-  public static readonly DB_VERSION: number = 1;
+  public static readonly DB_VERSION: number = 2;
 
   public static readonly TABLE_ACCOUNTS: string = 'accounts';
   public static readonly TABLE_CATEGORIES: string = 'categories';
   public static readonly TABLE_TRANSACTIONS: string = 'transactions';
   public static readonly TABLE_BUDGETS: string = 'budgets';
+  public static readonly TABLE_RECURRING_RULES: string = 'recurring_rules';
 
   public static readonly SQL_CREATE_ACCOUNTS: string = `
     CREATE TABLE IF NOT EXISTS accounts (
@@ -63,6 +64,24 @@ export class DatabaseSchema {
     )
   `;
 
+  public static readonly SQL_CREATE_RECURRING_RULES: string = `
+    CREATE TABLE IF NOT EXISTS recurring_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      transaction_type INTEGER NOT NULL DEFAULT 0,
+      amount REAL NOT NULL DEFAULT 0,
+      category_id INTEGER NOT NULL DEFAULT 0,
+      account_id INTEGER NOT NULL DEFAULT 0,
+      to_account_id INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      frequency INTEGER NOT NULL DEFAULT 2,
+      day_of_period INTEGER NOT NULL DEFAULT 1,
+      next_run_at INTEGER NOT NULL DEFAULT 0,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL DEFAULT 0
+    )
+  `;
+
   public static readonly SQL_INDEX_TX_OCCURRED: string =
     'CREATE INDEX IF NOT EXISTS idx_tx_occurred_at ON transactions(occurred_at DESC)';
 
@@ -74,4 +93,7 @@ export class DatabaseSchema {
 
   public static readonly SQL_INDEX_BUDGET_YM: string =
     'CREATE INDEX IF NOT EXISTS idx_budget_year_month ON budgets(year_month)';
+
+  public static readonly SQL_INDEX_RECURRING_NEXT: string =
+    'CREATE INDEX IF NOT EXISTS idx_recurring_next_run ON recurring_rules(enabled, next_run_at)';
 }

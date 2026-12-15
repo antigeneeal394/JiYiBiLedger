@@ -1,18 +1,22 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { AccountDetailSheet } from '../components/AccountDetailSheet';
 import { AccountEditSheet } from '../components/AccountEditSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 import { AccountItem, AccountSummary, getAccountTypeLabel } from '../model/AccountModel';
+import { TransactionItem } from '../model/TransactionModel';
 
 /**
- * 资产页：净资产 / 总资产 / 总负债总览、多账户余额管理与快捷转账入口
+ * 资产页：净资产 / 总资产 / 总负债总览、多账户余额管理、单账户流水查看与快捷转账入口
  */
 @Component
 export struct AssetsView {
   @Prop topSafeVp: number = 0;
   onRequestTransfer: () => void = () => {};
+  onRequestRecord: () => void = () => {};
+  onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
@@ -22,6 +26,8 @@ export struct AssetsView {
   @State summary: AccountSummary = new AccountSummary();
   @State showAccountSheet: boolean = false;
   @State editingAccount: AccountItem | null = null;
+  @State showAccountDetailSheet: boolean = false;
+  @State selectedAccount: AccountItem = new AccountItem();
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
 
@@ -51,12 +57,49 @@ export struct AssetsView {
     this.showAccountSheet = true;
   }
 
+  private openAccountDetail(account: AccountItem): void {
+    this.selectedAccount = account.clone();
+    this.showAccountDetailSheet = true;
+  }
+
   @Builder
   private buildAccountSheetContent() {
     AccountEditSheet({
       editingAccount: this.editingAccount,
       onDismiss: () => {
         this.showAccountSheet = false;
+      }
+    })
+  }
+
+  @Builder
+  private buildAccountDetailSheetContent() {
+    AccountDetailSheet({
+      account: this.selectedAccount,
+      onDismiss: () => {
+        this.showAccountDetailSheet = false;
+      },
+      onEditAccount: (acc: AccountItem) => {
+        this.showAccountDetailSheet = false;
+        const cloned: AccountItem = acc.clone();
+        setTimeout(() => {
+          this.openEditAccount(cloned);
+        }, 180);
+      },
+      onRequestTransfer: () => {
+        this.showAccountDetailSheet = false;
+        setTimeout(() => {
+          this.onRequestTransfer();
+        }, 180);
+      },
+      onRequestRecord: () => {
+        this.showAccountDetailSheet = false;
+        setTimeout(() => {
+          this.onRequestRecord();
+        }, 180);
+      },
+      onRequestEditTransaction: (tx: TransactionItem) => {
+        this.onRequestEditTransaction(tx);
       }
     })
   }
@@ -182,7 +225,7 @@ export struct AssetsView {
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-            Text('点击卡片可校准余额或编辑')
+            Text('点击账户查看流水与编辑')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
           }
@@ -225,7 +268,7 @@ export struct AssetsView {
                     }
                   }
 
-                  Text(acc.note.length > 0 ? acc.note : '点击编辑账户信息与余额')
+                  Text(acc.note.length > 0 ? acc.note : '点击查看账户流水与校准余额')
                     .fontSize(12)
                     .fontColor($r('app.color.text_tertiary'))
                     .maxLines(1)
@@ -234,24 +277,30 @@ export struct AssetsView {
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
 
-                Column({ space: 2 }) {
-                  Text(FormatUtils.formatCurrency(acc.balance, this.currencySymbol, this.hideAmount))
-                    .fontSize(16)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(acc.balance < 0 ? $r('app.color.expense_color') : $r('app.color.text_primary'))
-                  if (acc.balance < 0) {
-                    Text('待还欠款')
-                      .fontSize(10)
-                      .fontColor($r('app.color.expense_color'))
+                Row({ space: 4 }) {
+                  Column({ space: 2 }) {
+                    Text(FormatUtils.formatCurrency(acc.balance, this.currencySymbol, this.hideAmount))
+                      .fontSize(16)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(acc.balance < 0 ? $r('app.color.expense_color') : $r('app.color.text_primary'))
+                    if (acc.balance < 0) {
+                      Text('待还欠款')
+                        .fontSize(10)
+                        .fontColor($r('app.color.expense_color'))
+                    }
                   }
+                  .alignItems(HorizontalAlign.End)
+
+                  Text('›')
+                    .fontSize(18)
+                    .fontColor($r('app.color.text_tertiary'))
                 }
-                .alignItems(HorizontalAlign.End)
               }
               .width('100%')
               .padding(14)
               .borderRadius(16)
               .backgroundColor($r('app.color.bg_card'))
-              .onClick(() => this.openEditAccount(acc))
+              .onClick(() => this.openAccountDetail(acc))
             }, (acc: AccountItem) =>
               `acc_${acc.id}_${acc.balance}_${acc.name}_${acc.color}_${acc.icon}_${acc.accountType}_${acc.includeInNetWorth}_${acc.note}_${this.hideAmount}_${this.currencySymbol}`
             )
@@ -276,6 +325,12 @@ export struct AssetsView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .bindSheet($$this.showAccountDetailSheet, this.buildAccountDetailSheetContent(), {
+        height: SheetSize.LARGE,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
     }
     .width('100%')
     .height('100%')

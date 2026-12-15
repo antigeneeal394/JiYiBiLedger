@@ -27,6 +27,22 @@
     {
       "name": "tab_profile",
       "value": "Mine"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "JiYiBiLedger Widget"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Desktop widget for monthly spending, budget status and quick record"
+    },
+    {
+      "name": "widget_display_name",
+      "value": "JiYiBiLedger Summary"
+    },
+    {
+      "name": "widget_desc",
+      "value": "View monthly & daily expenses, remaining budget, and tap to record instantly"
     }
   ]
 }

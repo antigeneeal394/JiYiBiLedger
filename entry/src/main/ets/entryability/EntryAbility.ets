@@ -2,15 +2,25 @@ import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.Ab
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
+import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 
+interface CardRouterPayload {
+  targetAction?: string;
+}
+
+const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回系统弹窗误锁
+
 /**
  * 《记一笔账》主入口 UIAbility
- * 负责初始化本地 RDB 与 Preferences、适配深浅色模式及全屏沉浸式安全区
+ * 负责初始化本地 RDB 与 Preferences、周期账单自动入账、桌面卡片路由、隐私锁生命周期与全屏安全区适配
  */
 export default class EntryAbility extends UIAbility {
+  private lastBackgroundAt: number = 0;
+
   public onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
@@ -24,10 +34,22 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<number>(AppConstants.KEY_BOTTOM_AVOID_PX, 0);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, false);
     AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, AppConstants.DEFAULT_CURRENCY_SYMBOL);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, false);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER, 0);
+
+    this.handleCardRouterWant(want);
     Logger.info('EntryAbility', `onCreate want=${want.abilityName ?? ''} reason=${launchParam.launchReason}`);
   }
 
+  public onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    Logger.info('EntryAbility', `onNewWant reason=${launchParam.launchReason}`);
+    this.handleCardRouterWant(want);
+  }
+
   public onDestroy(): void {
+    LedgerRepository.getInstance().setOnDataChangedHook(null);
     Logger.info('EntryAbility', 'onDestroy');
   }
 
@@ -59,19 +81,67 @@ export default class EntryAbility extends UIAbility {
 
   public onForeground(): void {
     Logger.info('EntryAbility', 'onForeground');
+    const suppress: boolean = AppStorage.get<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK) ?? false;
+    if (suppress) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+    } else {
+      const lockEnabled: boolean = AppStorage.get<boolean>(AppConstants.KEY_APP_LOCK_ENABLED) ?? false;
+      const elapsed: number = this.lastBackgroundAt > 0 ? Date.now() - this.lastBackgroundAt : 0;
+      if (lockEnabled && elapsed >= APP_LOCK_GRACE_MS) {
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, true);
+      }
+    }
+
+    if (RdbHelper.getInstance().isReady()) {
+      LedgerRepository.getInstance()
+        .processDueRecurringRules(Date.now())
+        .then(() => FormSyncManager.syncAllWidgets())
+        .catch((err: Error) => {
+          Logger.warn('EntryAbility', `Foreground recurring sync skipped: ${err.message}`);
+        });
+    }
   }
 
   public onBackground(): void {
+    this.lastBackgroundAt = Date.now();
     Logger.info('EntryAbility', 'onBackground');
+  }
+
+  private handleCardRouterWant(want: Want): void {
+    if (want.parameters === undefined) {
+      return;
+    }
+    const rawParams: Object | undefined = want.parameters['params'];
+    if (typeof rawParams !== 'string' || rawParams.trim().length === 0) {
+      return;
+    }
+    try {
+      const payload: CardRouterPayload = JSON.parse(rawParams) as CardRouterPayload;
+      if (payload !== null && payload.targetAction === 'quick_record') {
+        const current: number = AppStorage.get<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER) ?? 0;
+        AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER, current + 1);
+      }
+    } catch (_err) {
+      // 忽略非 JSON 路由参数
+    }
   }
 
   private initStorageAsync(): void {
     PreferencesManager.getInstance()
       .init(this.context)
-      .then(() => RdbHelper.getInstance().init(this.context))
-      .then(() => {
+      .then(async () => {
+        const lockEnabled: boolean = await PreferencesManager.getInstance().getAppLockEnabled();
+        if (lockEnabled) {
+          AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, true);
+        }
+        await RdbHelper.getInstance().init(this.context);
+        LedgerRepository.getInstance().setOnDataChangedHook(() => {
+          FormSyncManager.syncAllWidgets();
+        });
+        await LedgerRepository.getInstance().processDueRecurringRules(Date.now());
         const curVersion: number = AppStorage.get<number>(AppConstants.KEY_DATA_VERSION) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_DATA_VERSION, curVersion + 1);
+        await FormSyncManager.syncAllWidgets();
       })
       .catch((err: Error) => {
         Logger.error('EntryAbility', `Storage init error: ${err.message}`);

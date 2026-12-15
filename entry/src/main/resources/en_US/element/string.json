@@ -67,6 +67,14 @@
     {
       "name": "widget_stats_desc",
       "value": "Monthly expense, income, balance and top 3 spending categories at a glance"
+    },
+    {
+      "name": "widget_calendar_name",
+      "value": "JiYiBiLedger Calendar"
+    },
+    {
+      "name": "widget_calendar_desc",
+      "value": "4×4 monthly spending heatmap calendar & 2×4 weekly strip; tap any day to view details"
     }
   ]
 }

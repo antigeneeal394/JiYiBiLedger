@@ -30,6 +30,7 @@ export struct LedgerHomeView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_OPEN_CALENDAR_TRIGGER) @Watch('onOpenCalendarTriggerChange') openCalendarTrigger: number = 0;
 
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
@@ -53,8 +54,12 @@ export struct LedgerHomeView {
   private isDirty: boolean = true;
   private searchTimer: number = -1;
   private loadSeq: number = 0;
+  private lastHandledCalTrigger: number = 0;
 
   aboutToAppear(): void {
+    if (this.openCalendarTrigger > this.lastHandledCalTrigger) {
+      this.applyOpenCalendarIntent(false);
+    }
     if (this.isActiveTab) {
       this.reloadData();
     }
@@ -64,6 +69,40 @@ export struct LedgerHomeView {
     if (this.searchTimer >= 0) {
       clearTimeout(this.searchTimer);
       this.searchTimer = -1;
+    }
+  }
+
+  onOpenCalendarTriggerChange(): void {
+    if (this.openCalendarTrigger > this.lastHandledCalTrigger) {
+      this.applyOpenCalendarIntent(true);
+    }
+  }
+
+  private applyOpenCalendarIntent(shouldReload: boolean): void {
+    this.lastHandledCalTrigger = this.openCalendarTrigger;
+    const targetDate: string = AppStorage.get<string>(AppConstants.KEY_OPEN_CALENDAR_DATE) ?? '';
+    this.isCalendarMode = true;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      const segs: string[] = targetDate.split('-');
+      const yr: number = Number(segs[0]);
+      const mo: number = Number(segs[1]);
+      if (yr >= 2020 && yr <= 2035 && mo >= 1 && mo <= 12) {
+        this.currentYear = yr;
+        this.currentMonth = mo;
+      }
+      this.selectedDateKey = targetDate;
+    } else {
+      const now: Date = new Date();
+      this.currentYear = now.getFullYear();
+      this.currentMonth = now.getMonth() + 1;
+      this.selectedDateKey = '';
+    }
+    if (shouldReload) {
+      if (this.isActiveTab) {
+        this.reloadData();
+      } else {
+        this.isDirty = true;
+      }
     }
   }
 

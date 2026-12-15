@@ -21,6 +21,8 @@ export class AppConstants {
   public static readonly KEY_QUICK_RECORD_CATEGORY: string = 'quickRecordPresetCategory';
   public static readonly KEY_TARGET_TAB_TRIGGER: string = 'targetTabTrigger';
   public static readonly KEY_TARGET_TAB_INDEX: string = 'targetTabIndex';
+  public static readonly KEY_OPEN_CALENDAR_TRIGGER: string = 'openCalendarTrigger';
+  public static readonly KEY_OPEN_CALENDAR_DATE: string = 'openCalendarDate';
 
   // 默认配置
   public static readonly DEFAULT_CURRENCY_SYMBOL: string = '¥';

@@ -83,6 +83,27 @@
         "2*4",
         "4*4"
       ]
+    },
+    {
+      "name": "calendar_widget",
+      "displayName": "$string:widget_calendar_name",
+      "description": "$string:widget_calendar_desc",
+      "src": "./ets/widget/pages/CalendarWidgetCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:25",
+      "updateDuration": 2,
+      "defaultDimension": "4*4",
+      "supportDimensions": [
+        "2*4",
+        "4*4"
+      ]
     }
   ]
 }

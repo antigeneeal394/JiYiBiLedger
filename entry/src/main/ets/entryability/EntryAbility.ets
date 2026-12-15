@@ -13,13 +13,14 @@ interface CardRouterPayload {
   presetType?: number;
   presetCategoryName?: string;
   tabIndex?: number;
+  targetDateKey?: string;
 }
 
 const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回系统弹窗误锁
 
 /**
  * 《记一笔账》主入口 UIAbility
- * 负责初始化本地 RDB 与 Preferences、周期账单自动入账、4 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
+ * 负责初始化本地 RDB 与 Preferences、周期账单自动入账、5 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
  */
 export default class EntryAbility extends UIAbility {
   private lastBackgroundAt: number = 0;
@@ -45,6 +46,8 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY, '');
     AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, 0);
     AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_OPEN_CALENDAR_TRIGGER, 0);
+    AppStorage.setOrCreate<string>(AppConstants.KEY_OPEN_CALENDAR_DATE, '');
 
     this.handleCardRouterWant(want);
     Logger.info('EntryAbility', `onCreate want=${want.abilityName ?? ''} reason=${launchParam.launchReason}`);
@@ -139,6 +142,14 @@ export default class EntryAbility extends UIAbility {
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, safeTab);
         const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
+      } else if (payload.targetAction === 'open_calendar') {
+        const dateKey: string = typeof payload.targetDateKey === 'string' ? payload.targetDateKey.trim() : '';
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
+        const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
+        AppStorage.setOrCreate<string>(AppConstants.KEY_OPEN_CALENDAR_DATE, dateKey);
+        const curCalTrig: number = AppStorage.get<number>(AppConstants.KEY_OPEN_CALENDAR_TRIGGER) ?? 0;
+        AppStorage.setOrCreate<number>(AppConstants.KEY_OPEN_CALENDAR_TRIGGER, curCalTrig + 1);
       }
     } catch (_err) {
       // 忽略非 JSON 路由参数

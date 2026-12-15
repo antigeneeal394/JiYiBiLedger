@@ -1196,12 +1196,19 @@ export class LedgerRepository {
     let monthIncome: number = 0;
     let todayExpense: number = 0;
     const catTotals: Map<number, CategoryStatItem> = new Map<number, CategoryStatItem>();
+    const expenseByDay: Map<string, number> = new Map<string, number>();
+    const incomeByDay: Map<string, number> = new Map<string, number>();
+    const countByDay: Map<string, number> = new Map<string, number>();
 
     for (let i: number = 0; i < monthTxs.length; i++) {
       const tx: TransactionItem = monthTxs[i];
+      const dKey: string = DateUtils.formatDateKey(tx.occurredAt);
+      countByDay.set(dKey, (countByDay.get(dKey) ?? 0) + 1);
+
       if (tx.transactionType === TransactionType.EXPENSE) {
         monthExpense = FormatUtils.roundCurrency(monthExpense + tx.amount);
-        if (DateUtils.formatDateKey(tx.occurredAt) === todayKey) {
+        expenseByDay.set(dKey, FormatUtils.roundCurrency((expenseByDay.get(dKey) ?? 0) + tx.amount));
+        if (dKey === todayKey) {
           todayExpense = FormatUtils.roundCurrency(todayExpense + tx.amount);
         }
         let stat: CategoryStatItem | undefined = catTotals.get(tx.categoryId);
@@ -1217,6 +1224,7 @@ export class LedgerRepository {
         stat.count++;
       } else if (tx.transactionType === TransactionType.INCOME) {
         monthIncome = FormatUtils.roundCurrency(monthIncome + tx.amount);
+        incomeByDay.set(dKey, FormatUtils.roundCurrency((incomeByDay.get(dKey) ?? 0) + tx.amount));
       }
     }
 
@@ -1303,7 +1311,115 @@ export class LedgerRepository {
       data.top3Amount = FormatUtils.formatCurrency(topCats[2].totalAmount, symbol, hideAmount);
       data.top3Percent = Math.round(topCats[2].ratio * 100);
     }
+
+    // 日历卡片快照（4x4 整月热力日历 + 2x4 本周 7 日账历）
+    data.calMonthTitle = `${year}年${month}月`;
+    data.calActiveDays = countByDay.size;
+    let expenseDaysCount: number = 0;
+    expenseByDay.forEach((val: number) => {
+      if (val > 0) {
+        expenseDaysCount++;
+      }
+    });
+    const avgDayExpense: number = expenseDaysCount > 0 ? monthExpense / expenseDaysCount : 0;
+
+    const monthGrid: CalendarDayCell[] = DateUtils.buildMonthCalendarCells(
+      year,
+      month,
+      expenseByDay,
+      incomeByDay,
+      countByDay,
+      todayKey
+    );
+    const encodedMonthCells: string[] = [];
+    for (let i: number = 0; i < monthGrid.length; i++) {
+      const cell: CalendarDayCell = monthGrid[i];
+      if (cell.dayOfMonth <= 0) {
+        encodedMonthCells.push('');
+        continue;
+      }
+      encodedMonthCells.push(
+        this.encodeCalendarCell(
+          cell.dayOfMonth,
+          cell.expense,
+          cell.income,
+          cell.count,
+          cell.isToday,
+          cell.dateKey,
+          avgDayExpense,
+          hideAmount
+        )
+      );
+    }
+    data.calCells = encodedMonthCells;
+
+    // 2x4 本周 7 天日历条（周日~周六）
+    const wkLabels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
+    const sundayDate: Date = new Date(year, month - 1, now.getDate() - now.getDay());
+    const encodedWeekCells: string[] = [];
+    for (let offset: number = 0; offset < 7; offset++) {
+      const d: Date = new Date(sundayDate.getFullYear(), sundayDate.getMonth(), sundayDate.getDate() + offset);
+      const inMonth: boolean = d.getFullYear() === year && (d.getMonth() + 1) === month;
+      const dKey: string = DateUtils.formatDateKey(d.getTime());
+      const dExp: number = inMonth ? (expenseByDay.get(dKey) ?? 0) : 0;
+      const dInc: number = inMonth ? (incomeByDay.get(dKey) ?? 0) : 0;
+      const dCnt: number = inMonth ? (countByDay.get(dKey) ?? 0) : 0;
+      const basePart: string = this.encodeCalendarCell(
+        d.getDate(),
+        dExp,
+        dInc,
+        dCnt,
+        dKey === todayKey,
+        dKey,
+        avgDayExpense,
+        hideAmount
+      );
+      encodedWeekCells.push(`${wkLabels[offset]}|${basePart}|${inMonth ? '1' : '0'}`);
+    }
+    data.calWeekCells = encodedWeekCells;
     return data;
+  }
+
+  private encodeCalendarCell(
+    day: number,
+    expense: number,
+    income: number,
+    count: number,
+    isToday: boolean,
+    dateKey: string,
+    avgDayExpense: number,
+    hideAmount: boolean
+  ): string {
+    let subText: string = '';
+    let kind: string = 'n';
+    let heat: number = 0;
+
+    if (hideAmount) {
+      if (count > 0) {
+        subText = '••';
+        kind = 'm';
+        heat = 1;
+      }
+    } else if (expense > 0) {
+      subText = `-${FormatUtils.formatCompact(expense)}`;
+      kind = 'e';
+      if (expense >= Math.max(300, avgDayExpense * 1.8)) {
+        heat = 3;
+      } else if (expense >= Math.max(80, avgDayExpense * 0.9)) {
+        heat = 2;
+      } else {
+        heat = 1;
+      }
+    } else if (income > 0) {
+      subText = `+${FormatUtils.formatCompact(income)}`;
+      kind = 'i';
+      heat = 0;
+    } else if (count > 0) {
+      subText = '转';
+      kind = 'm';
+      heat = 0;
+    }
+    return `${day}|${subText}|${kind}|${isToday ? '1' : '0'}|${heat}|${dateKey}`;
   }
 
   private matchAccountId(

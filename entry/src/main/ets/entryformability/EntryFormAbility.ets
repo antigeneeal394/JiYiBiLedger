@@ -20,13 +20,17 @@ interface InitialCardPayload {
   totalAssetsText: string;
   totalLiabilitiesText: string;
   accountCount: number;
+  calMonthTitle: string;
+  calActiveDays: number;
+  calCells: string[];
+  calWeekCells: string[];
   isWide: boolean;
   isLarge: boolean;
 }
 
 /**
  * 《记一笔账》桌面服务卡片 FormExtensionAbility
- * 统一承载 4 类卡片（月度预算、极速分类记账、净资产账户、月度收支统计），支持 2×2 / 2×4 / 4×4
+ * 统一承载 5 类卡片（月度预算、极速分类记账、净资产账户、月度收支统计、消费热力日历），支持 2×2 / 2×4 / 4×4
  */
 export default class EntryFormAbility extends FormExtensionAbility {
   public onAddForm(want: Want): formBindingData.FormBindingData {
@@ -51,6 +55,10 @@ export default class EntryFormAbility extends FormExtensionAbility {
       totalAssetsText: '¥0.00',
       totalLiabilitiesText: '¥0.00',
       accountCount: 0,
+      calMonthTitle: `${now.getFullYear()}年${now.getMonth() + 1}月`,
+      calActiveDays: 0,
+      calCells: this.buildInitialMonthCells(now),
+      calWeekCells: this.buildInitialWeekCells(now),
       isWide: isWide,
       isLarge: isLarge
     };
@@ -60,6 +68,46 @@ export default class EntryFormAbility extends FormExtensionAbility {
     }
     Logger.info('EntryFormAbility', `onAddForm id=${formId} dimension=${dimension}`);
     return formBindingData.createFormBindingData(initialData);
+  }
+
+  private pad2(n: number): string {
+    return n < 10 ? `0${n}` : `${n}`;
+  }
+
+  private buildInitialMonthCells(now: Date): string[] {
+    const year: number = now.getFullYear();
+    const month: number = now.getMonth() + 1;
+    const todayDay: number = now.getDate();
+    const firstDow: number = new Date(year, month - 1, 1).getDay();
+    const totalDays: number = new Date(year, month, 0).getDate();
+    const cells: string[] = [];
+    for (let i: number = 0; i < firstDow; i++) {
+      cells.push('');
+    }
+    for (let d: number = 1; d <= totalDays; d++) {
+      const key: string = `${year}-${this.pad2(month)}-${this.pad2(d)}`;
+      cells.push(`${d}||n|${d === todayDay ? '1' : '0'}|0|${key}`);
+    }
+    while (cells.length % 7 !== 0) {
+      cells.push('');
+    }
+    return cells;
+  }
+
+  private buildInitialWeekCells(now: Date): string[] {
+    const wkLabels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
+    const year: number = now.getFullYear();
+    const month: number = now.getMonth() + 1;
+    const todayKey: string = `${year}-${this.pad2(month)}-${this.pad2(now.getDate())}`;
+    const sunday: Date = new Date(year, month - 1, now.getDate() - now.getDay());
+    const cells: string[] = [];
+    for (let i: number = 0; i < 7; i++) {
+      const d: Date = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+      const key: string = `${d.getFullYear()}-${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())}`;
+      const inMonth: string = (d.getFullYear() === year && (d.getMonth() + 1) === month) ? '1' : '0';
+      cells.push(`${wkLabels[i]}|${d.getDate()}||n|${key === todayKey ? '1' : '0'}|0|${key}|${inMonth}`);
+    }
+    return cells;
   }
 
   public onUpdateForm(formId: string): void {

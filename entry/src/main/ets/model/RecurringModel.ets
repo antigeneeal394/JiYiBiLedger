@@ -117,4 +117,10 @@ export class WidgetSummaryData {
   public top3Color: string = '#EC4899';
   public top3Amount: string = '';
   public top3Percent: number = 0;
+
+  // 日历卡片字段（4x4 整月日历网格 + 2x4 本周日历条）
+  public calMonthTitle: string = '';
+  public calActiveDays: number = 0;
+  public calCells: string[] = [];
+  public calWeekCells: string[] = [];
 }

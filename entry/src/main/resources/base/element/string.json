@@ -67,6 +67,14 @@
     {
       "name": "widget_stats_desc",
       "value": "一屏掌握本月支出、收入、结余与 Top 3 消费分类占比"
+    },
+    {
+      "name": "widget_calendar_name",
+      "value": "记一笔账 · 账单日历"
+    },
+    {
+      "name": "widget_calendar_desc",
+      "value": "4×4 整月消费热力日历与 2×4 本周账历，点击日期直达当日明细"
     }
   ]
 }

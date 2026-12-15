@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
@@ -44,7 +45,12 @@ export struct CategoryManageSheet {
 
   private async loadCategories(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
-      return;
+      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+      if (hostCtx !== undefined) {
+        await RdbHelper.getInstance().init(hostCtx);
+      } else {
+        return;
+      }
     }
     this.categories = await this.repo.getCategoriesByType(this.activeType);
     this.txCountMap = await this.repo.getCategoryTransactionCountMap();
@@ -280,6 +286,13 @@ export struct CategoryManageSheet {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
+      // 底层纯叶子防穿透挡板（无子节点，安全使用 HitTestMode.Block 拦截触摸穿透，不阻塞主内容区子控件交互）
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('app.color.bg_card'))
+        .hitTestBehavior(HitTestMode.Block)
+
       Column() {
         Row() {
           Text('分类管理')
@@ -369,6 +382,9 @@ export struct CategoryManageSheet {
                   .maxLength(10)
                   .onChange((val: string) => {
                     this.inputName = val;
+                  })
+                  .onSubmit(() => {
+                    this.submitCategory();
                   })
 
                 Button(this.editingCategory !== null ? '保存' : '添加')
@@ -698,6 +714,7 @@ export struct CategoryManageSheet {
               .padding(18)
             }
             .scrollBar(BarState.Off)
+            .align(Alignment.TopStart)
             .width('100%')
           }
           .width('88%')
@@ -706,7 +723,7 @@ export struct CategoryManageSheet {
           .backgroundColor($r('app.color.bg_card'))
           .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
           .clip(true)
-          .hitTestBehavior(HitTestMode.Block)
+          .onClick(() => {})
         }
         .width('100%')
         .height('100%')
@@ -715,6 +732,5 @@ export struct CategoryManageSheet {
     }
     .width('100%')
     .height('100%')
-    .hitTestBehavior(HitTestMode.Block)
   }
 }

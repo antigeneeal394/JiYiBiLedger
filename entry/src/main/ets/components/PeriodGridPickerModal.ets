@@ -328,7 +328,7 @@ export struct PeriodGridPickerModal {
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
       .clip(true)
-      .hitTestBehavior(HitTestMode.Block)
+      .onClick(() => {})
     }
     .width('100%')
     .height('100%')

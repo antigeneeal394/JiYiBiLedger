@@ -54,51 +54,61 @@ export struct AppLockOverlay {
   }
 
   build() {
-    Column({ space: 20 }) {
-      Stack({ alignContent: Alignment.Center }) {
-        Circle()
-          .width(88)
-          .height(88)
-          .fill('#28FFFFFF')
-        Text('🔐').fontSize(42)
-      }
-
-      Column({ space: 6 }) {
-        Text(AppConstants.APP_NAME)
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Text(this.hintMessage)
-          .fontSize(13)
-          .fontColor('#D1FAE5')
-          .textAlign(TextAlign.Center)
-          .padding({ left: 32, right: 32 })
-      }
-      .alignItems(HorizontalAlign.Center)
-
-      Button(this.isAuthenticating ? '验证中...' : '指纹 / 人脸 / 密码解锁')
-        .height(46)
-        .padding({ left: 28, right: 28 })
-        .borderRadius(23)
-        .fontSize(15)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#0A7E62')
-        .backgroundColor(Color.White)
-        .enabled(!this.isAuthenticating)
-        .margin({ top: 12 })
-        .onClick(() => {
-          this.triggerUnlock();
+    Stack({ alignContent: Alignment.Center }) {
+      // 底层纯叶子背景挡板（无子节点，安全使用 HitTestMode.Block 彻底拦截下层页面触摸与滑动穿透）
+      Column()
+        .width('100%')
+        .height('100%')
+        .linearGradient({
+          direction: GradientDirection.RightBottom,
+          colors: [['#086A52', 0.0], ['#0F9D7A', 0.6], ['#14B88A', 1.0]]
         })
+        .hitTestBehavior(HitTestMode.Block)
+
+      // 交互内容区使用默认 HitTestMode.Default，确保解锁按钮可正常点击
+      Column({ space: 20 }) {
+        Stack({ alignContent: Alignment.Center }) {
+          Circle()
+            .width(88)
+            .height(88)
+            .fill('#28FFFFFF')
+          Text('🔐').fontSize(42)
+        }
+
+        Column({ space: 6 }) {
+          Text(AppConstants.APP_NAME)
+            .fontSize(24)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(Color.White)
+          Text(this.hintMessage)
+            .fontSize(13)
+            .fontColor('#D1FAE5')
+            .textAlign(TextAlign.Center)
+            .padding({ left: 32, right: 32 })
+        }
+        .alignItems(HorizontalAlign.Center)
+
+        Button(this.isAuthenticating ? '验证中...' : '指纹 / 人脸 / 密码解锁')
+          .height(46)
+          .padding({ left: 28, right: 28 })
+          .borderRadius(23)
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#0A7E62')
+          .backgroundColor(Color.White)
+          .enabled(!this.isAuthenticating)
+          .margin({ top: 12 })
+          .onClick(() => {
+            this.triggerUnlock();
+          })
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
     }
     .width('100%')
     .height('100%')
-    .justifyContent(FlexAlign.Center)
-    .alignItems(HorizontalAlign.Center)
-    .linearGradient({
-      direction: GradientDirection.RightBottom,
-      colors: [['#086A52', 0.0], ['#0F9D7A', 0.6], ['#14B88A', 1.0]]
-    })
-    .hitTestBehavior(HitTestMode.Block)
     .zIndex(999)
   }
 }

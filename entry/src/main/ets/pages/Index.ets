@@ -8,7 +8,7 @@ import { ProfileView } from '../views/ProfileView';
 import { StatisticsView } from '../views/StatisticsView';
 
 /**
- * 《记一笔账》主页面壳：4 大功能页 + 中央凸起“记一笔”快捷按钮 + 4 款桌面卡片深度跳转 + 隐私应用锁遮罩
+ * 《记一笔账》主页面壳：4 大功能页 + 中央凸起“记一笔”快捷按钮 + 5 款桌面卡片深度跳转 + 隐私应用锁遮罩
  */
 @Entry
 @Component
@@ -144,7 +144,7 @@ struct Index {
         this.quickRecordCategoryName = '';
       },
       onSaved: () => {
-        // 保存完成后视图通过 ledgerDataVersion 自动刷新，4 款桌面卡片通过仓库钩子自动同步
+        // 保存完成后视图通过 ledgerDataVersion 自动刷新，5 款桌面卡片通过仓库钩子自动同步
       }
     })
   }
@@ -261,10 +261,12 @@ struct Index {
         }
         .width('100%')
         .backgroundColor($r('app.color.bg_tabbar'))
+        .zIndex(20)
       }
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.bg_page'))
+      .zIndex(1)
       .bindSheet($$this.showQuickRecordSheet, this.buildQuickRecordSheetContent(), {
         height: SheetSize.LARGE,
         showClose: false,
@@ -293,6 +295,7 @@ struct Index {
             }
           }
         })
+          .zIndex(999)
       }
     }
     .width('100%')

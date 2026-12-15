@@ -98,5 +98,7 @@ export struct AppLockOverlay {
       direction: GradientDirection.RightBottom,
       colors: [['#086A52', 0.0], ['#0F9D7A', 0.6], ['#14B88A', 1.0]]
     })
+    .hitTestBehavior(HitTestMode.Block)
+    .zIndex(999)
   }
 }

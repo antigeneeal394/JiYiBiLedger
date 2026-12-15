@@ -54,6 +54,7 @@ export struct LedgerHomeView {
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
   private searchTimer: number = -1;
+  private editTransitionTimer: number = -1;
   private loadSeq: number = 0;
   private lastHandledCalTrigger: number = 0;
 
@@ -70,6 +71,10 @@ export struct LedgerHomeView {
     if (this.searchTimer >= 0) {
       clearTimeout(this.searchTimer);
       this.searchTimer = -1;
+    }
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+      this.editTransitionTimer = -1;
     }
   }
 
@@ -108,6 +113,9 @@ export struct LedgerHomeView {
   }
 
   onActiveTabChange(): void {
+    if (!this.isActiveTab && this.showMonthPickerModal) {
+      this.showMonthPickerModal = false;
+    }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadData();
     }
@@ -263,7 +271,7 @@ export struct LedgerHomeView {
       .fontSize(12)
       .fontWeight(this.selectedTypeFilter === filterVal ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.selectedTypeFilter === filterVal ? Color.White : $r('app.color.text_secondary'))
-      .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
       .borderRadius(14)
       .backgroundColor(
         this.selectedTypeFilter === filterVal ? $r('app.color.brand_primary') : $r('app.color.bg_card')
@@ -301,7 +309,11 @@ export struct LedgerHomeView {
       onEdit: (tx: TransactionItem) => {
         this.showDetailSheet = false;
         const cloned: TransactionItem = tx.clone();
-        setTimeout(() => {
+        if (this.editTransitionTimer >= 0) {
+          clearTimeout(this.editTransitionTimer);
+        }
+        this.editTransitionTimer = setTimeout(() => {
+          this.editTransitionTimer = -1;
           this.onRequestEditTransaction(cloned);
         }, 180);
       },
@@ -357,7 +369,7 @@ export struct LedgerHomeView {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-      // 固定顶部导航栏：品牌标题、隐私掩码与年月滚轮选择器（滚动时始终吸顶可用，避免下拉露白）
+      // 固定顶部导航栏：品牌标题、隐私掩码与年月宫格选择器（显式 zIndex 置顶，避免弹性回弹穿透）
       Row() {
         Row({ space: 8 }) {
           Text(AppConstants.APP_NAME)
@@ -426,6 +438,7 @@ export struct LedgerHomeView {
       .alignItems(VerticalAlign.Center)
       .padding({ left: 20, right: 20, top: this.topSafeVp + 8, bottom: 10 })
       .backgroundColor('#0B8769')
+      .zIndex(10)
       .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
         height: SheetSize.LARGE,
         showClose: false,
@@ -494,8 +507,9 @@ export struct LedgerHomeView {
               colors: [['#0B8769', 0.0], ['#12B588', 1.0]]
             })
             .borderRadius({ bottomLeft: 24, bottomRight: 24 })
+            .zIndex(1)
 
-            // 预算进度卡片（点击配置）
+            // 预算进度卡片（显式 zIndex(2) 稳居汇总区之上）
             Column() {
               Column({ space: 8 }) {
                 Row() {
@@ -574,6 +588,7 @@ export struct LedgerHomeView {
             .width('100%')
             .padding({ left: 16, right: 16 })
             .margin({ top: -10 })
+            .zIndex(2)
 
             // 搜索与类型筛选栏
             Column({ space: 8 }) {
@@ -659,6 +674,7 @@ export struct LedgerHomeView {
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 12, bottom: 2 })
+            .zIndex(1)
           }
           .width('100%')
         }
@@ -815,8 +831,9 @@ export struct LedgerHomeView {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.bg_page'))
+      .zIndex(1)
       .bindSheet($$this.showDetailSheet, this.buildDetailSheetContent(), {
-        height: 420,
+        height: SheetSize.MEDIUM,
         showClose: false,
         dragBar: true,
         backgroundColor: $r('app.color.bg_card')
@@ -841,6 +858,7 @@ export struct LedgerHomeView {
             this.showMonthPickerModal = false;
           }
         })
+          .zIndex(100)
       }
     }
     .width('100%')

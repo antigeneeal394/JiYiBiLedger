@@ -160,6 +160,37 @@ export struct QuickRecordSheet {
     return this.currentType === TransactionType.INCOME ? this.incomeCategories : this.expenseCategories;
   }
 
+  private getCategoryGridRows(): number[][] {
+    const cats: CategoryItem[] = this.getActiveCategories();
+    const totalSlots: number = cats.length + 1; // 末尾保留「管理」入口
+    const cols: number = 5;
+    const rows: number[][] = [];
+    for (let i: number = 0; i < totalSlots; i += cols) {
+      const row: number[] = [];
+      for (let c: number = 0; c < cols; c++) {
+        row.push(i + c < totalSlots ? i + c : -1);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private getCategoryRowKey(rowIdx: number): string {
+    const cats: CategoryItem[] = this.getActiveCategories();
+    const start: number = rowIdx * 5;
+    let sig: string = `crow_${this.currentType}_${rowIdx}_${this.selectedCategoryId}_${cats.length}`;
+    for (let c: number = 0; c < 5; c++) {
+      const idx: number = start + c;
+      if (idx < cats.length) {
+        const cat: CategoryItem = cats[idx];
+        sig += `|${cat.id}:${cat.name}:${cat.icon}:${cat.color}`;
+      } else if (idx === cats.length) {
+        sig += '|manage';
+      }
+    }
+    return sig;
+  }
+
   private ensureDefaultCategory(): void {
     if (this.currentType === TransactionType.TRANSFER) {
       this.selectedCategoryId = 0;
@@ -202,6 +233,7 @@ export struct QuickRecordSheet {
   }
 
   private openDateTimePicker(): void {
+    this.showCategoryManager = false;
     this.showDateTimePicker = true;
   }
 
@@ -280,7 +312,7 @@ export struct QuickRecordSheet {
       .fontSize(14)
       .fontWeight(this.currentType === type ? FontWeight.Bold : FontWeight.Medium)
       .fontColor(this.currentType === type ? Color.White : $r('app.color.text_secondary'))
-      .padding({ left: 18, right: 18, top: 7, bottom: 7 })
+      .padding({ left: 14, right: 14, top: 7, bottom: 7 })
       .borderRadius(20)
       .backgroundColor(this.currentType === type ? this.getAccentColor() : Color.Transparent)
       .onClick(() => this.switchType(type))
@@ -365,7 +397,7 @@ export struct QuickRecordSheet {
 
       Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
-      // 中部：分类网格（支出/收入）或 转账账户选择
+      // 中部：分类网格（确定性 5 列行布局，杜绝 FlexWrap 高度误算或截断底部入口）或 转账账户选择
       if (this.currentType === TransactionType.TRANSFER) {
         Column({ space: 14 }) {
           Column({ space: 8 }) {
@@ -443,60 +475,92 @@ export struct QuickRecordSheet {
         .padding({ left: 16, right: 16, top: 14, bottom: 8 })
       } else {
         Scroll() {
-          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-            ForEach(this.getActiveCategories(), (cat: CategoryItem) => {
-              Column({ space: 6 }) {
-                Stack({ alignContent: Alignment.Center }) {
-                  Circle()
-                    .width(44)
-                    .height(44)
-                    .fill(this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input'))
-                  Text(cat.icon)
-                    .fontSize(20)
-                }
+          Column({ space: 2 }) {
+            ForEach(this.getCategoryGridRows(), (rowSlots: number[], rIdx: number) => {
+              Row() {
+                ForEach(rowSlots, (slotIdx: number, cIdx: number) => {
+                  if (slotIdx >= 0 && slotIdx < this.getActiveCategories().length) {
+                    Column({ space: 6 }) {
+                      Stack({ alignContent: Alignment.Center }) {
+                        Circle()
+                          .width(44)
+                          .height(44)
+                          .fill(
+                            this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                              ? this.getActiveCategories()[slotIdx].color
+                              : $r('app.color.bg_input')
+                          )
+                        Text(this.getActiveCategories()[slotIdx].icon)
+                          .fontSize(20)
+                      }
 
-                Text(cat.name)
-                  .fontSize(12)
-                  .fontWeight(this.selectedCategoryId === cat.id ? FontWeight.Bold : FontWeight.Normal)
-                  .fontColor(this.selectedCategoryId === cat.id ? cat.color : $r('app.color.text_secondary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      Text(this.getActiveCategories()[slotIdx].name)
+                        .fontSize(12)
+                        .fontWeight(
+                          this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                            ? FontWeight.Bold
+                            : FontWeight.Normal
+                        )
+                        .fontColor(
+                          this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                            ? this.getActiveCategories()[slotIdx].color
+                            : $r('app.color.text_secondary')
+                        )
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    }
+                    .layoutWeight(1)
+                    .padding({ top: 8, bottom: 8, left: 2, right: 2 })
+                    .alignItems(HorizontalAlign.Center)
+                    .onClick(() => {
+                      const cats: CategoryItem[] = this.getActiveCategories();
+                      if (slotIdx >= 0 && slotIdx < cats.length) {
+                        this.selectedCategoryId = cats[slotIdx].id;
+                        this.refreshRecentNotesFromCache();
+                      }
+                    })
+                  } else if (slotIdx === this.getActiveCategories().length) {
+                    // 快捷入口：直接管理/改名/增删当前类型分类
+                    Column({ space: 6 }) {
+                      Stack({ alignContent: Alignment.Center }) {
+                        Circle()
+                          .width(44)
+                          .height(44)
+                          .fill($r('app.color.bg_input'))
+                        Text('⚙️')
+                          .fontSize(18)
+                      }
+
+                      Text('管理')
+                        .fontSize(12)
+                        .fontColor($r('app.color.text_secondary'))
+                        .maxLines(1)
+                    }
+                    .layoutWeight(1)
+                    .padding({ top: 8, bottom: 8, left: 2, right: 2 })
+                    .alignItems(HorizontalAlign.Center)
+                    .onClick(() => {
+                      this.showDateTimePicker = false;
+                      this.showCategoryManager = true;
+                    })
+                  } else {
+                    Column()
+                      .layoutWeight(1)
+                  }
+                }, (slotIdx: number, cIdx: number) => {
+                  const cats: CategoryItem[] = this.getActiveCategories();
+                  if (slotIdx >= 0 && slotIdx < cats.length) {
+                    const cat: CategoryItem = cats[slotIdx];
+                    return `cat_${rIdx}_${cIdx}_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`;
+                  }
+                  return `cat_slot_${rIdx}_${cIdx}_${slotIdx}`;
+                })
               }
-              .width('20%')
-              .padding({ top: 8, bottom: 8 })
-              .alignItems(HorizontalAlign.Center)
-              .onClick(() => {
-                this.selectedCategoryId = cat.id;
-                this.refreshRecentNotesFromCache();
-              })
-            }, (cat: CategoryItem) =>
-              `cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
-            )
-
-            // 快捷入口：直接管理/改名/增删当前类型分类
-            Column({ space: 6 }) {
-              Stack({ alignContent: Alignment.Center }) {
-                Circle()
-                  .width(44)
-                  .height(44)
-                  .fill($r('app.color.bg_input'))
-                Text('⚙️')
-                  .fontSize(18)
-              }
-
-              Text('管理')
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-                .maxLines(1)
-            }
-            .width('20%')
-            .padding({ top: 8, bottom: 8 })
-            .alignItems(HorizontalAlign.Center)
-            .onClick(() => {
-              this.showCategoryManager = true;
-            })
+              .width('100%')
+            }, (rowSlots: number[], rIdx: number) => this.getCategoryRowKey(rIdx))
           }
           .width('100%')
+          .padding({ bottom: 4 })
         }
         .scrollBar(BarState.Off)
         .layoutWeight(1)
@@ -651,6 +715,7 @@ export struct QuickRecordSheet {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.bg_card'))
+      .zIndex(1)
 
       if (this.showCategoryManager) {
         CategoryManageSheet({
@@ -660,6 +725,7 @@ export struct QuickRecordSheet {
             this.reloadCategoriesAfterManage();
           }
         })
+          .zIndex(50)
       }
 
       if (this.showDateTimePicker) {
@@ -673,6 +739,7 @@ export struct QuickRecordSheet {
             this.showDateTimePicker = false;
           }
         })
+          .zIndex(60)
       }
     }
     .width('100%')

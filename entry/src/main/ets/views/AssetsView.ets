@@ -34,11 +34,30 @@ export struct AssetsView {
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
+  private sheetTransitionTimer: number = -1;
 
   aboutToAppear(): void {
     if (this.isActiveTab) {
       this.reloadAssets();
     }
+  }
+
+  aboutToDisappear(): void {
+    if (this.sheetTransitionTimer >= 0) {
+      clearTimeout(this.sheetTransitionTimer);
+      this.sheetTransitionTimer = -1;
+    }
+  }
+
+  private scheduleAfterDetailDismiss(action: () => void): void {
+    this.showAccountDetailSheet = false;
+    if (this.sheetTransitionTimer >= 0) {
+      clearTimeout(this.sheetTransitionTimer);
+    }
+    this.sheetTransitionTimer = setTimeout(() => {
+      this.sheetTransitionTimer = -1;
+      action();
+    }, 180);
   }
 
   onActiveTabChange(): void {
@@ -98,26 +117,26 @@ export struct AssetsView {
         this.showAccountDetailSheet = false;
       },
       onEditAccount: (acc: AccountItem) => {
-        this.showAccountDetailSheet = false;
         const cloned: AccountItem = acc.clone();
-        setTimeout(() => {
+        this.scheduleAfterDetailDismiss(() => {
           this.openEditAccount(cloned);
-        }, 180);
+        });
       },
       onRequestTransfer: () => {
-        this.showAccountDetailSheet = false;
-        setTimeout(() => {
+        this.scheduleAfterDetailDismiss(() => {
           this.onRequestTransfer();
-        }, 180);
+        });
       },
       onRequestRecord: () => {
-        this.showAccountDetailSheet = false;
-        setTimeout(() => {
+        this.scheduleAfterDetailDismiss(() => {
           this.onRequestRecord();
-        }, 180);
+        });
       },
       onRequestEditTransaction: (tx: TransactionItem) => {
-        this.onRequestEditTransaction(tx);
+        const cloned: TransactionItem = tx.clone();
+        this.scheduleAfterDetailDismiss(() => {
+          this.onRequestEditTransaction(cloned);
+        });
       }
     })
   }
@@ -157,6 +176,7 @@ export struct AssetsView {
       .alignItems(VerticalAlign.Center)
       .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
       .backgroundColor($r('app.color.bg_card'))
+      .zIndex(10)
 
       Scroll() {
         Column({ space: 14 }) {

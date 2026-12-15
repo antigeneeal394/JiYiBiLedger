@@ -376,6 +376,13 @@ export struct ProfileView {
       .width('100%')
       .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
       .backgroundColor($r('app.color.bg_card'))
+      .zIndex(10)
+      .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
+        height: SheetSize.LARGE,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
 
       Scroll() {
         Column({ space: 14 }) {
@@ -533,12 +540,6 @@ export struct ProfileView {
           .width('100%')
           .borderRadius(16)
           .backgroundColor($r('app.color.bg_card'))
-          .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
-            height: SheetSize.LARGE,
-            showClose: false,
-            dragBar: true,
-            backgroundColor: $r('app.color.bg_card')
-          })
 
           // 数据迁移与备份卡片
           Column() {
@@ -598,17 +599,11 @@ export struct ProfileView {
           .width('100%')
           .borderRadius(16)
           .backgroundColor($r('app.color.bg_card'))
-          .bindSheet($$this.showRecurringSheet, this.buildRecurringSheetContent(), {
-            height: SheetSize.LARGE,
-            showClose: false,
-            dragBar: true,
-            backgroundColor: $r('app.color.bg_card')
-          })
 
           // 桌面卡片使用提示
           Row({ space: 8 }) {
             Text('🧩').fontSize(15)
-            Text('长按桌面《记一笔账》图标 → 服务卡片，提供 4 款卡片：月度预算、高频分类一键记账、净资产账户与月度收支统计（2×2 / 2×4 / 4×4）。')
+            Text('长按桌面《记一笔账》图标 → 服务卡片，提供 5 款卡片：月度预算、高频分类一键记账、净资产账户、月度收支统计与账单热力日历（2×2 / 2×4 / 4×4）。')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .layoutWeight(1)
@@ -638,6 +633,12 @@ export struct ProfileView {
       .layoutWeight(1)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
+      .bindSheet($$this.showRecurringSheet, this.buildRecurringSheetContent(), {
+        height: SheetSize.LARGE,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
     }
     .width('100%')
     .height('100%')

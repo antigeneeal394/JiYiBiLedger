@@ -70,6 +70,7 @@ export struct StatisticsView {
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
   private loadSeq: number = 0;
+  private editTransitionTimer: number = -1;
 
   aboutToAppear(): void {
     if (this.isActiveTab) {
@@ -77,7 +78,17 @@ export struct StatisticsView {
     }
   }
 
+  aboutToDisappear(): void {
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+      this.editTransitionTimer = -1;
+    }
+  }
+
   onActiveTabChange(): void {
+    if (!this.isActiveTab && this.showPickerModal) {
+      this.showPickerModal = false;
+    }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadActiveData();
     }
@@ -374,7 +385,15 @@ export struct StatisticsView {
         this.showCategoryDetailSheet = false;
       },
       onRequestEditTransaction: (tx: TransactionItem) => {
-        this.onRequestEditTransaction(tx);
+        this.showCategoryDetailSheet = false;
+        const cloned: TransactionItem = tx.clone();
+        if (this.editTransitionTimer >= 0) {
+          clearTimeout(this.editTransitionTimer);
+        }
+        this.editTransitionTimer = setTimeout(() => {
+          this.editTransitionTimer = -1;
+          this.onRequestEditTransaction(cloned);
+        }, 180);
       }
     })
   }
@@ -464,7 +483,7 @@ export struct StatisticsView {
         .fontSize(12)
         .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
-        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
         .borderRadius(14)
         .backgroundColor(
           this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
@@ -483,7 +502,7 @@ export struct StatisticsView {
         .fontSize(12)
         .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
-        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
         .borderRadius(14)
         .backgroundColor(
           this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
@@ -561,7 +580,7 @@ export struct StatisticsView {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        // 顶部标题与维度控制栏
+        // 顶部标题与维度控制栏（显式 zIndex(10) 稳居滚动内容之上）
         Column({ space: 12 }) {
           Row() {
             Text('收支统计')
@@ -621,45 +640,46 @@ export struct StatisticsView {
             .justifyContent(FlexAlign.SpaceBetween)
             .alignItems(VerticalAlign.Center)
           } else {
-            // 单周期栏：左右切换 + 宫格点选年月/年份 + 支出/收入
+            // 单周期栏：左右切换 + 宫格点选年月/年份 + 支出/收入（紧凑排布适配 360vp 窄屏）
             Row() {
-              Row({ space: 6 }) {
+              Row({ space: 4 }) {
                 Text('‹')
-                  .fontSize(22)
+                  .fontSize(20)
                   .fontWeight(FontWeight.Medium)
                   .fontColor($r('app.color.text_secondary'))
-                  .width(28)
+                  .width(26)
                   .height(30)
                   .textAlign(TextAlign.Center)
                   .borderRadius(15)
                   .backgroundColor($r('app.color.bg_input'))
                   .onClick(() => this.shiftPeriod(-1))
 
-                Row({ space: 4 }) {
+                Row({ space: 3 }) {
                   Text(
                     this.viewMode === VIEW_MODE_YEAR
                       ? `${this.currentYear}年`
                       : `${this.currentYear}年${this.currentMonth}月`
                   )
-                    .fontSize(14)
+                    .fontSize(13)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
                   Text('▾')
-                    .fontSize(11)
+                    .fontSize(10)
                     .fontColor($r('app.color.brand_primary'))
                 }
                 .height(30)
-                .padding({ left: 10, right: 10 })
+                .padding({ left: 8, right: 8 })
                 .borderRadius(15)
                 .backgroundColor($r('app.color.bg_input'))
                 .alignItems(VerticalAlign.Center)
                 .onClick(() => this.openPicker(PICKER_TARGET_SINGLE))
 
                 Text('›')
-                  .fontSize(22)
+                  .fontSize(20)
                   .fontWeight(FontWeight.Medium)
                   .fontColor($r('app.color.text_secondary'))
-                  .width(28)
+                  .width(26)
                   .height(30)
                   .textAlign(TextAlign.Center)
                   .borderRadius(15)
@@ -671,7 +691,7 @@ export struct StatisticsView {
                     .fontSize(11)
                     .fontWeight(FontWeight.Medium)
                     .fontColor($r('app.color.brand_primary'))
-                    .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+                    .padding({ left: 7, right: 7, top: 5, bottom: 5 })
                     .borderRadius(12)
                     .backgroundColor($r('app.color.brand_primary_soft'))
                     .onClick(() => this.jumpToCurrentPeriod())
@@ -689,6 +709,7 @@ export struct StatisticsView {
         .width('100%')
         .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
         .backgroundColor($r('app.color.bg_card'))
+        .zIndex(10)
 
         Scroll() {
           if (this.viewMode === VIEW_MODE_COMPARE) {
@@ -879,7 +900,7 @@ export struct StatisticsView {
 
               // 3. 双柱对比走势图卡片
               Column({ space: 10 }) {
-                Row() {
+                Row({ space: 8 }) {
                   Text(
                     this.compareIsYearly
                       ? `${this.activeType === TransactionType.EXPENSE ? '各月支出' : '各月收入'}对比`
@@ -888,8 +909,11 @@ export struct StatisticsView {
                     .fontSize(15)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-                  Row({ space: 10 }) {
+                  Row({ space: 8 }) {
                     Row({ space: 4 }) {
                       Circle()
                         .width(8)
@@ -1142,7 +1166,7 @@ export struct StatisticsView {
               .width('100%')
 
               // 一键直达当前账期对比条
-              Row() {
+              Row({ space: 8 }) {
                 Row({ space: 6 }) {
                   Text('⚖️').fontSize(14)
                   Text(
@@ -1153,7 +1177,12 @@ export struct StatisticsView {
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
                     .fontColor($r('app.color.text_primary'))
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
+                .layoutWeight(1)
+                .alignItems(VerticalAlign.Center)
 
                 Text('去对比 ›')
                   .fontSize(12)
@@ -1350,6 +1379,7 @@ export struct StatisticsView {
       .width('100%')
       .height('100%')
       .backgroundColor($r('app.color.bg_page'))
+      .zIndex(1)
       .bindSheet($$this.showCategoryDetailSheet, this.buildCategoryDetailSheetContent(), {
         height: SheetSize.LARGE,
         showClose: false,
@@ -1371,6 +1401,7 @@ export struct StatisticsView {
             this.showPickerModal = false;
           }
         })
+          .zIndex(100)
       }
     }
     .width('100%')

@@ -220,11 +220,8 @@ export struct CategoryTransactionsSheet {
               .width('100%')
               .padding({ left: 12, right: 12, top: 12, bottom: 12 })
               .onClick(() => {
-                this.onDismiss();
                 const cloned: TransactionItem = tx.clone();
-                setTimeout(() => {
-                  this.onRequestEditTransaction(cloned);
-                }, 180);
+                this.onRequestEditTransaction(cloned);
               })
             }
             .backgroundColor($r('app.color.bg_card'))

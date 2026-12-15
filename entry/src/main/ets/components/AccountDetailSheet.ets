@@ -312,11 +312,8 @@ export struct AccountDetailSheet {
               .width('100%')
               .padding({ left: 6, right: 6, top: 11, bottom: 11 })
               .onClick(() => {
-                this.onDismiss();
                 const cloned: TransactionItem = tx.clone();
-                setTimeout(() => {
-                  this.onRequestEditTransaction(cloned);
-                }, 180);
+                this.onRequestEditTransaction(cloned);
               })
             }
             .backgroundColor($r('app.color.bg_card'))

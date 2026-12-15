@@ -33,7 +33,8 @@ struct QuickRecordWidgetCard {
         .maxLines(1)
     }
     .layoutWeight(1)
-    .height(this.isWide ? 60 : '100%')
+    .height('100%')
+    .constraintSize({ maxHeight: this.isWide ? 72 : 80 })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .borderRadius(12)

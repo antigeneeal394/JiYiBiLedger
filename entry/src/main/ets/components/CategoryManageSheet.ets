@@ -97,6 +97,33 @@ export struct CategoryManageSheet {
     return list;
   }
 
+  private getMigrationGridRows(): number[][] {
+    const cands: CategoryItem[] = this.getMigrationCandidates();
+    const cols: number = 3;
+    const rows: number[][] = [];
+    for (let i: number = 0; i < cands.length; i += cols) {
+      const row: number[] = [];
+      for (let c: number = 0; c < cols; c++) {
+        row.push(i + c < cands.length ? i + c : -1);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private getMigrationRowKey(rowIdx: number): string {
+    const cands: CategoryItem[] = this.getMigrationCandidates();
+    const start: number = rowIdx * 3;
+    let sig: string = `mig_r_${rowIdx}_${this.migrateTargetId}_${cands.length}`;
+    for (let c: number = 0; c < 3; c++) {
+      const idx: number = start + c;
+      if (idx < cands.length) {
+        sig += `|${cands[idx].id}:${cands[idx].name}`;
+      }
+    }
+    return sig;
+  }
+
   private getSelectedTargetName(): string {
     const candidates: CategoryItem[] = this.getMigrationCandidates();
     for (let i: number = 0; i < candidates.length; i++) {
@@ -526,120 +553,167 @@ export struct CategoryManageSheet {
             .width('100%')
             .height('100%')
             .backgroundColor('#80000000')
+            .hitTestBehavior(HitTestMode.Block)
             .onClick(() => this.closeMigrateModal())
 
-          Column({ space: 12 }) {
-            Row({ space: 8 }) {
-              Text(this.pendingDeleteCat.icon).fontSize(20)
-              Text(`删除「${this.pendingDeleteCat.name}」`)
-                .fontSize(17)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-                .layoutWeight(1)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-            }
-            .width('100%')
-
-            Text(`该分类下关联了 ${this.buildUsageDescription()}。是否将这些记录迁移到其他分类后再删除？`)
-              .fontSize(13)
-              .lineHeight(20)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-
-            Text('选择迁入的目标分类：')
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
-
+          Column() {
             Scroll() {
-              Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-                ForEach(this.getMigrationCandidates(), (target: CategoryItem) => {
-                  Row({ space: 5 }) {
-                    Text(target.icon).fontSize(14)
-                    Text(target.name)
-                      .fontSize(12)
-                      .fontWeight(this.migrateTargetId === target.id ? FontWeight.Bold : FontWeight.Normal)
-                      .fontColor(this.migrateTargetId === target.id ? Color.White : $r('app.color.text_primary'))
-                      .maxLines(1)
+              Column({ space: 12 }) {
+                Row({ space: 8 }) {
+                  Text(this.pendingDeleteCat.icon).fontSize(20)
+                  Text(`删除「${this.pendingDeleteCat.name}」`)
+                    .fontSize(17)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                    .layoutWeight(1)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .width('100%')
+
+                Text(`该分类下关联了 ${this.buildUsageDescription()}。是否将这些记录迁移到其他分类后再删除？`)
+                  .fontSize(13)
+                  .lineHeight(20)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width('100%')
+
+                Text('选择迁入的目标分类：')
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                  .width('100%')
+
+                // 确定性 3 列网格（杜绝 FlexWrap 高度误算或截断按钮）
+                Scroll() {
+                  Column({ space: 8 }) {
+                    ForEach(this.getMigrationGridRows(), (rowIndices: number[], rIdx: number) => {
+                      Row({ space: 8 }) {
+                        ForEach(rowIndices, (candIdx: number, cIdx: number) => {
+                          if (candIdx >= 0 && candIdx < this.getMigrationCandidates().length) {
+                            Row({ space: 4 }) {
+                              Text(this.getMigrationCandidates()[candIdx].icon).fontSize(13)
+                              Text(this.getMigrationCandidates()[candIdx].name)
+                                .fontSize(12)
+                                .fontWeight(
+                                  this.migrateTargetId === this.getMigrationCandidates()[candIdx].id
+                                    ? FontWeight.Bold
+                                    : FontWeight.Normal
+                                )
+                                .fontColor(
+                                  this.migrateTargetId === this.getMigrationCandidates()[candIdx].id
+                                    ? Color.White
+                                    : $r('app.color.text_primary')
+                                )
+                                .maxLines(1)
+                                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            }
+                            .layoutWeight(1)
+                            .height(34)
+                            .justifyContent(FlexAlign.Center)
+                            .alignItems(VerticalAlign.Center)
+                            .padding({ left: 6, right: 6 })
+                            .borderRadius(12)
+                            .backgroundColor(
+                              this.migrateTargetId === this.getMigrationCandidates()[candIdx].id
+                                ? this.getMigrationCandidates()[candIdx].color
+                                : $r('app.color.bg_input')
+                            )
+                            .onClick(() => {
+                              const cands: CategoryItem[] = this.getMigrationCandidates();
+                              if (candIdx >= 0 && candIdx < cands.length) {
+                                this.migrateTargetId = cands[candIdx].id;
+                              }
+                            })
+                          } else {
+                            Column()
+                              .layoutWeight(1)
+                              .height(34)
+                          }
+                        }, (candIdx: number, cIdx: number) => {
+                          const cands: CategoryItem[] = this.getMigrationCandidates();
+                          if (candIdx >= 0 && candIdx < cands.length) {
+                            const t: CategoryItem = cands[candIdx];
+                            return `mig_${rIdx}_${cIdx}_${t.id}_${t.name}_${this.migrateTargetId === t.id}`;
+                          }
+                          return `mig_empty_${rIdx}_${cIdx}`;
+                        })
+                      }
+                      .width('100%')
+                    }, (rowIndices: number[], rIdx: number) => this.getMigrationRowKey(rIdx))
                   }
-                  .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                  .margin({ right: 8, bottom: 8 })
-                  .borderRadius(14)
-                  .backgroundColor(
-                    this.migrateTargetId === target.id ? target.color : $r('app.color.bg_input')
-                  )
+                  .width('100%')
+                }
+                .constraintSize({ maxHeight: 168 })
+                .scrollBar(BarState.Off)
+                .width('100%')
+
+                // 推荐按钮：迁移记录并删除
+                Button(`迁移至「${this.getSelectedTargetName()}」并删除`)
+                  .width('100%')
+                  .height(42)
+                  .borderRadius(12)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+                  .backgroundColor($r('app.color.brand_primary'))
+                  .enabled(!this.isSubmitting && this.migrateTargetId > 0)
                   .onClick(() => {
-                    this.migrateTargetId = target.id;
+                    if (this.pendingDeleteCat !== null && this.migrateTargetId > 0) {
+                      this.executeDeleteCategory(this.pendingDeleteCat, this.migrateTargetId);
+                    }
                   })
-                }, (target: CategoryItem) =>
-                  `mig_target_${target.id}_${target.name}_${this.migrateTargetId === target.id}`
-                )
+
+                // 次要按钮：不迁移直接删除
+                Button('不迁移，直接删除分类')
+                  .width('100%')
+                  .height(40)
+                  .borderRadius(12)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.expense_color'))
+                  .backgroundColor($r('app.color.danger_soft'))
+                  .enabled(!this.isSubmitting)
+                  .onClick(() => {
+                    if (this.pendingDeleteCat !== null) {
+                      this.executeDeleteCategory(this.pendingDeleteCat, 0);
+                    }
+                  })
+
+                Text('若不迁移，历史账单将保留并显示为“未分类”，账户余额不受影响')
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .textAlign(TextAlign.Center)
+                  .width('100%')
+
+                Text('取消')
+                  .fontSize(14)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width('100%')
+                  .textAlign(TextAlign.Center)
+                  .padding({ top: 4, bottom: 2 })
+                  .onClick(() => this.closeMigrateModal())
               }
               .width('100%')
+              .padding(18)
             }
-            .constraintSize({ maxHeight: 168 })
             .scrollBar(BarState.Off)
             .width('100%')
-
-            // 推荐按钮：迁移记录并删除
-            Button(`迁移至「${this.getSelectedTargetName()}」并删除`)
-              .width('100%')
-              .height(42)
-              .borderRadius(12)
-              .fontSize(14)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(Color.White)
-              .backgroundColor($r('app.color.brand_primary'))
-              .enabled(!this.isSubmitting && this.migrateTargetId > 0)
-              .onClick(() => {
-                if (this.pendingDeleteCat !== null && this.migrateTargetId > 0) {
-                  this.executeDeleteCategory(this.pendingDeleteCat, this.migrateTargetId);
-                }
-              })
-
-            // 次要按钮：不迁移直接删除
-            Button('不迁移，直接删除分类')
-              .width('100%')
-              .height(40)
-              .borderRadius(12)
-              .fontSize(13)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.expense_color'))
-              .backgroundColor($r('app.color.danger_soft'))
-              .enabled(!this.isSubmitting)
-              .onClick(() => {
-                if (this.pendingDeleteCat !== null) {
-                  this.executeDeleteCategory(this.pendingDeleteCat, 0);
-                }
-              })
-
-            Text('若不迁移，历史账单将保留并显示为“未分类”，账户余额不受影响')
-              .fontSize(11)
-              .fontColor($r('app.color.text_tertiary'))
-              .textAlign(TextAlign.Center)
-              .width('100%')
-
-            Text('取消')
-              .fontSize(14)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-              .textAlign(TextAlign.Center)
-              .padding({ top: 4, bottom: 2 })
-              .onClick(() => this.closeMigrateModal())
           }
           .width('88%')
-          .padding(18)
+          .constraintSize({ maxHeight: '88%' })
           .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
           .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
+          .clip(true)
+          .hitTestBehavior(HitTestMode.Block)
         }
         .width('100%')
         .height('100%')
+        .zIndex(100)
       }
     }
     .width('100%')
     .height('100%')
+    .hitTestBehavior(HitTestMode.Block)
   }
 }

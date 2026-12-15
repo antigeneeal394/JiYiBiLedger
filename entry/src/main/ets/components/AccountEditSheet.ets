@@ -50,6 +50,19 @@ export struct AccountEditSheet {
     }
   }
 
+  private getAccountTypeRows(): number[][] {
+    const cols: number = 3;
+    const rows: number[][] = [];
+    for (let i: number = 0; i < ACCOUNT_TYPE_LIST.length; i += cols) {
+      const row: number[] = [];
+      for (let c: number = 0; c < cols; c++) {
+        row.push(i + c < ACCOUNT_TYPE_LIST.length ? i + c : -1);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
   private async handleSave(): Promise<void> {
     const trimmedName: string = this.nameText.trim();
     if (trimmedName.length === 0) {
@@ -146,31 +159,56 @@ export struct AccountEditSheet {
 
       Scroll() {
         Column({ space: 16 }) {
-          // 账户类型选择
-          Column({ space: 8 }) {
-            Text('账户类型')
-              .fontSize(13)
-              .fontColor($r('app.color.text_secondary'))
+            // 账户类型选择（确定性 3 列网格，杜绝 FlexWrap 高度误算遮挡下方输入框）
+            Column({ space: 8 }) {
+              Text('账户类型')
+                .fontSize(13)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
+              Column({ space: 8 }) {
+                ForEach(this.getAccountTypeRows(), (rowIndices: number[], rowIdx: number) => {
+                  Row({ space: 8 }) {
+                    ForEach(rowIndices, (idx: number, colIdx: number) => {
+                      if (idx >= 0 && idx < ACCOUNT_TYPE_LIST.length) {
+                        Row({ space: 4 }) {
+                          Text(ACCOUNT_TYPE_LIST[idx].defaultIcon).fontSize(13)
+                          Text(ACCOUNT_TYPE_LIST[idx].label)
+                            .fontSize(13)
+                            .fontColor(
+                              this.accountType === ACCOUNT_TYPE_LIST[idx].type
+                                ? Color.White
+                                : $r('app.color.text_primary')
+                            )
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        }
+                        .layoutWeight(1)
+                        .height(36)
+                        .justifyContent(FlexAlign.Center)
+                        .alignItems(VerticalAlign.Center)
+                        .padding({ left: 8, right: 8 })
+                        .borderRadius(12)
+                        .backgroundColor(
+                          this.accountType === ACCOUNT_TYPE_LIST[idx].type
+                            ? ACCOUNT_TYPE_LIST[idx].defaultColor
+                            : $r('app.color.bg_input')
+                        )
+                        .onClick(() => this.selectType(ACCOUNT_TYPE_LIST[idx]))
+                      } else {
+                        Column()
+                          .layoutWeight(1)
+                          .height(36)
+                      }
+                    }, (idx: number, colIdx: number) =>
+                      `atype_${rowIdx}_${colIdx}_${idx}_${idx >= 0 && idx < ACCOUNT_TYPE_LIST.length && this.accountType === ACCOUNT_TYPE_LIST[idx].type}`
+                    )
+                  }
+                  .width('100%')
+                }, (rowIndices: number[], rowIdx: number) => `atype_row_${rowIdx}_${this.accountType}`)
+              }
               .width('100%')
-            Flex({ wrap: FlexWrap.Wrap }) {
-              ForEach(ACCOUNT_TYPE_LIST, (meta: AccountTypeMeta) => {
-                Row({ space: 4 }) {
-                  Text(meta.defaultIcon).fontSize(13)
-                  Text(meta.label)
-                    .fontSize(13)
-                    .fontColor(this.accountType === meta.type ? Color.White : $r('app.color.text_primary'))
-                }
-                .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-                .margin({ right: 8, bottom: 8 })
-                .borderRadius(16)
-                .backgroundColor(
-                  this.accountType === meta.type ? meta.defaultColor : $r('app.color.bg_input')
-                )
-                .onClick(() => this.selectType(meta))
-              }, (meta: AccountTypeMeta) => `atype_${meta.type}_${this.accountType === meta.type}`)
             }
-          }
-          .width('100%')
+            .width('100%')
 
           // 账户名称
           Column({ space: 6 }) {

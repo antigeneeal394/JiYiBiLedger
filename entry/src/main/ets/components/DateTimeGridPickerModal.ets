@@ -178,478 +178,493 @@ export struct DateTimeGridPickerModal {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      // 半透明遮罩
+      // 半透明遮罩（拦截穿透点击）
       Column()
         .width('100%')
         .height('100%')
         .backgroundColor('#73000000')
+        .hitTestBehavior(HitTestMode.Block)
         .onClick(() => this.onCancel())
 
-      // 居中日期时间合并点选卡片
-      Column({ space: 12 }) {
-        // 顶部标题 + 此刻快捷复位 + 关闭
-        Row() {
-          Text('选择日期与时间')
-            .fontSize(16)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
-
-          Row({ space: 8 }) {
-            Text('此刻')
-              .fontSize(12)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.brand_primary'))
-              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-              .borderRadius(12)
-              .backgroundColor($r('app.color.brand_primary_soft'))
-              .onClick(() => this.resetToNow())
-
-            Text('✕')
-              .fontSize(14)
-              .fontColor($r('app.color.text_tertiary'))
-              .width(26)
-              .height(26)
-              .textAlign(TextAlign.Center)
-              .borderRadius(13)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.onCancel())
-          }
-          .alignItems(VerticalAlign.Center)
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
-        .alignItems(VerticalAlign.Center)
-
-        if (this.activePanel === PANEL_MONTH_GRID) {
-          // 子面板 1：年份步进 + 3×4 月份宫格
-          Column({ space: 10 }) {
+      // 居中日期时间合并点选卡片（限制最大高度并支持内部滚动，适配 6 周大月、分屏与大字体）
+      Column() {
+        Scroll() {
+          Column({ space: 12 }) {
+            // 顶部标题 + 此刻快捷复位 + 关闭
             Row() {
-              Text('‹')
-                .fontSize(22)
-                .fontColor($r('app.color.text_primary'))
-                .width(32)
-                .height(32)
-                .textAlign(TextAlign.Center)
-                .borderRadius(16)
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftBrowsingYear(-1))
-
-              Text(`${this.browsingYear}年`)
-                .fontSize(15)
+              Text('选择日期与时间')
+                .fontSize(16)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-              Text('›')
-                .fontSize(22)
-                .fontColor($r('app.color.text_primary'))
-                .width(32)
-                .height(32)
-                .textAlign(TextAlign.Center)
-                .borderRadius(16)
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftBrowsingYear(1))
+              Row({ space: 8 }) {
+                Text('此刻')
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.brand_primary'))
+                  .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.brand_primary_soft'))
+                  .onClick(() => this.resetToNow())
+
+                Text('✕')
+                  .fontSize(14)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .width(26)
+                  .height(26)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(13)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.onCancel())
+              }
+              .alignItems(VerticalAlign.Center)
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
             .alignItems(VerticalAlign.Center)
 
-            Column({ space: 8 }) {
-              ForEach(MONTH_GRID_ROWS, (rowMonths: number[], rIdx: number) => {
-                Row({ space: 8 }) {
-                  ForEach(rowMonths, (m: number) => {
-                    Text(`${m}月`)
-                      .layoutWeight(1)
-                      .height(42)
-                      .textAlign(TextAlign.Center)
-                      .borderRadius(10)
-                      .fontSize(14)
-                      .fontWeight(this.browsingMonth === m ? FontWeight.Bold : FontWeight.Medium)
-                      .fontColor(this.browsingMonth === m ? Color.White : $r('app.color.text_primary'))
-                      .backgroundColor(this.browsingMonth === m ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-                      .onClick(() => {
-                        this.browsingMonth = m;
-                        this.activePanel = PANEL_CALENDAR;
-                      })
-                  }, (m: number) => `dt_m_${this.browsingYear}_${m}_${this.browsingMonth === m}`)
+            if (this.activePanel === PANEL_MONTH_GRID) {
+              // 子面板 1：年份步进 + 3×4 月份宫格
+              Column({ space: 10 }) {
+                Row() {
+                  Text('‹')
+                    .fontSize(22)
+                    .fontColor($r('app.color.text_primary'))
+                    .width(32)
+                    .height(32)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(16)
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftBrowsingYear(-1))
+
+                  Text(`${this.browsingYear}年`)
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+
+                  Text('›')
+                    .fontSize(22)
+                    .fontColor($r('app.color.text_primary'))
+                    .width(32)
+                    .height(32)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(16)
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftBrowsingYear(1))
                 }
                 .width('100%')
-              }, (rowMonths: number[], rIdx: number) => `dt_mr_${rIdx}_${this.browsingYear}_${this.browsingMonth}`)
-            }
-            .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
 
-            Text('返回日历')
-              .fontSize(12)
-              .fontColor($r('app.color.brand_primary'))
-              .padding({ top: 2 })
-              .onClick(() => {
-                this.activePanel = PANEL_CALENDAR;
-              })
-          }
-          .width('100%')
-        } else if (this.activePanel === PANEL_HOUR_GRID) {
-          // 子面板 2：24 小时点选宫格（4×6）
-          Column({ space: 8 }) {
-            Row() {
-              Text('选择小时（00 - 23）')
-                .fontSize(13)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-              Text('返回日历')
-                .fontSize(12)
-                .fontColor($r('app.color.brand_primary'))
-                .onClick(() => {
-                  this.activePanel = PANEL_CALENDAR;
-                })
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
-
-            ForEach(HOUR_GRID_ROWS, (rowHours: number[], rIdx: number) => {
-              Row({ space: 6 }) {
-                ForEach(rowHours, (hr: number) => {
-                  Text(this.pad2(hr))
-                    .layoutWeight(1)
-                    .height(38)
-                    .textAlign(TextAlign.Center)
-                    .borderRadius(10)
-                    .fontSize(13)
-                    .fontWeight(this.selectedHour === hr ? FontWeight.Bold : FontWeight.Medium)
-                    .fontColor(this.selectedHour === hr ? Color.White : $r('app.color.text_primary'))
-                    .backgroundColor(this.selectedHour === hr ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-                    .onClick(() => {
-                      this.selectedHour = hr;
-                      this.activePanel = PANEL_CALENDAR;
-                    })
-                }, (hr: number) => `dt_h_${hr}_${this.selectedHour === hr}`)
-              }
-              .width('100%')
-            }, (rowHours: number[], rIdx: number) => `dt_hr_${rIdx}_${this.selectedHour}`)
-          }
-          .width('100%')
-        } else if (this.activePanel === PANEL_MINUTE_GRID) {
-          // 子面板 3：分钟点选宫格（5 分钟步进 + ±1 分精调）
-          Column({ space: 10 }) {
-            Row() {
-              Text(`选择分钟（当前 ${this.pad2(this.selectedMinute)} 分）`)
-                .fontSize(13)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-              Text('返回日历')
-                .fontSize(12)
-                .fontColor($r('app.color.brand_primary'))
-                .onClick(() => {
-                  this.activePanel = PANEL_CALENDAR;
-                })
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
-
-            ForEach(MINUTE_GRID_ROWS, (rowMins: number[], rIdx: number) => {
-              Row({ space: 6 }) {
-                ForEach(rowMins, (min: number) => {
-                  Text(this.pad2(min))
-                    .layoutWeight(1)
-                    .height(38)
-                    .textAlign(TextAlign.Center)
-                    .borderRadius(10)
-                    .fontSize(13)
-                    .fontWeight(this.selectedMinute === min ? FontWeight.Bold : FontWeight.Medium)
-                    .fontColor(this.selectedMinute === min ? Color.White : $r('app.color.text_primary'))
-                    .backgroundColor(this.selectedMinute === min ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-                    .onClick(() => {
-                      this.selectedMinute = min;
-                      this.activePanel = PANEL_CALENDAR;
-                    })
-                }, (min: number) => `dt_min_${min}_${this.selectedMinute === min}`)
-              }
-              .width('100%')
-            }, (rowMins: number[], rIdx: number) => `dt_minr_${rIdx}_${this.selectedMinute}`)
-
-            // ±1 / ±5 分钟精细点按微调
-            Row({ space: 8 }) {
-              Text('-5分')
-                .layoutWeight(1)
-                .height(34)
-                .textAlign(TextAlign.Center)
-                .borderRadius(10)
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftMinute(-5))
-              Text('-1分')
-                .layoutWeight(1)
-                .height(34)
-                .textAlign(TextAlign.Center)
-                .borderRadius(10)
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_primary'))
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftMinute(-1))
-              Text('+1分')
-                .layoutWeight(1)
-                .height(34)
-                .textAlign(TextAlign.Center)
-                .borderRadius(10)
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_primary'))
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftMinute(1))
-              Text('+5分')
-                .layoutWeight(1)
-                .height(34)
-                .textAlign(TextAlign.Center)
-                .borderRadius(10)
-                .fontSize(12)
-                .fontColor($r('app.color.text_secondary'))
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftMinute(5))
-            }
-            .width('100%')
-          }
-          .width('100%')
-        } else {
-          // 默认主面板：整月日历点选网格
-          Column({ space: 6 }) {
-            // 月份翻页栏（点击中间年月可跳 3×4 月份宫格）
-            Row() {
-              Text('‹')
-                .fontSize(20)
-                .fontColor($r('app.color.text_primary'))
-                .width(30)
-                .height(30)
-                .textAlign(TextAlign.Center)
-                .borderRadius(15)
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftBrowsingMonth(-1))
-
-              Row({ space: 4 }) {
-                Text(`${this.browsingYear}年${this.browsingMonth}月`)
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor($r('app.color.text_primary'))
-                Text('▾')
-                  .fontSize(11)
-                  .fontColor($r('app.color.brand_primary'))
-              }
-              .padding({ left: 12, right: 12, top: 5, bottom: 5 })
-              .borderRadius(14)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => {
-                this.activePanel = PANEL_MONTH_GRID;
-              })
-
-              Text('›')
-                .fontSize(20)
-                .fontColor($r('app.color.text_primary'))
-                .width(30)
-                .height(30)
-                .textAlign(TextAlign.Center)
-                .borderRadius(15)
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => this.shiftBrowsingMonth(1))
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
-            .alignItems(VerticalAlign.Center)
-
-            // 星期栏
-            Row() {
-              ForEach(WEEKDAY_LABELS, (wk: string) => {
-                Text(wk)
-                  .layoutWeight(1)
-                  .fontSize(11)
-                  .fontColor($r('app.color.text_tertiary'))
-                  .textAlign(TextAlign.Center)
-              }, (wk: string) => `dt_wk_${wk}`)
-            }
-            .width('100%')
-            .padding({ top: 2 })
-
-            // 日期 7 列点选网格
-            Column({ space: 2 }) {
-              ForEach(this.buildDayRows(), (weekDays: number[], rIdx: number) => {
-                Row() {
-                  ForEach(weekDays, (day: number, cIdx: number) => {
-                    Column() {
-                      if (day > 0) {
-                        Text(`${day}`)
-                          .fontSize(13)
-                          .fontWeight(this.isSelectedDay(day) || this.isTodayDay(day) ? FontWeight.Bold : FontWeight.Medium)
-                          .fontColor(
-                            this.isSelectedDay(day)
-                              ? Color.White
-                              : (this.isTodayDay(day) ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
-                          )
-                      }
+                Column({ space: 8 }) {
+                  ForEach(MONTH_GRID_ROWS, (rowMonths: number[], rIdx: number) => {
+                    Row({ space: 8 }) {
+                      ForEach(rowMonths, (m: number) => {
+                        Text(`${m}月`)
+                          .layoutWeight(1)
+                          .height(42)
+                          .textAlign(TextAlign.Center)
+                          .borderRadius(10)
+                          .fontSize(14)
+                          .fontWeight(this.browsingMonth === m ? FontWeight.Bold : FontWeight.Medium)
+                          .fontColor(this.browsingMonth === m ? Color.White : $r('app.color.text_primary'))
+                          .backgroundColor(this.browsingMonth === m ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                          .onClick(() => {
+                            this.browsingMonth = m;
+                            this.activePanel = PANEL_CALENDAR;
+                          })
+                      }, (m: number) => `dt_m_${this.browsingYear}_${m}_${this.browsingMonth === m}`)
                     }
+                    .width('100%')
+                  }, (rowMonths: number[], rIdx: number) => `dt_mr_${rIdx}_${this.browsingYear}_${this.browsingMonth}`)
+                }
+                .width('100%')
+
+                Text('返回日历')
+                  .fontSize(12)
+                  .fontColor($r('app.color.brand_primary'))
+                  .padding({ top: 2 })
+                  .onClick(() => {
+                    this.activePanel = PANEL_CALENDAR;
+                  })
+              }
+              .width('100%')
+            } else if (this.activePanel === PANEL_HOUR_GRID) {
+              // 子面板 2：24 小时点选宫格（4×6）
+              Column({ space: 8 }) {
+                Row() {
+                  Text('选择小时（00 - 23）')
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('返回日历')
+                    .fontSize(12)
+                    .fontColor($r('app.color.brand_primary'))
+                    .onClick(() => {
+                      this.activePanel = PANEL_CALENDAR;
+                    })
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+
+                ForEach(HOUR_GRID_ROWS, (rowHours: number[], rIdx: number) => {
+                  Row({ space: 6 }) {
+                    ForEach(rowHours, (hr: number) => {
+                      Text(this.pad2(hr))
+                        .layoutWeight(1)
+                        .height(38)
+                        .textAlign(TextAlign.Center)
+                        .borderRadius(10)
+                        .fontSize(13)
+                        .fontWeight(this.selectedHour === hr ? FontWeight.Bold : FontWeight.Medium)
+                        .fontColor(this.selectedHour === hr ? Color.White : $r('app.color.text_primary'))
+                        .backgroundColor(this.selectedHour === hr ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                        .onClick(() => {
+                          this.selectedHour = hr;
+                          this.activePanel = PANEL_CALENDAR;
+                        })
+                    }, (hr: number) => `dt_h_${hr}_${this.selectedHour === hr}`)
+                  }
+                  .width('100%')
+                }, (rowHours: number[], rIdx: number) => `dt_hr_${rIdx}_${this.selectedHour}`)
+              }
+              .width('100%')
+            } else if (this.activePanel === PANEL_MINUTE_GRID) {
+              // 子面板 3：分钟点选宫格（5 分钟步进 + ±1 分精调）
+              Column({ space: 10 }) {
+                Row() {
+                  Text(`选择分钟（当前 ${this.pad2(this.selectedMinute)} 分）`)
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('返回日历')
+                    .fontSize(12)
+                    .fontColor($r('app.color.brand_primary'))
+                    .onClick(() => {
+                      this.activePanel = PANEL_CALENDAR;
+                    })
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+
+                ForEach(MINUTE_GRID_ROWS, (rowMins: number[], rIdx: number) => {
+                  Row({ space: 6 }) {
+                    ForEach(rowMins, (min: number) => {
+                      Text(this.pad2(min))
+                        .layoutWeight(1)
+                        .height(38)
+                        .textAlign(TextAlign.Center)
+                        .borderRadius(10)
+                        .fontSize(13)
+                        .fontWeight(this.selectedMinute === min ? FontWeight.Bold : FontWeight.Medium)
+                        .fontColor(this.selectedMinute === min ? Color.White : $r('app.color.text_primary'))
+                        .backgroundColor(this.selectedMinute === min ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                        .onClick(() => {
+                          this.selectedMinute = min;
+                          this.activePanel = PANEL_CALENDAR;
+                        })
+                    }, (min: number) => `dt_min_${min}_${this.selectedMinute === min}`)
+                  }
+                  .width('100%')
+                }, (rowMins: number[], rIdx: number) => `dt_minr_${rIdx}_${this.selectedMinute}`)
+
+                // ±1 / ±5 分钟精细点按微调
+                Row({ space: 8 }) {
+                  Text('-5分')
                     .layoutWeight(1)
                     .height(34)
+                    .textAlign(TextAlign.Center)
                     .borderRadius(10)
-                    .backgroundColor(
-                      this.isSelectedDay(day)
-                        ? $r('app.color.brand_primary')
-                        : (this.isTodayDay(day) ? $r('app.color.brand_primary_soft') : Color.Transparent)
-                    )
-                    .justifyContent(FlexAlign.Center)
-                    .alignItems(HorizontalAlign.Center)
-                    .onClick(() => this.selectDay(day))
-                  }, (day: number, cIdx: number) =>
-                    `dt_d_${this.browsingYear}_${this.browsingMonth}_${rIdx}_${cIdx}_${day}_${this.isSelectedDay(day)}_${this.isTodayDay(day)}`
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_secondary'))
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftMinute(-5))
+                  Text('-1分')
+                    .layoutWeight(1)
+                    .height(34)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(10)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftMinute(-1))
+                  Text('+1分')
+                    .layoutWeight(1)
+                    .height(34)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(10)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftMinute(1))
+                  Text('+5分')
+                    .layoutWeight(1)
+                    .height(34)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(10)
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_secondary'))
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftMinute(5))
+                }
+                .width('100%')
+              }
+              .width('100%')
+            } else {
+              // 默认主面板：整月日历点选网格
+              Column({ space: 6 }) {
+                // 月份翻页栏（点击中间年月可跳 3×4 月份宫格）
+                Row() {
+                  Text('‹')
+                    .fontSize(20)
+                    .fontColor($r('app.color.text_primary'))
+                    .width(30)
+                    .height(30)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(15)
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftBrowsingMonth(-1))
+
+                  Row({ space: 4 }) {
+                    Text(`${this.browsingYear}年${this.browsingMonth}月`)
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.text_primary'))
+                    Text('▾')
+                      .fontSize(11)
+                      .fontColor($r('app.color.brand_primary'))
+                  }
+                  .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+                  .borderRadius(14)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => {
+                    this.activePanel = PANEL_MONTH_GRID;
+                  })
+
+                  Text('›')
+                    .fontSize(20)
+                    .fontColor($r('app.color.text_primary'))
+                    .width(30)
+                    .height(30)
+                    .textAlign(TextAlign.Center)
+                    .borderRadius(15)
+                    .backgroundColor($r('app.color.bg_input'))
+                    .onClick(() => this.shiftBrowsingMonth(1))
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
+                // 星期栏
+                Row() {
+                  ForEach(WEEKDAY_LABELS, (wk: string) => {
+                    Text(wk)
+                      .layoutWeight(1)
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_tertiary'))
+                      .textAlign(TextAlign.Center)
+                  }, (wk: string) => `dt_wk_${wk}`)
+                }
+                .width('100%')
+                .padding({ top: 2 })
+
+                // 日期 7 列点选网格
+                Column({ space: 2 }) {
+                  ForEach(this.buildDayRows(), (weekDays: number[], rIdx: number) => {
+                    Row() {
+                      ForEach(weekDays, (day: number, cIdx: number) => {
+                        Column() {
+                          if (day > 0) {
+                            Text(`${day}`)
+                              .fontSize(13)
+                              .fontWeight(this.isSelectedDay(day) || this.isTodayDay(day) ? FontWeight.Bold : FontWeight.Medium)
+                              .fontColor(
+                                this.isSelectedDay(day)
+                                  ? Color.White
+                                  : (this.isTodayDay(day) ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+                              )
+                          }
+                        }
+                        .layoutWeight(1)
+                        .height(34)
+                        .borderRadius(10)
+                        .backgroundColor(
+                          this.isSelectedDay(day)
+                            ? $r('app.color.brand_primary')
+                            : (this.isTodayDay(day) ? $r('app.color.brand_primary_soft') : Color.Transparent)
+                        )
+                        .justifyContent(FlexAlign.Center)
+                        .alignItems(HorizontalAlign.Center)
+                        .onClick(() => this.selectDay(day))
+                      }, (day: number, cIdx: number) =>
+                        `dt_d_${this.browsingYear}_${this.browsingMonth}_${rIdx}_${cIdx}_${day}_${this.isSelectedDay(day)}_${this.isTodayDay(day)}`
+                      )
+                    }
+                    .width('100%')
+                  }, (weekDays: number[], rIdx: number) =>
+                    `dt_dr_${rIdx}_${this.browsingYear}_${this.browsingMonth}_${this.selectedYear}_${this.selectedMonth}_${this.selectedDay}`
                   )
                 }
                 .width('100%')
-              }, (weekDays: number[], rIdx: number) =>
-                `dt_dr_${rIdx}_${this.browsingYear}_${this.browsingMonth}_${this.selectedYear}_${this.selectedMonth}_${this.selectedDay}`
-              )
+              }
+              .width('100%')
+            }
+
+            Divider().color($r('app.color.divider')).strokeWidth(0.5)
+
+            // 底部一体化时间点选条（适配 360vp 窄屏：紧凑间距 + 步进 + 宫格触发）
+            Row({ space: 4 }) {
+              Text('时间')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+
+              Blank()
+
+              // 小时步进 & 宫格触发
+              Row({ space: 3 }) {
+                Text('−')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(26)
+                  .height(32)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(8)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.shiftHour(-1))
+
+                Row({ space: 2 }) {
+                  Text(`${this.pad2(this.selectedHour)}时`)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.text_primary'))
+                  Text('▾')
+                    .fontSize(10)
+                    .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.brand_primary'))
+                }
+                .height(32)
+                .padding({ left: 6, right: 6 })
+                .borderRadius(8)
+                .backgroundColor(
+                  this.activePanel === PANEL_HOUR_GRID ? $r('app.color.brand_primary') : $r('app.color.brand_primary_soft')
+                )
+                .alignItems(VerticalAlign.Center)
+                .onClick(() => {
+                  this.activePanel = this.activePanel === PANEL_HOUR_GRID ? PANEL_CALENDAR : PANEL_HOUR_GRID;
+                })
+
+                Text('+')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(26)
+                  .height(32)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(8)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.shiftHour(1))
+              }
+              .alignItems(VerticalAlign.Center)
+
+              Text(':')
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_secondary'))
+
+              // 分钟步进 & 宫格触发
+              Row({ space: 3 }) {
+                Text('−')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(26)
+                  .height(32)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(8)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.shiftMinute(-1))
+
+                Row({ space: 2 }) {
+                  Text(`${this.pad2(this.selectedMinute)}分`)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.text_primary'))
+                  Text('▾')
+                    .fontSize(10)
+                    .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.brand_primary'))
+                }
+                .height(32)
+                .padding({ left: 6, right: 6 })
+                .borderRadius(8)
+                .backgroundColor(
+                  this.activePanel === PANEL_MINUTE_GRID ? $r('app.color.brand_primary') : $r('app.color.brand_primary_soft')
+                )
+                .alignItems(VerticalAlign.Center)
+                .onClick(() => {
+                  this.activePanel = this.activePanel === PANEL_MINUTE_GRID ? PANEL_CALENDAR : PANEL_MINUTE_GRID;
+                })
+
+                Text('+')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(26)
+                  .height(32)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(8)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.shiftMinute(1))
+              }
+              .alignItems(VerticalAlign.Center)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            // 底部确认按钮栏
+            Row({ space: 10 }) {
+              Button('取消')
+                .layoutWeight(1)
+                .height(40)
+                .borderRadius(12)
+                .fontSize(14)
+                .fontColor($r('app.color.text_secondary'))
+                .backgroundColor($r('app.color.bg_input'))
+                .onClick(() => this.onCancel())
+
+              Button(`确定 · ${this.formatSelectedSummary()}`)
+                .layoutWeight(2)
+                .height(40)
+                .borderRadius(12)
+                .fontSize(13)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Color.White)
+                .backgroundColor($r('app.color.brand_primary'))
+                .onClick(() => this.confirmSelection())
             }
             .width('100%')
           }
           .width('100%')
+          .padding(14)
         }
-
-        Divider().color($r('app.color.divider')).strokeWidth(0.5)
-
-        // 底部一体化时间点选条（非滚轮：左右加减微调 + 点数字弹出 24h / 分钟宫格）
-        Row({ space: 8 }) {
-          Text('时间')
-            .fontSize(13)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-
-          Blank()
-
-          // 小时步进 & 宫格触发
-          Row({ space: 4 }) {
-            Text('−')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_secondary'))
-              .width(28)
-              .height(32)
-              .textAlign(TextAlign.Center)
-              .borderRadius(8)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.shiftHour(-1))
-
-            Row({ space: 2 }) {
-              Text(`${this.pad2(this.selectedHour)}时`)
-                .fontSize(13)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.text_primary'))
-              Text('▾')
-                .fontSize(10)
-                .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.brand_primary'))
-            }
-            .height(32)
-            .padding({ left: 8, right: 8 })
-            .borderRadius(8)
-            .backgroundColor(
-              this.activePanel === PANEL_HOUR_GRID ? $r('app.color.brand_primary') : $r('app.color.brand_primary_soft')
-            )
-            .alignItems(VerticalAlign.Center)
-            .onClick(() => {
-              this.activePanel = this.activePanel === PANEL_HOUR_GRID ? PANEL_CALENDAR : PANEL_HOUR_GRID;
-            })
-
-            Text('+')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_secondary'))
-              .width(28)
-              .height(32)
-              .textAlign(TextAlign.Center)
-              .borderRadius(8)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.shiftHour(1))
-          }
-          .alignItems(VerticalAlign.Center)
-
-          Text(':')
-            .fontSize(15)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_secondary'))
-
-          // 分钟步进 & 宫格触发
-          Row({ space: 4 }) {
-            Text('−')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_secondary'))
-              .width(28)
-              .height(32)
-              .textAlign(TextAlign.Center)
-              .borderRadius(8)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.shiftMinute(-1))
-
-            Row({ space: 2 }) {
-              Text(`${this.pad2(this.selectedMinute)}分`)
-                .fontSize(13)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.text_primary'))
-              Text('▾')
-                .fontSize(10)
-                .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.brand_primary'))
-            }
-            .height(32)
-            .padding({ left: 8, right: 8 })
-            .borderRadius(8)
-            .backgroundColor(
-              this.activePanel === PANEL_MINUTE_GRID ? $r('app.color.brand_primary') : $r('app.color.brand_primary_soft')
-            )
-            .alignItems(VerticalAlign.Center)
-            .onClick(() => {
-              this.activePanel = this.activePanel === PANEL_MINUTE_GRID ? PANEL_CALENDAR : PANEL_MINUTE_GRID;
-            })
-
-            Text('+')
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_secondary'))
-              .width(28)
-              .height(32)
-              .textAlign(TextAlign.Center)
-              .borderRadius(8)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.shiftMinute(1))
-          }
-          .alignItems(VerticalAlign.Center)
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Center)
-
-        // 底部确认按钮栏
-        Row({ space: 10 }) {
-          Button('取消')
-            .layoutWeight(1)
-            .height(40)
-            .borderRadius(12)
-            .fontSize(14)
-            .fontColor($r('app.color.text_secondary'))
-            .backgroundColor($r('app.color.bg_input'))
-            .onClick(() => this.onCancel())
-
-          Button(`确定 · ${this.formatSelectedSummary()}`)
-            .layoutWeight(2)
-            .height(40)
-            .borderRadius(12)
-            .fontSize(13)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Color.White)
-            .backgroundColor($r('app.color.brand_primary'))
-            .onClick(() => this.confirmSelection())
-        }
+        .scrollBar(BarState.Off)
         .width('100%')
       }
-      .width('90%')
-      .padding(16)
+      .width('92%')
+      .constraintSize({ maxHeight: '90%' })
       .borderRadius(20)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
+      .clip(true)
+      .hitTestBehavior(HitTestMode.Block)
     }
     .width('100%')
     .height('100%')
+    .zIndex(100)
   }
 }

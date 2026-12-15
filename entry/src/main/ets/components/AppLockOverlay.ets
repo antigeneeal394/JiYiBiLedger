@@ -10,11 +10,20 @@ export struct AppLockOverlay {
 
   @State isAuthenticating: boolean = false;
   @State hintMessage: string = '已开启隐私保护，请验证身份查看账本';
+  private autoTriggerTimer: number = -1;
 
   aboutToAppear(): void {
-    setTimeout(() => {
+    this.autoTriggerTimer = setTimeout(() => {
+      this.autoTriggerTimer = -1;
       this.triggerUnlock();
     }, 220);
+  }
+
+  aboutToDisappear(): void {
+    if (this.autoTriggerTimer >= 0) {
+      clearTimeout(this.autoTriggerTimer);
+      this.autoTriggerTimer = -1;
+    }
   }
 
   private async triggerUnlock(): Promise<void> {

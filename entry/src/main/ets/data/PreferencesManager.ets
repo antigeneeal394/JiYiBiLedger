@@ -19,6 +19,7 @@ const KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
 export class PreferencesManager {
   private static instance: PreferencesManager = new PreferencesManager();
   private pref: preferences.Preferences | null = null;
+  private formIdsQueue: Promise<void> = Promise.resolve();
 
   private constructor() {}
 
@@ -156,12 +157,19 @@ export class PreferencesManager {
     if (trimmed.length === 0 || this.pref === null) {
       return;
     }
-    const current: string[] = await this.getActiveFormIds();
-    if (current.indexOf(trimmed) < 0) {
-      current.push(trimmed);
-      await this.pref.put(KEY_ACTIVE_FORM_IDS, current.join(','));
-      await this.pref.flush();
-    }
+    const task: Promise<void> = this.formIdsQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      const current: string[] = await this.getActiveFormIds();
+      if (current.indexOf(trimmed) < 0) {
+        current.push(trimmed);
+        await this.pref.put(KEY_ACTIVE_FORM_IDS, current.join(','));
+        await this.pref.flush();
+      }
+    });
+    this.formIdsQueue = task.catch(() => {});
+    await task;
   }
 
   public async removeFormId(formId: string): Promise<void> {
@@ -169,15 +177,22 @@ export class PreferencesManager {
     if (trimmed.length === 0 || this.pref === null) {
       return;
     }
-    const current: string[] = await this.getActiveFormIds();
-    const filtered: string[] = [];
-    for (let i: number = 0; i < current.length; i++) {
-      if (current[i] !== trimmed) {
-        filtered.push(current[i]);
+    const task: Promise<void> = this.formIdsQueue.then(async () => {
+      if (this.pref === null) {
+        return;
       }
-    }
-    await this.pref.put(KEY_ACTIVE_FORM_IDS, filtered.join(','));
-    await this.pref.flush();
+      const current: string[] = await this.getActiveFormIds();
+      const filtered: string[] = [];
+      for (let i: number = 0; i < current.length; i++) {
+        if (current[i] !== trimmed) {
+          filtered.push(current[i]);
+        }
+      }
+      await this.pref.put(KEY_ACTIVE_FORM_IDS, filtered.join(','));
+      await this.pref.flush();
+    });
+    this.formIdsQueue = task.catch(() => {});
+    await task;
   }
 
   public async getWidgetSnapshotJson(): Promise<string> {

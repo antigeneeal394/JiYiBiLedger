@@ -169,7 +169,7 @@ export struct CategoryManageSheet {
                   .onClick(() => {
                     this.selectedIcon = icon;
                   })
-                }, (icon: string) => `cicon_${icon}`)
+                }, (icon: string) => `cicon_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)
@@ -195,7 +195,7 @@ export struct CategoryManageSheet {
                   .onClick(() => {
                     this.selectedColor = colorHex;
                   })
-                }, (colorHex: string) => `ccolor_${colorHex}`)
+                }, (colorHex: string) => `ccolor_${colorHex}_${this.selectedColor === colorHex}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)

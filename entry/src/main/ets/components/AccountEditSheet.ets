@@ -113,6 +113,8 @@ export struct AccountEditSheet {
           this.repo.deleteAccount(targetId).then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '账户已删除', duration: 1500 });
             this.onDismiss();
+          }).catch((err: Error) => {
+            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账户失败', duration: 1800 });
           });
         }
       }
@@ -165,7 +167,7 @@ export struct AccountEditSheet {
                   this.accountType === meta.type ? meta.defaultColor : $r('app.color.bg_input')
                 )
                 .onClick(() => this.selectType(meta))
-              }, (meta: AccountTypeMeta) => `atype_${meta.type}`)
+              }, (meta: AccountTypeMeta) => `atype_${meta.type}_${this.accountType === meta.type}`)
             }
           }
           .width('100%')
@@ -233,7 +235,7 @@ export struct AccountEditSheet {
                   .onClick(() => {
                     this.selectedIcon = icon;
                   })
-                }, (icon: string) => `aicon_${icon}`)
+                }, (icon: string) => `aicon_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)
@@ -265,7 +267,7 @@ export struct AccountEditSheet {
                   .onClick(() => {
                     this.selectedColor = colorHex;
                   })
-                }, (colorHex: string) => `acolor_${colorHex}`)
+                }, (colorHex: string) => `acolor_${colorHex}_${this.selectedColor === colorHex}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)

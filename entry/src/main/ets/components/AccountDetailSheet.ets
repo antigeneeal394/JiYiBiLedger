@@ -85,6 +85,8 @@ export struct AccountDetailSheet {
         action: () => {
           this.repo.deleteTransaction(tx.id).then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+          }).catch((err: Error) => {
+            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
           });
         }
       }

@@ -69,6 +69,11 @@ export struct ProfileView {
         message: `货币符号已切换为 ${nextSymbol}`,
         duration: 1500
       });
+    }).catch((err: Error) => {
+      this.getUIContext().getPromptAction().showToast({
+        message: err.message || '切换货币符号失败',
+        duration: 1800
+      });
     });
   }
 
@@ -271,6 +276,8 @@ export struct ProfileView {
         action: () => {
           this.repo.clearAllTransactions().then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '全部账单已清空', duration: 1600 });
+          }).catch((err: Error) => {
+            this.getUIContext().getPromptAction().showToast({ message: err.message || '清空账单失败', duration: 1800 });
           });
         }
       }

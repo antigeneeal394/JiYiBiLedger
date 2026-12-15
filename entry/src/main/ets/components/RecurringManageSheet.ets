@@ -162,6 +162,8 @@ export struct RecurringManageSheet {
         action: () => {
           this.repo.deleteRecurringRule(rule.id).then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '周期规则已删除', duration: 1500 });
+          }).catch((err: Error) => {
+            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除失败', duration: 1800 });
           });
         }
       }
@@ -306,7 +308,7 @@ export struct RecurringManageSheet {
                           this.selectedDayOfPeriod === day ? $r('app.color.brand_primary') : $r('app.color.bg_card')
                         )
                         .onClick(() => { this.selectedDayOfPeriod = day; })
-                    }, (day: number) => `md_${day}`)
+                    }, (day: number) => `md_${day}_${this.selectedDayOfPeriod === day}`)
                   }
                 }
                 .scrollable(ScrollDirection.Horizontal)
@@ -325,7 +327,7 @@ export struct RecurringManageSheet {
                           this.selectedDayOfPeriod === idx ? $r('app.color.brand_primary') : $r('app.color.bg_card')
                         )
                         .onClick(() => { this.selectedDayOfPeriod = idx; })
-                    }, (label: string, idx: number) => `wd_${idx}_${label}`)
+                    }, (label: string, idx: number) => `wd_${idx}_${label}_${this.selectedDayOfPeriod === idx}`)
                   }
                 }
                 .scrollable(ScrollDirection.Horizontal)

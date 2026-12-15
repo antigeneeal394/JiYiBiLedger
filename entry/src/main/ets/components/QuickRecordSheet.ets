@@ -378,7 +378,7 @@ export struct QuickRecordSheet {
                   .onClick(() => {
                     this.selectedAccountId = acc.id;
                   })
-                }, (acc: AccountItem) => `src_${acc.id}`)
+                }, (acc: AccountItem) => `src_${acc.id}_${this.selectedAccountId === acc.id}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)
@@ -417,7 +417,7 @@ export struct QuickRecordSheet {
                   .onClick(() => {
                     this.selectedToAccountId = acc.id;
                   })
-                }, (acc: AccountItem) => `dst_${acc.id}`)
+                }, (acc: AccountItem) => `dst_${acc.id}_${this.selectedToAccountId === acc.id}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)
@@ -456,7 +456,7 @@ export struct QuickRecordSheet {
                 this.selectedCategoryId = cat.id;
                 this.refreshRecentNotes();
               })
-            }, (cat: CategoryItem) => `cat_${cat.id}`)
+            }, (cat: CategoryItem) => `cat_${cat.id}_${this.selectedCategoryId === cat.id}`)
           }
           .width('100%')
         }
@@ -484,7 +484,7 @@ export struct QuickRecordSheet {
               .onClick(() => {
                 this.selectedAccountId = acc.id;
               })
-            }, (acc: AccountItem) => `quick_acc_${acc.id}`)
+            }, (acc: AccountItem) => `quick_acc_${acc.id}_${this.selectedAccountId === acc.id}`)
           }
           .padding({ left: 16, right: 16 })
         }

@@ -26,6 +26,23 @@ export class CategoryItem {
 }
 
 /**
+ * 分类关联记录统计（删除分类前用于判断是否需要询问用户迁移）
+ */
+export class CategoryUsageSummary {
+  public transactionCount: number = 0;
+  public recurringCount: number = 0;
+  public budgetCount: number = 0;
+
+  public getTotalCount(): number {
+    return this.transactionCount + this.recurringCount + this.budgetCount;
+  }
+
+  public hasRelatedRecords(): boolean {
+    return this.getTotalCount() > 0;
+  }
+}
+
+/**
  * 预置分类种子配置
  */
 export interface PresetCategorySpec {

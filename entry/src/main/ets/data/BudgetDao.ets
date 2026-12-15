@@ -122,6 +122,78 @@ export class BudgetDao {
     return await store.delete(predicates);
   }
 
+  public async getByCategoryId(categoryId: number): Promise<BudgetItem[]> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
+    predicates.equalTo('category_id', categoryId);
+    const resultSet: relationalStore.ResultSet = await store.query(predicates);
+    const list: BudgetItem[] = [];
+    try {
+      while (resultSet.goToNextRow()) {
+        list.push(this.parseRow(resultSet));
+      }
+    } finally {
+      resultSet.close();
+    }
+    return list;
+  }
+
+  public async countByCategoryId(categoryId: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      'SELECT COUNT(*) AS cnt FROM budgets WHERE category_id = ?',
+      [categoryId]
+    );
+    try {
+      if (resultSet.goToFirstRow()) {
+        return resultSet.getLong(resultSet.getColumnIndex('cnt'));
+      }
+      return 0;
+    } finally {
+      resultSet.close();
+    }
+  }
+
+  /**
+   * 迁移分类预算：若目标分类在同一月份已有预算则累加合并，避免触发 UNIQUE(year_month, category_id) 冲突
+   */
+  public async reassignOrMergeCategory(fromCategoryId: number, toCategoryId: number): Promise<void> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const sourceBudgets: BudgetItem[] = await this.getByCategoryId(fromCategoryId);
+    const now: number = Date.now();
+
+    for (let i: number = 0; i < sourceBudgets.length; i++) {
+      const src: BudgetItem = sourceBudgets[i];
+      const existingTarget: BudgetItem | null = await this.getBudget(src.yearMonth, toCategoryId);
+      if (existingTarget !== null) {
+        const mergedAmount: number = FormatUtils.roundCurrency(existingTarget.amount + src.amount);
+        const updPred: relationalStore.RdbPredicates =
+          new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
+        updPred.equalTo('id', existingTarget.id);
+        await store.update({ 'amount': mergedAmount, 'updated_at': now }, updPred);
+
+        const delPred: relationalStore.RdbPredicates =
+          new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
+        delPred.equalTo('id', src.id);
+        await store.delete(delPred);
+      } else {
+        const movePred: relationalStore.RdbPredicates =
+          new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
+        movePred.equalTo('id', src.id);
+        await store.update({ 'category_id': toCategoryId, 'updated_at': now }, movePred);
+      }
+    }
+  }
+
+  public async deleteByCategoryId(categoryId: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
+    predicates.equalTo('category_id', categoryId);
+    return await store.delete(predicates);
+  }
+
   private parseRow(rs: relationalStore.ResultSet): BudgetItem {
     const item: BudgetItem = new BudgetItem();
     item.id = rs.getLong(rs.getColumnIndex('id'));

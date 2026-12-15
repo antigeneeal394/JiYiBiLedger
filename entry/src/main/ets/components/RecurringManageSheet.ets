@@ -362,7 +362,9 @@ export struct RecurringManageSheet {
                       this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input')
                     )
                     .onClick(() => { this.selectedCategoryId = cat.id; })
-                  }, (cat: CategoryItem) => `rc_cat_${cat.id}_${this.selectedCategoryId === cat.id}`)
+                  }, (cat: CategoryItem) =>
+                    `rc_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
+                  )
                 }
               }
               .scrollable(ScrollDirection.Horizontal)

@@ -1,25 +1,44 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
-import { CategoryItem } from '../model/CategoryModel';
+import { CategoryItem, CategoryUsageSummary } from '../model/CategoryModel';
 import { TransactionType } from '../model/TransactionModel';
 
 /**
- * 收支分类管理半模态组件：支持查看预置分类、添加与删除自定义分类
+ * 收支分类管理半模态组件：
+ * - 支持全部支出/收入分类（含预置与自定义）修改名称、图标、配色
+ * - 支持添加新分类与删除分类（每类至少保留 1 个）
+ * - 删除有关联账单/周期规则/分类预算的分类时，弹窗询问是否将记录迁移到指定分类
  */
 @Component
 export struct CategoryManageSheet {
+  @Prop initialType: TransactionType = TransactionType.EXPENSE;
   onDismiss: () => void = () => {};
 
   @State activeType: TransactionType = TransactionType.EXPENSE;
   @State categories: CategoryItem[] = [];
-  @State newName: string = '';
+  @State txCountMap: Map<number, number> = new Map<number, number>();
+
+  // 新增 / 编辑表单状态
+  @State editingCategory: CategoryItem | null = null;
+  @State inputName: string = '';
   @State selectedIcon: string = '⭐';
   @State selectedColor: string = '#0F9D7A';
+  @State isSubmitting: boolean = false;
+
+  // 删除确认 & 记录迁移弹窗状态
+  @State showMigrateModal: boolean = false;
+  @State pendingDeleteCat: CategoryItem | null = null;
+  @State pendingUsage: CategoryUsageSummary = new CategoryUsageSummary();
+  @State migrateTargetId: number = 0;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
+    this.activeType = this.initialType === TransactionType.INCOME
+      ? TransactionType.INCOME
+      : TransactionType.EXPENSE;
     this.loadCategories();
   }
 
@@ -28,242 +47,599 @@ export struct CategoryManageSheet {
       return;
     }
     this.categories = await this.repo.getCategoriesByType(this.activeType);
+    this.txCountMap = await this.repo.getCategoryTransactionCountMap();
   }
 
   private switchTab(type: TransactionType): void {
+    if (this.activeType === type) {
+      return;
+    }
     this.activeType = type;
+    this.resetForm();
+    this.closeMigrateModal();
     this.loadCategories();
   }
 
-  private async addCustomCategory(): Promise<void> {
-    const trimmed: string = this.newName.trim();
+  private startEditCategory(cat: CategoryItem): void {
+    this.editingCategory = cat.clone();
+    this.inputName = cat.name;
+    this.selectedIcon = cat.icon;
+    this.selectedColor = cat.color;
+    this.scroller.scrollEdge(Edge.Top);
+  }
+
+  private resetForm(): void {
+    this.editingCategory = null;
+    this.inputName = '';
+    this.selectedIcon = this.activeType === TransactionType.INCOME ? '💰' : '⭐';
+    this.selectedColor = '#0F9D7A';
+  }
+
+  private closeMigrateModal(): void {
+    this.showMigrateModal = false;
+    this.pendingDeleteCat = null;
+    this.pendingUsage = new CategoryUsageSummary();
+    this.migrateTargetId = 0;
+  }
+
+  private getRecordCount(categoryId: number): number {
+    return this.txCountMap.get(categoryId) ?? 0;
+  }
+
+  private getMigrationCandidates(): CategoryItem[] {
+    const deletingId: number = this.pendingDeleteCat !== null ? this.pendingDeleteCat.id : -1;
+    const list: CategoryItem[] = [];
+    for (let i: number = 0; i < this.categories.length; i++) {
+      if (this.categories[i].id !== deletingId) {
+        list.push(this.categories[i]);
+      }
+    }
+    return list;
+  }
+
+  private getSelectedTargetName(): string {
+    const candidates: CategoryItem[] = this.getMigrationCandidates();
+    for (let i: number = 0; i < candidates.length; i++) {
+      if (candidates[i].id === this.migrateTargetId) {
+        return candidates[i].name;
+      }
+    }
+    return '其他分类';
+  }
+
+  private buildUsageDescription(): string {
+    const parts: string[] = [];
+    if (this.pendingUsage.transactionCount > 0) {
+      parts.push(`${this.pendingUsage.transactionCount} 笔账单`);
+    }
+    if (this.pendingUsage.recurringCount > 0) {
+      parts.push(`${this.pendingUsage.recurringCount} 条周期账单`);
+    }
+    if (this.pendingUsage.budgetCount > 0) {
+      parts.push(`${this.pendingUsage.budgetCount} 项分类预算`);
+    }
+    return parts.join('、');
+  }
+
+  private async submitCategory(): Promise<void> {
+    if (this.isSubmitting) {
+      return;
+    }
+    const trimmed: string = this.inputName.trim();
     if (trimmed.length === 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请输入分类名称', duration: 1600 });
       return;
     }
+    const editingId: number = this.editingCategory !== null ? this.editingCategory.id : 0;
     for (let i: number = 0; i < this.categories.length; i++) {
-      if (this.categories[i].name === trimmed) {
+      if (this.categories[i].name === trimmed && this.categories[i].id !== editingId) {
         this.getUIContext().getPromptAction().showToast({ message: `已存在同名分类「${trimmed}」`, duration: 1600 });
         return;
       }
     }
-    const cat: CategoryItem = new CategoryItem();
-    cat.name = trimmed;
-    cat.transactionType = this.activeType;
-    cat.icon = this.selectedIcon;
-    cat.color = this.selectedColor;
-    cat.isPreset = false;
-    cat.sortOrder = this.categories.length + 1;
 
-    await this.repo.saveCategory(cat);
-    this.newName = '';
-    await this.loadCategories();
-    this.getUIContext().getPromptAction().showToast({ message: `已新增分类「${trimmed}」`, duration: 1500 });
+    this.isSubmitting = true;
+    try {
+      if (this.editingCategory !== null) {
+        const updated: CategoryItem = this.editingCategory.clone();
+        updated.name = trimmed;
+        updated.icon = this.selectedIcon;
+        updated.color = this.selectedColor;
+        await this.repo.saveCategory(updated);
+        this.resetForm();
+        await this.loadCategories();
+        this.getUIContext().getPromptAction().showToast({ message: `已保存分类「${trimmed}」`, duration: 1500 });
+      } else {
+        const cat: CategoryItem = new CategoryItem();
+        cat.name = trimmed;
+        cat.transactionType = this.activeType;
+        cat.icon = this.selectedIcon;
+        cat.color = this.selectedColor;
+        cat.isPreset = false;
+        cat.sortOrder = this.categories.length + 1;
+        await this.repo.saveCategory(cat);
+        this.resetForm();
+        await this.loadCategories();
+        this.getUIContext().getPromptAction().showToast({ message: `已新增分类「${trimmed}」`, duration: 1500 });
+      }
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '保存分类失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSubmitting = false;
+    }
   }
 
-  private async deleteCategory(cat: CategoryItem): Promise<void> {
-    if (cat.isPreset) {
-      this.getUIContext().getPromptAction().showToast({ message: '系统预置分类不可删除', duration: 1600 });
+  private async requestDeleteCategory(cat: CategoryItem): Promise<void> {
+    if (this.categories.length <= 1) {
+      this.getUIContext().getPromptAction().showToast({ message: '至少需要保留 1 个分类，无法删除', duration: 1800 });
       return;
     }
-    const ok: boolean = await this.repo.deleteCustomCategory(cat.id);
-    if (ok) {
-      await this.loadCategories();
-      this.getUIContext().getPromptAction().showToast({ message: `已删除分类「${cat.name}」`, duration: 1500 });
+
+    try {
+      const usage: CategoryUsageSummary = await this.repo.getCategoryUsageSummary(cat.id);
+      if (usage.hasRelatedRecords()) {
+        this.pendingDeleteCat = cat.clone();
+        this.pendingUsage = usage;
+        // 优先默认选中「其他支出 / 其他收入」，否则选第一个剩余分类
+        const preferredName: string = this.activeType === TransactionType.INCOME ? '其他收入' : '其他支出';
+        let defaultTargetId: number = 0;
+        for (let i: number = 0; i < this.categories.length; i++) {
+          const item: CategoryItem = this.categories[i];
+          if (item.id === cat.id) {
+            continue;
+          }
+          if (defaultTargetId === 0) {
+            defaultTargetId = item.id;
+          }
+          if (item.name === preferredName) {
+            defaultTargetId = item.id;
+            break;
+          }
+        }
+        this.migrateTargetId = defaultTargetId;
+        this.showMigrateModal = true;
+      } else {
+        this.getUIContext().showAlertDialog({
+          title: '删除分类',
+          message: `确认删除「${cat.icon} ${cat.name}」？该分类暂无关联记录。`,
+          autoCancel: true,
+          alignment: DialogAlignment.Center,
+          primaryButton: {
+            value: '取消',
+            action: () => {}
+          },
+          secondaryButton: {
+            value: '删除',
+            fontColor: '#E5484D',
+            action: () => {
+              this.executeDeleteCategory(cat, 0);
+            }
+          }
+        });
+      }
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '读取分类记录失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    }
+  }
+
+  private async executeDeleteCategory(cat: CategoryItem, migrateToId: number): Promise<void> {
+    if (this.isSubmitting) {
+      return;
+    }
+    this.isSubmitting = true;
+    try {
+      const targetName: string = migrateToId > 0 ? this.getSelectedTargetName() : '';
+      const ok: boolean = await this.repo.deleteCategory(cat.id, migrateToId);
+      if (ok) {
+        if (this.editingCategory !== null && this.editingCategory.id === cat.id) {
+          this.resetForm();
+        }
+        this.closeMigrateModal();
+        await this.loadCategories();
+        const toastMsg: string = migrateToId > 0
+          ? `已将记录迁至「${targetName}」并删除「${cat.name}」`
+          : `已删除分类「${cat.name}」`;
+        this.getUIContext().getPromptAction().showToast({ message: toastMsg, duration: 1800 });
+      }
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '删除分类失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSubmitting = false;
     }
   }
 
   build() {
-    Column() {
-      Row() {
-        Text('分类管理')
-          .fontSize(18)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.text_primary'))
-        Text('完成')
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.brand_primary'))
-          .onClick(() => this.onDismiss())
-      }
-      .width('100%')
-      .justifyContent(FlexAlign.SpaceBetween)
-      .padding({ left: 20, right: 20, top: 16, bottom: 12 })
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+        Row() {
+          Text('分类管理')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+          Text('完成')
+            .fontSize(15)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.brand_primary'))
+            .onClick(() => this.onDismiss())
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.SpaceBetween)
+        .padding({ left: 20, right: 20, top: 16, bottom: 12 })
 
-      // 支出 / 收入切换
-      Row({ space: 8 }) {
-        Text('支出分类')
-          .layoutWeight(1)
-          .textAlign(TextAlign.Center)
-          .padding({ top: 8, bottom: 8 })
-          .borderRadius(10)
-          .fontSize(14)
-          .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
-          .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
-          .backgroundColor(
-            this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
-          )
-          .onClick(() => this.switchTab(TransactionType.EXPENSE))
+        // 支出 / 收入切换
+        Row({ space: 8 }) {
+          Text('支出分类')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+            .padding({ top: 8, bottom: 8 })
+            .borderRadius(10)
+            .fontSize(14)
+            .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
+            .backgroundColor(
+              this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
+            )
+            .onClick(() => this.switchTab(TransactionType.EXPENSE))
 
-        Text('收入分类')
-          .layoutWeight(1)
-          .textAlign(TextAlign.Center)
-          .padding({ top: 8, bottom: 8 })
-          .borderRadius(10)
-          .fontSize(14)
-          .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
-          .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
-          .backgroundColor(
-            this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
-          )
-          .onClick(() => this.switchTab(TransactionType.INCOME))
-      }
-      .width('100%')
-      .padding({ left: 20, right: 20, bottom: 12 })
+          Text('收入分类')
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+            .padding({ top: 8, bottom: 8 })
+            .borderRadius(10)
+            .fontSize(14)
+            .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
+            .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
+            .backgroundColor(
+              this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
+            )
+            .onClick(() => this.switchTab(TransactionType.INCOME))
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20, bottom: 12 })
 
-      Scroll() {
-        Column({ space: 14 }) {
-          // 新增自定义分类区域
-          Column({ space: 10 }) {
-            Text('添加自定义分类')
-              .fontSize(14)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
+        Scroll(this.scroller) {
+          Column({ space: 14 }) {
+            // 新增 / 编辑分类表单区
+            Column({ space: 10 }) {
+              Row() {
+                Text(
+                  this.editingCategory !== null
+                    ? `编辑分类「${this.editingCategory.name}」`
+                    : '添加新分类'
+                )
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(
+                    this.editingCategory !== null ? $r('app.color.brand_primary') : $r('app.color.text_primary')
+                  )
+
+                if (this.editingCategory !== null) {
+                  Text('取消编辑')
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_secondary'))
+                    .padding({ left: 8, right: 4, top: 2, bottom: 2 })
+                    .onClick(() => this.resetForm())
+                }
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+
+              Row({ space: 8 }) {
+                TextInput({
+                  placeholder: this.editingCategory !== null ? '输入修改后的分类名称' : '输入新分类名称（如：健身、育儿）',
+                  text: this.inputName
+                })
+                  .layoutWeight(1)
+                  .height(40)
+                  .borderRadius(10)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .fontColor($r('app.color.text_primary'))
+                  .padding({ left: 12, right: 12 })
+                  .maxLength(10)
+                  .onChange((val: string) => {
+                    this.inputName = val;
+                  })
+
+                Button(this.editingCategory !== null ? '保存' : '添加')
+                  .height(40)
+                  .padding({ left: 16, right: 16 })
+                  .borderRadius(10)
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Color.White)
+                  .backgroundColor($r('app.color.brand_primary'))
+                  .enabled(!this.isSubmitting)
+                  .onClick(() => this.submitCategory())
+              }
               .width('100%')
 
-            Row({ space: 8 }) {
-              TextInput({ placeholder: '输入新分类名称（如：健身、育儿）', text: this.newName })
-                .layoutWeight(1)
-                .height(40)
-                .borderRadius(10)
-                .backgroundColor($r('app.color.bg_input'))
-                .fontColor($r('app.color.text_primary'))
-                .padding({ left: 12, right: 12 })
-                .maxLength(8)
-                .onChange((val: string) => {
-                  this.newName = val;
-                })
-
-              Button('添加')
-                .height(40)
-                .padding({ left: 16, right: 16 })
-                .borderRadius(10)
-                .fontSize(14)
-                .fontColor(Color.White)
-                .backgroundColor($r('app.color.brand_primary'))
-                .onClick(() => this.addCustomCategory())
-            }
-            .width('100%')
-
-            // 图标选择行
-            Scroll() {
-              Row({ space: 8 }) {
-                ForEach(AppConstants.CATEGORY_ICONS, (icon: string) => {
-                  Stack({ alignContent: Alignment.Center }) {
-                    Circle()
-                      .width(36)
-                      .height(36)
-                      .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
-                    Text(icon).fontSize(17)
-                  }
-                  .onClick(() => {
-                    this.selectedIcon = icon;
-                  })
-                }, (icon: string) => `cicon_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`)
-              }
-            }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .width('100%')
-
-            // 颜色选择行（支持横向滚动适配窄屏）
-            Scroll() {
-              Row({ space: 10 }) {
-                ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
-                  Stack({ alignContent: Alignment.Center }) {
-                    Circle()
-                      .width(24)
-                      .height(24)
-                      .fill(colorHex)
-                    if (this.selectedColor === colorHex) {
-                      Circle()
-                        .width(9)
-                        .height(9)
-                        .fill(Color.White)
-                    }
-                  }
-                  .onClick(() => {
-                    this.selectedColor = colorHex;
-                  })
-                }, (colorHex: string) => `ccolor_${colorHex}_${this.selectedColor === colorHex}`)
-              }
-            }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .width('100%')
-          }
-          .width('100%')
-          .padding(14)
-          .borderRadius(14)
-          .backgroundColor($r('app.color.bg_card_elevated'))
-
-          // 已有分类列表
-          Column() {
-            ForEach(this.categories, (cat: CategoryItem, idx: number) => {
-              Column() {
-                Row() {
-                  Row({ space: 12 }) {
+              // 图标选择行
+              Scroll() {
+                Row({ space: 8 }) {
+                  ForEach(AppConstants.CATEGORY_ICONS, (icon: string) => {
                     Stack({ alignContent: Alignment.Center }) {
                       Circle()
                         .width(36)
                         .height(36)
-                        .fill(cat.color)
-                      Text(cat.icon).fontSize(17)
+                        .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
+                      Text(icon).fontSize(17)
                     }
-                    Text(cat.name)
-                      .fontSize(15)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor($r('app.color.text_primary'))
-                  }
-
-                  if (cat.isPreset) {
-                    Text('预置')
-                      .fontSize(11)
-                      .fontColor($r('app.color.text_tertiary'))
-                      .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-                      .borderRadius(8)
-                      .backgroundColor($r('app.color.bg_input'))
-                  } else {
-                    Text('删除')
-                      .fontSize(13)
-                      .fontColor($r('app.color.expense_color'))
-                      .padding({ left: 10, right: 4, top: 4, bottom: 4 })
-                      .onClick(() => this.deleteCategory(cat))
-                  }
-                }
-                .width('100%')
-                .justifyContent(FlexAlign.SpaceBetween)
-                .padding({ top: 10, bottom: 10 })
-
-                if (idx < this.categories.length - 1) {
-                  Divider().color($r('app.color.divider')).strokeWidth(0.5)
+                    .onClick(() => {
+                      this.selectedIcon = icon;
+                    })
+                  }, (icon: string) => `cicon_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`)
                 }
               }
-            }, (cat: CategoryItem) => `manage_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}`)
+              .scrollable(ScrollDirection.Horizontal)
+              .scrollBar(BarState.Off)
+              .width('100%')
+
+              // 颜色选择行
+              Scroll() {
+                Row({ space: 10 }) {
+                  ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Circle()
+                        .width(24)
+                        .height(24)
+                        .fill(colorHex)
+                      if (this.selectedColor === colorHex) {
+                        Circle()
+                          .width(9)
+                          .height(9)
+                          .fill(Color.White)
+                      }
+                    }
+                    .onClick(() => {
+                      this.selectedColor = colorHex;
+                    })
+                  }, (colorHex: string) => `ccolor_${colorHex}_${this.selectedColor === colorHex}`)
+                }
+              }
+              .scrollable(ScrollDirection.Horizontal)
+              .scrollBar(BarState.Off)
+              .width('100%')
+            }
+            .width('100%')
+            .padding(14)
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_card_elevated'))
+
+            // 提示行
+            Row() {
+              Text(`共 ${this.categories.length} 个分类 · 点击可修改名称/图标/颜色`)
+                .fontSize(12)
+                .fontColor($r('app.color.text_tertiary'))
+            }
+            .width('100%')
+            .padding({ left: 4, right: 4 })
+
+            // 已有分类列表（全部支持改名、换图标/色与删除迁移）
+            Column() {
+              ForEach(this.categories, (cat: CategoryItem, idx: number) => {
+                Column() {
+                  Row() {
+                    Row({ space: 12 }) {
+                      Stack({ alignContent: Alignment.Center }) {
+                        Circle()
+                          .width(36)
+                          .height(36)
+                          .fill(cat.color)
+                        Text(cat.icon).fontSize(17)
+                      }
+
+                      Column({ space: 2 }) {
+                        Row({ space: 6 }) {
+                          Text(cat.name)
+                            .fontSize(15)
+                            .fontWeight(FontWeight.Medium)
+                            .fontColor($r('app.color.text_primary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          if (this.editingCategory !== null && this.editingCategory.id === cat.id) {
+                            Text('编辑中')
+                              .fontSize(10)
+                              .fontColor($r('app.color.brand_primary'))
+                              .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                              .borderRadius(6)
+                              .backgroundColor($r('app.color.brand_primary_soft'))
+                          }
+                        }
+
+                        if (this.getRecordCount(cat.id) > 0) {
+                          Text(`${this.getRecordCount(cat.id)} 笔相关账单`)
+                            .fontSize(11)
+                            .fontColor($r('app.color.text_tertiary'))
+                        }
+                      }
+                      .alignItems(HorizontalAlign.Start)
+                      .layoutWeight(1)
+                    }
+                    .layoutWeight(1)
+                    .onClick(() => this.startEditCategory(cat))
+
+                    Row({ space: 8 }) {
+                      Text('编辑')
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor($r('app.color.brand_primary'))
+                        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                        .borderRadius(10)
+                        .backgroundColor($r('app.color.brand_primary_soft'))
+                        .onClick(() => this.startEditCategory(cat))
+
+                      Text('删除')
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(
+                          this.categories.length > 1
+                            ? $r('app.color.expense_color')
+                            : $r('app.color.text_tertiary')
+                        )
+                        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                        .borderRadius(10)
+                        .backgroundColor(
+                          this.categories.length > 1
+                            ? $r('app.color.danger_soft')
+                            : $r('app.color.bg_input')
+                        )
+                        .onClick(() => this.requestDeleteCategory(cat))
+                    }
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.SpaceBetween)
+                  .alignItems(VerticalAlign.Center)
+                  .padding({ top: 10, bottom: 10 })
+
+                  if (idx < this.categories.length - 1) {
+                    Divider().color($r('app.color.divider')).strokeWidth(0.5)
+                  }
+                }
+              }, (cat: CategoryItem) =>
+                `manage_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.getRecordCount(cat.id)}_${this.editingCategory !== null && this.editingCategory.id === cat.id}_${this.categories.length}`
+              )
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 4, bottom: 4 })
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_card_elevated'))
           }
           .width('100%')
-          .padding({ left: 14, right: 14, top: 4, bottom: 4 })
-          .borderRadius(14)
-          .backgroundColor($r('app.color.bg_card_elevated'))
+          .padding({ left: 16, right: 16, bottom: 28 })
+        }
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.bg_card'))
+
+      // 删除带有关联记录的分类时：咨询用户是否迁移到其他分类的弹层
+      if (this.showMigrateModal && this.pendingDeleteCat !== null) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('#80000000')
+            .onClick(() => this.closeMigrateModal())
+
+          Column({ space: 12 }) {
+            Row({ space: 8 }) {
+              Text(this.pendingDeleteCat.icon).fontSize(20)
+              Text(`删除「${this.pendingDeleteCat.name}」`)
+                .fontSize(17)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .width('100%')
+
+            Text(`该分类下关联了 ${this.buildUsageDescription()}。是否将这些记录迁移到其他分类后再删除？`)
+              .fontSize(13)
+              .lineHeight(20)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+
+            Text('选择迁入的目标分类：')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+              .width('100%')
+
+            Scroll() {
+              Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+                ForEach(this.getMigrationCandidates(), (target: CategoryItem) => {
+                  Row({ space: 5 }) {
+                    Text(target.icon).fontSize(14)
+                    Text(target.name)
+                      .fontSize(12)
+                      .fontWeight(this.migrateTargetId === target.id ? FontWeight.Bold : FontWeight.Normal)
+                      .fontColor(this.migrateTargetId === target.id ? Color.White : $r('app.color.text_primary'))
+                      .maxLines(1)
+                  }
+                  .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                  .margin({ right: 8, bottom: 8 })
+                  .borderRadius(14)
+                  .backgroundColor(
+                    this.migrateTargetId === target.id ? target.color : $r('app.color.bg_input')
+                  )
+                  .onClick(() => {
+                    this.migrateTargetId = target.id;
+                  })
+                }, (target: CategoryItem) =>
+                  `mig_target_${target.id}_${target.name}_${this.migrateTargetId === target.id}`
+                )
+              }
+              .width('100%')
+            }
+            .constraintSize({ maxHeight: 168 })
+            .scrollBar(BarState.Off)
+            .width('100%')
+
+            // 推荐按钮：迁移记录并删除
+            Button(`迁移至「${this.getSelectedTargetName()}」并删除`)
+              .width('100%')
+              .height(42)
+              .borderRadius(12)
+              .fontSize(14)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Color.White)
+              .backgroundColor($r('app.color.brand_primary'))
+              .enabled(!this.isSubmitting && this.migrateTargetId > 0)
+              .onClick(() => {
+                if (this.pendingDeleteCat !== null && this.migrateTargetId > 0) {
+                  this.executeDeleteCategory(this.pendingDeleteCat, this.migrateTargetId);
+                }
+              })
+
+            // 次要按钮：不迁移直接删除
+            Button('不迁移，直接删除分类')
+              .width('100%')
+              .height(40)
+              .borderRadius(12)
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.expense_color'))
+              .backgroundColor($r('app.color.danger_soft'))
+              .enabled(!this.isSubmitting)
+              .onClick(() => {
+                if (this.pendingDeleteCat !== null) {
+                  this.executeDeleteCategory(this.pendingDeleteCat, 0);
+                }
+              })
+
+            Text('若不迁移，历史账单将保留并显示为“未分类”，账户余额不受影响')
+              .fontSize(11)
+              .fontColor($r('app.color.text_tertiary'))
+              .textAlign(TextAlign.Center)
+              .width('100%')
+
+            Text('取消')
+              .fontSize(14)
+              .fontColor($r('app.color.text_secondary'))
+              .width('100%')
+              .textAlign(TextAlign.Center)
+              .padding({ top: 4, bottom: 2 })
+              .onClick(() => this.closeMigrateModal())
+          }
+          .width('88%')
+          .padding(18)
+          .borderRadius(18)
+          .backgroundColor($r('app.color.bg_card'))
+          .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
         }
         .width('100%')
-        .padding({ left: 16, right: 16, bottom: 28 })
+        .height('100%')
       }
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.bg_card'))
   }
 }

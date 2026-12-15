@@ -17,7 +17,7 @@ import { FormatUtils } from '../common/utils/FormatUtils';
 import { Logger } from '../common/utils/Logger';
 import { AccountItem, AccountSummary, AccountType } from '../model/AccountModel';
 import { BudgetItem, BudgetProgress } from '../model/BudgetModel';
-import { CategoryItem } from '../model/CategoryModel';
+import { CategoryItem, CategoryUsageSummary } from '../model/CategoryModel';
 import {
   CalendarDayCell,
   CsvImportResult,
@@ -73,6 +73,7 @@ export class LedgerRepository {
   private onDataChangedHook: (() => void) | null = null;
   private cachedAccounts: AccountItem[] | null = null;
   private cachedCategories: CategoryItem[] | null = null;
+  private metaCacheVersion: number = 0;
 
   private constructor() {}
 
@@ -85,6 +86,7 @@ export class LedgerRepository {
   }
 
   public invalidateMetaCache(): void {
+    this.metaCacheVersion++;
     this.cachedAccounts = null;
     this.cachedCategories = null;
   }
@@ -118,7 +120,12 @@ export class LedgerRepository {
 
   private async getAccountsInternal(): Promise<AccountItem[]> {
     if (this.cachedAccounts === null) {
-      this.cachedAccounts = await this.accountDao.getAllAccounts();
+      const ver: number = this.metaCacheVersion;
+      const loaded: AccountItem[] = await this.accountDao.getAllAccounts();
+      if (ver === this.metaCacheVersion) {
+        this.cachedAccounts = loaded;
+      }
+      return loaded;
     }
     return this.cachedAccounts;
   }
@@ -175,7 +182,12 @@ export class LedgerRepository {
 
   private async getCategoriesInternal(): Promise<CategoryItem[]> {
     if (this.cachedCategories === null) {
-      this.cachedCategories = await this.categoryDao.getAllCategories();
+      const ver: number = this.metaCacheVersion;
+      const loaded: CategoryItem[] = await this.categoryDao.getAllCategories();
+      if (ver === this.metaCacheVersion) {
+        this.cachedCategories = loaded;
+      }
+      return loaded;
     }
     return this.cachedCategories;
   }
@@ -192,6 +204,19 @@ export class LedgerRepository {
   }
 
   public async saveCategory(category: CategoryItem): Promise<number> {
+    const trimmedName: string = category.name.trim();
+    if (trimmedName.length === 0) {
+      throw new Error('分类名称不能为空');
+    }
+    const existingList: CategoryItem[] = await this.getCategoriesInternal();
+    for (let i: number = 0; i < existingList.length; i++) {
+      const item: CategoryItem = existingList[i];
+      if (item.transactionType === category.transactionType && item.name === trimmedName && item.id !== category.id) {
+        throw new Error(`已存在同名分类「${trimmedName}」`);
+      }
+    }
+    category.name = trimmedName;
+
     let resultId: number = category.id;
     if (category.id > 0) {
       await this.categoryDao.updateCategory(category);
@@ -202,13 +227,72 @@ export class LedgerRepository {
     return resultId;
   }
 
-  public async deleteCustomCategory(categoryId: number): Promise<boolean> {
-    const rows: number = await this.categoryDao.deleteCustomCategory(categoryId);
-    if (rows > 0) {
-      this.notifyDataChanged();
-      return true;
+  public async getCategoryUsageSummary(categoryId: number): Promise<CategoryUsageSummary> {
+    const summary: CategoryUsageSummary = new CategoryUsageSummary();
+    if (categoryId <= 0) {
+      return summary;
     }
-    return false;
+    summary.transactionCount = await this.transactionDao.countByCategoryId(categoryId);
+    summary.recurringCount = await this.recurringDao.countByCategoryId(categoryId);
+    summary.budgetCount = await this.budgetDao.countByCategoryId(categoryId);
+    return summary;
+  }
+
+  public async getCategoryTransactionCountMap(): Promise<Map<number, number>> {
+    return await this.transactionDao.getCategoryRecordCounts();
+  }
+
+  /**
+   * 删除指定收支分类（预置与自定义均支持，但同类型至少保留 1 个分类）。
+   * 当 migrateToCategoryId > 0 时，在同一 SQLite 事务内将该分类关联的账单、周期账单与分类预算原子迁移到目标分类；
+   * 当 migrateToCategoryId === 0 时，直接删除分类并清理其专项预算，历史账单保留为“未分类”且不影响账户余额。
+   */
+  public async deleteCategory(categoryId: number, migrateToCategoryId: number = 0): Promise<boolean> {
+    const source: CategoryItem | null = await this.categoryDao.getById(categoryId);
+    if (source === null) {
+      return false;
+    }
+
+    const sameTypeCount: number = await this.categoryDao.countByType(source.transactionType);
+    if (sameTypeCount <= 1) {
+      throw new Error('至少需要保留 1 个该类型分类');
+    }
+
+    if (migrateToCategoryId > 0) {
+      if (migrateToCategoryId === categoryId) {
+        throw new Error('目标分类不能与待删除分类相同');
+      }
+      const target: CategoryItem | null = await this.categoryDao.getById(migrateToCategoryId);
+      if (target === null || target.transactionType !== source.transactionType) {
+        throw new Error('请选择同类型的有效目标分类');
+      }
+    }
+
+    const store: relationalStore.RdbStore = RdbHelper.getInstance().getStore();
+    store.beginTransaction();
+    try {
+      if (migrateToCategoryId > 0) {
+        await this.transactionDao.reassignCategory(categoryId, migrateToCategoryId);
+        await this.recurringDao.reassignCategory(categoryId, migrateToCategoryId);
+        await this.budgetDao.reassignOrMergeCategory(categoryId, migrateToCategoryId);
+      } else {
+        await this.budgetDao.deleteByCategoryId(categoryId);
+      }
+      const deletedRows: number = await this.categoryDao.deleteById(categoryId);
+      store.commit();
+      if (deletedRows > 0) {
+        this.notifyDataChanged();
+        return true;
+      }
+      return false;
+    } catch (err) {
+      store.rollBack();
+      throw new Error(err instanceof Error ? err.message : '删除分类失败');
+    }
+  }
+
+  public async deleteCustomCategory(categoryId: number): Promise<boolean> {
+    return await this.deleteCategory(categoryId, 0);
   }
 
   // ==================== 账单明细 ====================

@@ -216,6 +216,52 @@ export class TransactionDao {
     }
   }
 
+  public async countByCategoryId(categoryId: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      'SELECT COUNT(*) AS cnt FROM transactions WHERE category_id = ?',
+      [categoryId]
+    );
+    try {
+      if (resultSet.goToFirstRow()) {
+        return resultSet.getLong(resultSet.getColumnIndex('cnt'));
+      }
+      return 0;
+    } finally {
+      resultSet.close();
+    }
+  }
+
+  public async getCategoryRecordCounts(): Promise<Map<number, number>> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      'SELECT category_id, COUNT(*) AS cnt FROM transactions WHERE category_id > 0 GROUP BY category_id'
+    );
+    const counts: Map<number, number> = new Map<number, number>();
+    try {
+      while (resultSet.goToNextRow()) {
+        const catId: number = resultSet.getLong(resultSet.getColumnIndex('category_id'));
+        const cnt: number = resultSet.getLong(resultSet.getColumnIndex('cnt'));
+        counts.set(catId, cnt);
+      }
+    } finally {
+      resultSet.close();
+    }
+    return counts;
+  }
+
+  public async reassignCategory(fromCategoryId: number, toCategoryId: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_TRANSACTIONS);
+    predicates.equalTo('category_id', fromCategoryId);
+    const bucket: relationalStore.ValuesBucket = {
+      'category_id': toCategoryId,
+      'updated_at': Date.now()
+    };
+    return await store.update(bucket, predicates);
+  }
+
   /**
    * direction = 1 表示正向记账生效，-1 表示撤销/回滚
    */

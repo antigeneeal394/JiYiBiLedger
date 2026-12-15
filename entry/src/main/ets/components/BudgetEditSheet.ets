@@ -201,7 +201,9 @@ export struct BudgetEditSheet {
                   .onClick(() => {
                     this.selectedCategoryId = cat.id;
                   })
-                }, (cat: CategoryItem) => `bcat_${cat.id}_${this.selectedCategoryId === cat.id}`)
+                }, (cat: CategoryItem) =>
+                  `bcat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
+                )
               }
             }
             .scrollable(ScrollDirection.Horizontal)

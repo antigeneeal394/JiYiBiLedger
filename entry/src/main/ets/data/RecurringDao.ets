@@ -143,6 +143,33 @@ export class RecurringDao {
     return await store.delete(predicates);
   }
 
+  public async countByCategoryId(categoryId: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      'SELECT COUNT(*) AS cnt FROM recurring_rules WHERE category_id = ?',
+      [categoryId]
+    );
+    try {
+      if (resultSet.goToFirstRow()) {
+        return resultSet.getLong(resultSet.getColumnIndex('cnt'));
+      }
+      return 0;
+    } finally {
+      resultSet.close();
+    }
+  }
+
+  public async reassignCategory(fromCategoryId: number, toCategoryId: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_RECURRING_RULES);
+    predicates.equalTo('category_id', fromCategoryId);
+    const bucket: relationalStore.ValuesBucket = {
+      'category_id': toCategoryId
+    };
+    return await store.update(bucket, predicates);
+  }
+
   private parseRow(rs: relationalStore.ResultSet): RecurringRuleItem {
     const item: RecurringRuleItem = new RecurringRuleItem();
     item.id = rs.getLong(rs.getColumnIndex('id'));

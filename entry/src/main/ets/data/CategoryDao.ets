@@ -76,6 +76,47 @@ export class CategoryDao {
     return await store.update(bucket, predicates);
   }
 
+  public async getById(id: number): Promise<CategoryItem | null> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_CATEGORIES);
+    predicates.equalTo('id', id);
+
+    const resultSet: relationalStore.ResultSet = await store.query(predicates);
+    try {
+      if (resultSet.goToFirstRow()) {
+        return this.parseRow(resultSet);
+      }
+      return null;
+    } finally {
+      resultSet.close();
+    }
+  }
+
+  public async countByType(type: TransactionType): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      'SELECT COUNT(*) AS cnt FROM categories WHERE transaction_type = ?',
+      [type]
+    );
+    try {
+      if (resultSet.goToFirstRow()) {
+        return resultSet.getLong(resultSet.getColumnIndex('cnt'));
+      }
+      return 0;
+    } finally {
+      resultSet.close();
+    }
+  }
+
+  public async deleteById(id: number): Promise<number> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_CATEGORIES);
+    predicates.equalTo('id', id);
+    return await store.delete(predicates);
+  }
+
   public async deleteCustomCategory(id: number): Promise<number> {
     const store: relationalStore.RdbStore = this.getStore();
     const predicates: relationalStore.RdbPredicates =

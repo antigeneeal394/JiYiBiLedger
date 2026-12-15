@@ -8,10 +8,11 @@ import { RdbHelper } from '../data/RdbHelper';
 import { AccountItem } from '../model/AccountModel';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
+import { CategoryManageSheet } from './CategoryManageSheet';
 
 /**
  * 快速记账 / 编辑账单半模态内容组件
- * 支持支出/收入/转账切换、分类网格、账户选择、日期选择、备注与内置加减计算器键盘
+ * 支持支出/收入/转账切换、分类网格（含快捷管理）、账户选择、日期选择、备注与内置加减计算器键盘
  */
 @Component
 export struct QuickRecordSheet {
@@ -35,12 +36,24 @@ export struct QuickRecordSheet {
   @State accounts: AccountItem[] = [];
   @State recentNotes: string[] = [];
   @State isSaving: boolean = false;
+  @State showCategoryManager: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private cachedRecentTxs: TransactionItem[] = [];
 
   aboutToAppear(): void {
     this.loadInitialData();
+  }
+
+  private async reloadCategoriesAfterManage(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      return;
+    }
+    this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+    this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
+    this.cachedRecentTxs = await this.repo.getRecentTransactions(120);
+    this.ensureDefaultCategory();
+    this.refreshRecentNotesFromCache();
   }
 
   private async loadInitialData(): Promise<void> {
@@ -311,7 +324,8 @@ export struct QuickRecordSheet {
   }
 
   build() {
-    Column() {
+    Stack() {
+      Column() {
       // 顶部：标题栏与类型切换
       Row() {
         Text('取消')
@@ -479,7 +493,32 @@ export struct QuickRecordSheet {
                 this.selectedCategoryId = cat.id;
                 this.refreshRecentNotesFromCache();
               })
-            }, (cat: CategoryItem) => `cat_${cat.id}_${this.selectedCategoryId === cat.id}`)
+            }, (cat: CategoryItem) =>
+              `cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
+            )
+
+            // 快捷入口：直接管理/改名/增删当前类型分类
+            Column({ space: 6 }) {
+              Stack({ alignContent: Alignment.Center }) {
+                Circle()
+                  .width(44)
+                  .height(44)
+                  .fill($r('app.color.bg_input'))
+                Text('⚙️')
+                  .fontSize(18)
+              }
+
+              Text('管理')
+                .fontSize(12)
+                .fontColor($r('app.color.text_secondary'))
+                .maxLines(1)
+            }
+            .width('20%')
+            .padding({ top: 8, bottom: 8 })
+            .alignItems(HorizontalAlign.Center)
+            .onClick(() => {
+              this.showCategoryManager = true;
+            })
           }
           .width('100%')
         }
@@ -663,8 +702,21 @@ export struct QuickRecordSheet {
       .padding({ left: 12, right: 12, top: 10, bottom: 20 })
       .backgroundColor($r('app.color.keypad_bg'))
     }
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.bg_card'))
+
+      if (this.showCategoryManager) {
+        CategoryManageSheet({
+          initialType: this.currentType,
+          onDismiss: () => {
+            this.showCategoryManager = false;
+            this.reloadCategoriesAfterManage();
+          }
+        })
+      }
+    }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.bg_card'))
   }
 }

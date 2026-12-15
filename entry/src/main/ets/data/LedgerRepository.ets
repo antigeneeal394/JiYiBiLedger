@@ -24,7 +24,15 @@ import {
   RecurringRuleItem,
   WidgetSummaryData
 } from '../model/RecurringModel';
-import { CategoryStatItem, LedgerOverview, PeriodStatistics, TrendPoint } from '../model/StatisticsModel';
+import {
+  CategoryComparisonItem,
+  CategoryStatItem,
+  ComparisonBarPoint,
+  LedgerOverview,
+  PeriodComparisonResult,
+  PeriodStatistics,
+  TrendPoint
+} from '../model/StatisticsModel';
 import {
   DailyTransactionGroup,
   getTransactionTypeLabel,
@@ -592,6 +600,174 @@ export class LedgerRepository {
     stats.trendPoints = points;
 
     return stats;
+  }
+
+  /**
+   * 周期对比分析：支持任意两个月份（月度对比）或任意两个年份（年度对比）的收支总额、分时段走势与分类增减对比
+   */
+  public async getPeriodComparison(
+    isYearly: boolean,
+    currentYear: number,
+    currentMonth: number,
+    compareYear: number,
+    compareMonth: number,
+    targetType: TransactionType
+  ): Promise<PeriodComparisonResult> {
+    const curRange: TimeRange = isYearly
+      ? DateUtils.getYearRange(currentYear)
+      : DateUtils.getMonthRange(currentYear, currentMonth);
+    const cmpRange: TimeRange = isYearly
+      ? DateUtils.getYearRange(compareYear)
+      : DateUtils.getMonthRange(compareYear, compareMonth);
+
+    const rawCur: TransactionItem[] = await this.transactionDao.queryByRange(curRange.startMs, curRange.endMs);
+    const rawCmp: TransactionItem[] = await this.transactionDao.queryByRange(cmpRange.startMs, cmpRange.endMs);
+    const curTxs: TransactionItem[] = await this.enrichTransactions(rawCur);
+    const cmpTxs: TransactionItem[] = await this.enrichTransactions(rawCmp);
+
+    const res: PeriodComparisonResult = new PeriodComparisonResult();
+    res.isYearly = isYearly;
+    res.currentLabel = isYearly ? `${currentYear}年` : DateUtils.formatYearMonthLabel(currentYear, currentMonth);
+    res.compareLabel = isYearly ? `${compareYear}年` : DateUtils.formatYearMonthLabel(compareYear, compareMonth);
+
+    const bucketLabels: string[] = isYearly
+      ? ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
+      : ['1-5日', '6-10日', '11-15日', '16-20日', '21-25日', '26-月末'];
+    const curBuckets: number[] = [];
+    const cmpBuckets: number[] = [];
+    for (let i: number = 0; i < bucketLabels.length; i++) {
+      curBuckets.push(0);
+      cmpBuckets.push(0);
+    }
+
+    const catMap: Map<number, CategoryComparisonItem> = new Map<number, CategoryComparisonItem>();
+
+    // 汇总本期
+    for (let i: number = 0; i < curTxs.length; i++) {
+      const tx: TransactionItem = curTxs[i];
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        res.currentExpense = FormatUtils.roundCurrency(res.currentExpense + tx.amount);
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        res.currentIncome = FormatUtils.roundCurrency(res.currentIncome + tx.amount);
+      }
+      if (tx.transactionType !== targetType) {
+        continue;
+      }
+      res.currentActiveTotal = FormatUtils.roundCurrency(res.currentActiveTotal + tx.amount);
+      res.currentCount++;
+
+      const bIdx: number = this.getComparisonBucketIndex(isYearly, tx.occurredAt);
+      curBuckets[bIdx] = FormatUtils.roundCurrency(curBuckets[bIdx] + tx.amount);
+
+      let catItem: CategoryComparisonItem | undefined = catMap.get(tx.categoryId);
+      if (catItem === undefined) {
+        catItem = new CategoryComparisonItem();
+        catItem.categoryId = tx.categoryId;
+        catItem.categoryName = tx.categoryName;
+        catItem.categoryIcon = tx.categoryIcon;
+        catItem.categoryColor = tx.categoryColor;
+        catMap.set(tx.categoryId, catItem);
+      }
+      catItem.currentAmount = FormatUtils.roundCurrency(catItem.currentAmount + tx.amount);
+      catItem.currentCount++;
+    }
+
+    // 汇总对比期
+    for (let i: number = 0; i < cmpTxs.length; i++) {
+      const tx: TransactionItem = cmpTxs[i];
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        res.compareExpense = FormatUtils.roundCurrency(res.compareExpense + tx.amount);
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        res.compareIncome = FormatUtils.roundCurrency(res.compareIncome + tx.amount);
+      }
+      if (tx.transactionType !== targetType) {
+        continue;
+      }
+      res.compareActiveTotal = FormatUtils.roundCurrency(res.compareActiveTotal + tx.amount);
+      res.compareCount++;
+
+      const bIdx: number = this.getComparisonBucketIndex(isYearly, tx.occurredAt);
+      cmpBuckets[bIdx] = FormatUtils.roundCurrency(cmpBuckets[bIdx] + tx.amount);
+
+      let catItem: CategoryComparisonItem | undefined = catMap.get(tx.categoryId);
+      if (catItem === undefined) {
+        catItem = new CategoryComparisonItem();
+        catItem.categoryId = tx.categoryId;
+        catItem.categoryName = tx.categoryName;
+        catItem.categoryIcon = tx.categoryIcon;
+        catItem.categoryColor = tx.categoryColor;
+        catMap.set(tx.categoryId, catItem);
+      }
+      catItem.compareAmount = FormatUtils.roundCurrency(catItem.compareAmount + tx.amount);
+      catItem.compareCount++;
+    }
+
+    res.currentBalance = FormatUtils.roundCurrency(res.currentIncome - res.currentExpense);
+    res.compareBalance = FormatUtils.roundCurrency(res.compareIncome - res.compareExpense);
+    res.balanceDiff = FormatUtils.roundCurrency(res.currentBalance - res.compareBalance);
+
+    res.expenseDiff = FormatUtils.roundCurrency(res.currentExpense - res.compareExpense);
+    res.hasExpenseBase = res.compareExpense > 0;
+    res.expenseDiffRatio = res.hasExpenseBase ? res.expenseDiff / res.compareExpense : 0;
+
+    res.incomeDiff = FormatUtils.roundCurrency(res.currentIncome - res.compareIncome);
+    res.hasIncomeBase = res.compareIncome > 0;
+    res.incomeDiffRatio = res.hasIncomeBase ? res.incomeDiff / res.compareIncome : 0;
+
+    res.activeDiff = FormatUtils.roundCurrency(res.currentActiveTotal - res.compareActiveTotal);
+    res.hasActiveBase = res.compareActiveTotal > 0;
+    res.activeDiffRatio = res.hasActiveBase ? res.activeDiff / res.compareActiveTotal : 0;
+
+    const bars: ComparisonBarPoint[] = [];
+    for (let i: number = 0; i < bucketLabels.length; i++) {
+      const pt: ComparisonBarPoint = new ComparisonBarPoint();
+      pt.label = bucketLabels[i];
+      pt.currentAmount = curBuckets[i];
+      pt.compareAmount = cmpBuckets[i];
+      bars.push(pt);
+    }
+    res.barPoints = bars;
+
+    const cats: CategoryComparisonItem[] = [];
+    catMap.forEach((item: CategoryComparisonItem) => {
+      item.diffAmount = FormatUtils.roundCurrency(item.currentAmount - item.compareAmount);
+      item.hasCompareBase = item.compareAmount > 0;
+      item.diffRatio = item.hasCompareBase ? item.diffAmount / item.compareAmount : 0;
+      cats.push(item);
+    });
+    cats.sort((a: CategoryComparisonItem, b: CategoryComparisonItem) => {
+      const peakDiff: number = Math.max(b.currentAmount, b.compareAmount) - Math.max(a.currentAmount, a.compareAmount);
+      if (peakDiff !== 0) {
+        return peakDiff;
+      }
+      return Math.abs(b.diffAmount) - Math.abs(a.diffAmount);
+    });
+    res.categoryComparisons = cats;
+    return res;
+  }
+
+  private getComparisonBucketIndex(isYearly: boolean, occurredAt: number): number {
+    const d: Date = new Date(occurredAt);
+    if (isYearly) {
+      return Math.max(0, Math.min(11, d.getMonth()));
+    }
+    const day: number = d.getDate();
+    if (day <= 5) {
+      return 0;
+    }
+    if (day <= 10) {
+      return 1;
+    }
+    if (day <= 15) {
+      return 2;
+    }
+    if (day <= 20) {
+      return 3;
+    }
+    if (day <= 25) {
+      return 4;
+    }
+    return 5;
   }
 
   // ==================== 账本总览 / 导出 / 示例数据 ====================

@@ -2,9 +2,9 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
-import { PeriodPickerHelper } from '../common/utils/PeriodPickerHelper';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { LedgerCalendarView } from '../components/LedgerCalendarView';
+import { PeriodGridPickerModal } from '../components/PeriodGridPickerModal';
 import { TransactionDetailSheet } from '../components/TransactionDetailSheet';
 import { LedgerRepository, MonthHomeSnapshot } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
@@ -18,7 +18,7 @@ import {
 } from '../model/TransactionModel';
 
 /**
- * 首页：收支明细、月度汇总、预算进度、记账日历、年月选择与快捷筛选
+ * 首页：收支明细、月度汇总、预算进度、记账日历、宫格年月选择与快捷筛选
  */
 @Component
 export struct LedgerHomeView {
@@ -48,6 +48,7 @@ export struct LedgerHomeView {
   @State showDetailSheet: boolean = false;
   @State selectedTransaction: TransactionItem = new TransactionItem();
   @State showBudgetSheet: boolean = false;
+  @State showMonthPickerModal: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
@@ -181,19 +182,7 @@ export struct LedgerHomeView {
   }
 
   private openMonthPicker(): void {
-    PeriodPickerHelper.showYearMonthPicker(
-      this.getUIContext(),
-      this.currentYear,
-      this.currentMonth,
-      (pickedYear: number, pickedMonth: number) => {
-        if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
-          this.currentYear = pickedYear;
-          this.currentMonth = pickedMonth;
-          this.selectedDateKey = '';
-          this.reloadData();
-        }
-      }
-    );
+    this.showMonthPickerModal = true;
   }
 
   private isCurrentMonth(): boolean {
@@ -366,7 +355,8 @@ export struct LedgerHomeView {
   }
 
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
       // 固定顶部导航栏：品牌标题、隐私掩码与年月滚轮选择器（滚动时始终吸顶可用，避免下拉露白）
       Row() {
         Row({ space: 8 }) {
@@ -822,14 +812,38 @@ export struct LedgerHomeView {
       .edgeEffect(EdgeEffect.Spring)
       .cachedCount(8)
     }
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.bg_page'))
+      .bindSheet($$this.showDetailSheet, this.buildDetailSheetContent(), {
+        height: 420,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
+
+      if (this.showMonthPickerModal) {
+        PeriodGridPickerModal({
+          isYearOnly: false,
+          initialYear: this.currentYear,
+          initialMonth: this.currentMonth,
+          title: '选择账期月份',
+          onSelect: (pickedYear: number, pickedMonth: number) => {
+            this.showMonthPickerModal = false;
+            if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
+              this.currentYear = pickedYear;
+              this.currentMonth = pickedMonth;
+              this.selectedDateKey = '';
+              this.reloadData();
+            }
+          },
+          onCancel: () => {
+            this.showMonthPickerModal = false;
+          }
+        })
+      }
+    }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.bg_page'))
-    .bindSheet($$this.showDetailSheet, this.buildDetailSheetContent(), {
-      height: 420,
-      showClose: false,
-      dragBar: true,
-      backgroundColor: $r('app.color.bg_card')
-    })
   }
 }

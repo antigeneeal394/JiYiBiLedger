@@ -1,0 +1,322 @@
+const MONTH_ROWS: number[][] = [
+  [1, 2, 3, 4],
+  [5, 6, 7, 8],
+  [9, 10, 11, 12]
+];
+const YEAR_ROW_OFFSETS: number[][] = [
+  [0, 1, 2, 3],
+  [4, 5, 6, 7],
+  [8, 9, 10, 11]
+];
+const MIN_YEAR: number = 2010;
+const MAX_YEAR: number = 2040;
+
+/**
+ * 宫格点选式年月 / 年份选择器（替代系统滚轮，支持 3×4 月份宫格与 12 年跨度一键点选）
+ */
+@Component
+export struct PeriodGridPickerModal {
+  @Prop isYearOnly: boolean = false;
+  @Prop initialYear: number = new Date().getFullYear();
+  @Prop initialMonth: number = new Date().getMonth() + 1;
+  @Prop title: string = '选择日期';
+  onSelect: (year: number, month: number) => void = () => {};
+  onCancel: () => void = () => {};
+
+  @State browsingYear: number = new Date().getFullYear();
+  @State showingYearGrid: boolean = false;
+  @State yearGridStart: number = 2018;
+
+  private nowYear: number = new Date().getFullYear();
+  private nowMonth: number = new Date().getMonth() + 1;
+
+  aboutToAppear(): void {
+    const safeYear: number = Math.max(MIN_YEAR, Math.min(MAX_YEAR, this.initialYear));
+    this.browsingYear = safeYear;
+    this.showingYearGrid = this.isYearOnly;
+    this.yearGridStart = this.computePageStart(safeYear);
+  }
+
+  private computePageStart(targetYear: number): number {
+    // 以 12 年为一页，让当前选中年份位于视野中间偏下位置，方便前后点选
+    const rawStart: number = targetYear - 8;
+    return Math.max(MIN_YEAR, Math.min(MAX_YEAR - 11, rawStart));
+  }
+
+  private shiftBrowsingYear(delta: number): void {
+    const next: number = this.browsingYear + delta;
+    if (next >= MIN_YEAR && next <= MAX_YEAR) {
+      this.browsingYear = next;
+    }
+  }
+
+  private shiftYearPage(deltaPages: number): void {
+    const nextStart: number = Math.max(MIN_YEAR, Math.min(MAX_YEAR - 11, this.yearGridStart + deltaPages * 12));
+    this.yearGridStart = nextStart;
+  }
+
+  private isSelectedMonth(month: number): boolean {
+    return this.browsingYear === this.initialYear && month === this.initialMonth;
+  }
+
+  private isTodayMonth(month: number): boolean {
+    return this.browsingYear === this.nowYear && month === this.nowMonth;
+  }
+
+  private isSelectedYear(year: number): boolean {
+    return year === (this.isYearOnly ? this.initialYear : this.browsingYear);
+  }
+
+  private handlePickYear(year: number): void {
+    if (this.isYearOnly) {
+      this.onSelect(year, this.initialMonth);
+    } else {
+      this.browsingYear = year;
+      this.showingYearGrid = false;
+    }
+  }
+
+  private handlePickCurrent(): void {
+    if (this.isYearOnly) {
+      this.onSelect(this.nowYear, this.nowMonth);
+    } else {
+      this.onSelect(this.nowYear, this.nowMonth);
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      // 半透明遮罩（点击空白处关闭）
+      Column()
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#73000000')
+        .onClick(() => this.onCancel())
+
+      // 居中宫格卡片
+      Column({ space: 14 }) {
+        // 顶部标题栏
+        Row() {
+          Text(this.title)
+            .fontSize(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+
+          Row({ space: 10 }) {
+            Text(this.isYearOnly ? '今年' : '本月')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.brand_primary'))
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .borderRadius(12)
+              .backgroundColor($r('app.color.brand_primary_soft'))
+              .onClick(() => this.handlePickCurrent())
+
+            Text('✕')
+              .fontSize(15)
+              .fontColor($r('app.color.text_tertiary'))
+              .width(26)
+              .height(26)
+              .textAlign(TextAlign.Center)
+              .borderRadius(13)
+              .backgroundColor($r('app.color.bg_input'))
+              .onClick(() => this.onCancel())
+          }
+          .alignItems(VerticalAlign.Center)
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Center)
+
+        if (this.showingYearGrid) {
+          // 年份区间翻页栏
+          Row() {
+            Text('‹')
+              .fontSize(22)
+              .fontColor(this.yearGridStart > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
+              .width(34)
+              .height(34)
+              .textAlign(TextAlign.Center)
+              .borderRadius(17)
+              .backgroundColor($r('app.color.bg_input'))
+              .onClick(() => this.shiftYearPage(-1))
+
+            Text(`${this.yearGridStart}年 - ${this.yearGridStart + 11}年`)
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+
+            Text('›')
+              .fontSize(22)
+              .fontColor(
+                this.yearGridStart + 11 < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+              )
+              .width(34)
+              .height(34)
+              .textAlign(TextAlign.Center)
+              .borderRadius(17)
+              .backgroundColor($r('app.color.bg_input'))
+              .onClick(() => this.shiftYearPage(1))
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Center)
+
+          // 3×4 年份点选宫格
+          Column({ space: 10 }) {
+            ForEach(YEAR_ROW_OFFSETS, (rowOffsets: number[], rowIdx: number) => {
+              Row({ space: 10 }) {
+                ForEach(rowOffsets, (offset: number) => {
+                  Column({ space: 2 }) {
+                    Text(`${this.yearGridStart + offset}年`)
+                      .fontSize(14)
+                      .fontWeight(
+                        this.isSelectedYear(this.yearGridStart + offset) ? FontWeight.Bold : FontWeight.Medium
+                      )
+                      .fontColor(
+                        this.isSelectedYear(this.yearGridStart + offset)
+                          ? Color.White
+                          : (this.yearGridStart + offset === this.nowYear
+                            ? $r('app.color.brand_primary')
+                            : $r('app.color.text_primary'))
+                      )
+                    if (this.yearGridStart + offset === this.nowYear && !this.isSelectedYear(this.yearGridStart + offset)) {
+                      Text('今年')
+                        .fontSize(9)
+                        .fontColor($r('app.color.brand_primary'))
+                    }
+                  }
+                  .layoutWeight(1)
+                  .height(48)
+                  .borderRadius(12)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(HorizontalAlign.Center)
+                  .backgroundColor(
+                    this.isSelectedYear(this.yearGridStart + offset)
+                      ? $r('app.color.brand_primary')
+                      : (this.yearGridStart + offset === this.nowYear
+                        ? $r('app.color.brand_primary_soft')
+                        : $r('app.color.bg_input'))
+                  )
+                  .onClick(() => this.handlePickYear(this.yearGridStart + offset))
+                }, (offset: number) =>
+                  `yr_${this.yearGridStart + offset}_${this.isSelectedYear(this.yearGridStart + offset)}`
+                )
+              }
+              .width('100%')
+            }, (rowOffsets: number[], rowIdx: number) =>
+              `yr_row_${rowIdx}_${this.yearGridStart}_${this.browsingYear}_${this.initialYear}`
+            )
+          }
+          .width('100%')
+
+          if (!this.isYearOnly) {
+            Text(`返回选择 ${this.browsingYear}年 月份`)
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.brand_primary'))
+              .padding({ top: 4, bottom: 2 })
+              .onClick(() => {
+                this.showingYearGrid = false;
+              })
+          }
+        } else {
+          // 月份模式：顶部年份步进（点击中间年份可快速切到年份宫格）
+          Row() {
+            Text('‹')
+              .fontSize(22)
+              .fontColor(this.browsingYear > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
+              .width(34)
+              .height(34)
+              .textAlign(TextAlign.Center)
+              .borderRadius(17)
+              .backgroundColor($r('app.color.bg_input'))
+              .onClick(() => this.shiftBrowsingYear(-1))
+
+            Row({ space: 4 }) {
+              Text(`${this.browsingYear}年`)
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+              Text('▾')
+                .fontSize(11)
+                .fontColor($r('app.color.brand_primary'))
+            }
+            .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_input'))
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => {
+              this.yearGridStart = this.computePageStart(this.browsingYear);
+              this.showingYearGrid = true;
+            })
+
+            Text('›')
+              .fontSize(22)
+              .fontColor(this.browsingYear < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
+              .width(34)
+              .height(34)
+              .textAlign(TextAlign.Center)
+              .borderRadius(17)
+              .backgroundColor($r('app.color.bg_input'))
+              .onClick(() => this.shiftBrowsingYear(1))
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Center)
+
+          // 3×4 月份点选宫格（点一下直接生效）
+          Column({ space: 10 }) {
+            ForEach(MONTH_ROWS, (rowMonths: number[], rowIdx: number) => {
+              Row({ space: 10 }) {
+                ForEach(rowMonths, (m: number) => {
+                  Column({ space: 2 }) {
+                    Text(`${m}月`)
+                      .fontSize(15)
+                      .fontWeight(this.isSelectedMonth(m) ? FontWeight.Bold : FontWeight.Medium)
+                      .fontColor(
+                        this.isSelectedMonth(m)
+                          ? Color.White
+                          : (this.isTodayMonth(m) ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+                      )
+                    if (this.isTodayMonth(m) && !this.isSelectedMonth(m)) {
+                      Text('本月')
+                        .fontSize(9)
+                        .fontColor($r('app.color.brand_primary'))
+                    }
+                  }
+                  .layoutWeight(1)
+                  .height(48)
+                  .borderRadius(12)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(HorizontalAlign.Center)
+                  .backgroundColor(
+                    this.isSelectedMonth(m)
+                      ? $r('app.color.brand_primary')
+                      : (this.isTodayMonth(m) ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input'))
+                  )
+                  .onClick(() => {
+                    this.onSelect(this.browsingYear, m);
+                  })
+                }, (m: number) =>
+                  `mo_${this.browsingYear}_${m}_${this.isSelectedMonth(m)}_${this.isTodayMonth(m)}`
+                )
+              }
+              .width('100%')
+            }, (rowMonths: number[], rowIdx: number) =>
+              `mo_row_${rowIdx}_${this.browsingYear}_${this.initialYear}_${this.initialMonth}`
+            )
+          }
+          .width('100%')
+        }
+      }
+      .width('88%')
+      .padding(18)
+      .borderRadius(20)
+      .backgroundColor($r('app.color.bg_card'))
+      .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
+    }
+    .width('100%')
+    .height('100%')
+  }
+}

@@ -45,3 +45,66 @@ export class LedgerOverview {
   public accountCount: number = 0;
   public categoryCount: number = 0;
 }
+
+/**
+ * 分类对比条目（用于月度对比 / 年度对比的分类增减排行）
+ */
+export class CategoryComparisonItem {
+  public categoryId: number = 0;
+  public categoryName: string = '';
+  public categoryIcon: string = '🧾';
+  public categoryColor: string = '#0F9D7A';
+  public currentAmount: number = 0;
+  public compareAmount: number = 0;
+  public diffAmount: number = 0;
+  public diffRatio: number = 0;
+  public hasCompareBase: boolean = false;
+  public currentCount: number = 0;
+  public compareCount: number = 0;
+}
+
+/**
+ * 双柱对比走势图数据点（用于年度 12 月对比或月度 6 旬段对比）
+ */
+export class ComparisonBarPoint {
+  public label: string = '';
+  public currentAmount: number = 0;
+  public compareAmount: number = 0;
+}
+
+/**
+ * 周期对比结果（支持任意两个月份的月度对比或任意两个年份的年度对比）
+ */
+export class PeriodComparisonResult {
+  public isYearly: boolean = false;
+  public currentLabel: string = '';
+  public compareLabel: string = '';
+
+  public currentExpense: number = 0;
+  public compareExpense: number = 0;
+  public expenseDiff: number = 0;
+  public expenseDiffRatio: number = 0;
+  public hasExpenseBase: boolean = false;
+
+  public currentIncome: number = 0;
+  public compareIncome: number = 0;
+  public incomeDiff: number = 0;
+  public incomeDiffRatio: number = 0;
+  public hasIncomeBase: boolean = false;
+
+  public currentBalance: number = 0;
+  public compareBalance: number = 0;
+  public balanceDiff: number = 0;
+
+  public currentActiveTotal: number = 0;
+  public compareActiveTotal: number = 0;
+  public activeDiff: number = 0;
+  public activeDiffRatio: number = 0;
+  public hasActiveBase: boolean = false;
+
+  public currentCount: number = 0;
+  public compareCount: number = 0;
+
+  public barPoints: ComparisonBarPoint[] = [];
+  public categoryComparisons: CategoryComparisonItem[] = [];
+}

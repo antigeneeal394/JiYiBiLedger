@@ -1,16 +1,31 @@
 import { AppConstants } from '../common/constants/AppConstants';
+import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
-import { PeriodPickerHelper } from '../common/utils/PeriodPickerHelper';
 import { CategoryTransactionsSheet } from '../components/CategoryTransactionsSheet';
+import { ComparisonBarChartCanvas } from '../components/ComparisonBarChartCanvas';
 import { DonutChartCanvas } from '../components/DonutChartCanvas';
+import { PeriodGridPickerModal } from '../components/PeriodGridPickerModal';
 import { TrendBarChartCanvas } from '../components/TrendBarChartCanvas';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
-import { CategoryStatItem, PeriodStatistics } from '../model/StatisticsModel';
+import {
+  CategoryComparisonItem,
+  CategoryStatItem,
+  PeriodComparisonResult,
+  PeriodStatistics
+} from '../model/StatisticsModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
 
+const VIEW_MODE_MONTH: number = 0;
+const VIEW_MODE_YEAR: number = 1;
+const VIEW_MODE_COMPARE: number = 2;
+
+const PICKER_TARGET_SINGLE: number = 0;
+const PICKER_TARGET_CMP_A: number = 1;
+const PICKER_TARGET_CMP_B: number = 2;
+
 /**
- * 统计页：月度/年度切换、任意年月滚轮选择、支出/收入切换、流畅动效图表与可下钻分类排行榜
+ * 统计页：月度统计、年度统计、月度对比与年度对比、宫格点选年月/年份选择器、缓动图表与分类下钻
  */
 @Component
 export struct StatisticsView {
@@ -22,13 +37,34 @@ export struct StatisticsView {
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
 
-  @State isYearly: boolean = false;
+  // 主模式：0 月度 / 1 年度 / 2 对比
+  @State viewMode: number = VIEW_MODE_MONTH;
   @State activeType: TransactionType = TransactionType.EXPENSE;
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
   @State stats: PeriodStatistics = new PeriodStatistics();
+
+  // 对比模式状态（支持月度对比 & 年度对比）
+  @State compareIsYearly: boolean = false;
+  @State cmpYearA: number = new Date().getFullYear();
+  @State cmpMonthA: number = new Date().getMonth() + 1;
+  @State cmpYearB: number = new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear();
+  @State cmpMonthB: number = new Date().getMonth() === 0 ? 12 : new Date().getMonth();
+  @State cmpYearOnlyA: number = new Date().getFullYear();
+  @State cmpYearOnlyB: number = new Date().getFullYear() - 1;
+  @State comparison: PeriodComparisonResult = new PeriodComparisonResult();
+
+  // 宫格日期选择器弹层状态
+  @State showPickerModal: boolean = false;
+  @State pickerTarget: number = PICKER_TARGET_SINGLE;
+
+  // 分类下钻弹层状态
   @State showCategoryDetailSheet: boolean = false;
   @State drillCategory: CategoryStatItem = new CategoryStatItem();
+  @State drillIsYearly: boolean = false;
+  @State drillYear: number = new Date().getFullYear();
+  @State drillMonth: number = new Date().getMonth() + 1;
+  @State drillPeriodLabel: string = '';
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
@@ -37,78 +73,99 @@ export struct StatisticsView {
 
   aboutToAppear(): void {
     if (this.isActiveTab) {
-      this.reloadStats();
+      this.reloadActiveData();
     }
   }
 
   onActiveTabChange(): void {
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
-      this.reloadStats();
+      this.reloadActiveData();
     }
   }
 
   onDataVersionChange(): void {
     if (this.isActiveTab) {
-      this.reloadStats();
+      this.reloadActiveData();
     } else {
       this.isDirty = true;
     }
   }
 
-  private openCategoryDetail(cat: CategoryStatItem): void {
-    const copy: CategoryStatItem = new CategoryStatItem();
-    copy.categoryId = cat.categoryId;
-    copy.categoryName = cat.categoryName;
-    copy.categoryIcon = cat.categoryIcon;
-    copy.categoryColor = cat.categoryColor;
-    copy.totalAmount = cat.totalAmount;
-    copy.count = cat.count;
-    copy.ratio = cat.ratio;
-    this.drillCategory = copy;
-    this.showCategoryDetailSheet = true;
-  }
-
-  @Builder
-  private buildCategoryDetailSheetContent() {
-    CategoryTransactionsSheet({
-      categoryStat: this.drillCategory,
-      isYearly: this.isYearly,
-      year: this.currentYear,
-      month: this.currentMonth,
-      targetType: this.activeType,
-      periodLabel: this.stats.periodLabel.length > 0
-        ? this.stats.periodLabel
-        : `${this.currentYear}年${this.currentMonth}月`,
-      onDismiss: () => {
-        this.showCategoryDetailSheet = false;
-      },
-      onRequestEditTransaction: (tx: TransactionItem) => {
-        this.onRequestEditTransaction(tx);
-      }
-    })
-  }
-
-  private async reloadStats(): Promise<void> {
+  private async reloadActiveData(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
     const seq: number = ++this.loadSeq;
-    const nextStats: PeriodStatistics = await this.repo.getPeriodStatistics(
-      this.isYearly,
-      this.currentYear,
-      this.currentMonth,
-      this.activeType
-    );
-    if (seq !== this.loadSeq) {
+    if (this.viewMode === VIEW_MODE_COMPARE) {
+      const yearA: number = this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
+      const monthA: number = this.compareIsYearly ? 1 : this.cmpMonthA;
+      const yearB: number = this.compareIsYearly ? this.cmpYearOnlyB : this.cmpYearB;
+      const monthB: number = this.compareIsYearly ? 1 : this.cmpMonthB;
+      const nextCmp: PeriodComparisonResult = await this.repo.getPeriodComparison(
+        this.compareIsYearly,
+        yearA,
+        monthA,
+        yearB,
+        monthB,
+        this.activeType
+      );
+      if (seq !== this.loadSeq) {
+        return;
+      }
+      this.isDirty = false;
+      this.hasLoadedOnce = true;
+      this.comparison = nextCmp;
+    } else {
+      const isYearly: boolean = this.viewMode === VIEW_MODE_YEAR;
+      const nextStats: PeriodStatistics = await this.repo.getPeriodStatistics(
+        isYearly,
+        this.currentYear,
+        this.currentMonth,
+        this.activeType
+      );
+      if (seq !== this.loadSeq) {
+        return;
+      }
+      this.isDirty = false;
+      this.hasLoadedOnce = true;
+      this.stats = nextStats;
+    }
+  }
+
+  private switchViewMode(mode: number): void {
+    if (this.viewMode === mode) {
       return;
     }
-    this.isDirty = false;
-    this.hasLoadedOnce = true;
-    this.stats = nextStats;
+    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+      this.viewMode = mode;
+    });
+    this.reloadActiveData();
+  }
+
+  private enterCompareFromCurrent(yearly: boolean): void {
+    this.compareIsYearly = yearly;
+    if (yearly) {
+      this.cmpYearOnlyA = this.currentYear;
+      this.cmpYearOnlyB = this.currentYear - 1;
+    } else {
+      this.cmpYearA = this.currentYear;
+      this.cmpMonthA = this.currentMonth;
+      if (this.currentMonth === 1) {
+        this.cmpYearB = this.currentYear - 1;
+        this.cmpMonthB = 12;
+      } else {
+        this.cmpYearB = this.currentYear;
+        this.cmpMonthB = this.currentMonth - 1;
+      }
+    }
+    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+      this.viewMode = VIEW_MODE_COMPARE;
+    });
+    this.reloadActiveData();
   }
 
   private shiftPeriod(delta: number): void {
-    if (this.isYearly) {
+    if (this.viewMode === VIEW_MODE_YEAR) {
       this.currentYear += delta;
     } else {
       let targetMonth: number = this.currentMonth + delta;
@@ -123,36 +180,12 @@ export struct StatisticsView {
       this.currentYear = targetYear;
       this.currentMonth = targetMonth;
     }
-    this.reloadStats();
-  }
-
-  private openPeriodPicker(): void {
-    if (this.isYearly) {
-      PeriodPickerHelper.showYearPicker(this.getUIContext(), this.currentYear, (pickedYear: number) => {
-        if (pickedYear !== this.currentYear) {
-          this.currentYear = pickedYear;
-          this.reloadStats();
-        }
-      });
-    } else {
-      PeriodPickerHelper.showYearMonthPicker(
-        this.getUIContext(),
-        this.currentYear,
-        this.currentMonth,
-        (pickedYear: number, pickedMonth: number) => {
-          if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
-            this.currentYear = pickedYear;
-            this.currentMonth = pickedMonth;
-            this.reloadStats();
-          }
-        }
-      );
-    }
+    this.reloadActiveData();
   }
 
   private isCurrentPeriod(): boolean {
     const now: Date = new Date();
-    if (this.isYearly) {
+    if (this.viewMode === VIEW_MODE_YEAR) {
       return this.currentYear === now.getFullYear();
     }
     return this.currentYear === now.getFullYear() && this.currentMonth === (now.getMonth() + 1);
@@ -162,7 +195,188 @@ export struct StatisticsView {
     const now: Date = new Date();
     this.currentYear = now.getFullYear();
     this.currentMonth = now.getMonth() + 1;
-    this.reloadStats();
+    this.reloadActiveData();
+  }
+
+  private openPicker(target: number): void {
+    this.pickerTarget = target;
+    this.showPickerModal = true;
+  }
+
+  private isPickerYearOnly(): boolean {
+    if (this.pickerTarget === PICKER_TARGET_SINGLE) {
+      return this.viewMode === VIEW_MODE_YEAR;
+    }
+    return this.compareIsYearly;
+  }
+
+  private getPickerInitialYear(): number {
+    if (this.pickerTarget === PICKER_TARGET_CMP_A) {
+      return this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
+    }
+    if (this.pickerTarget === PICKER_TARGET_CMP_B) {
+      return this.compareIsYearly ? this.cmpYearOnlyB : this.cmpYearB;
+    }
+    return this.currentYear;
+  }
+
+  private getPickerInitialMonth(): number {
+    if (this.pickerTarget === PICKER_TARGET_CMP_A) {
+      return this.cmpMonthA;
+    }
+    if (this.pickerTarget === PICKER_TARGET_CMP_B) {
+      return this.cmpMonthB;
+    }
+    return this.currentMonth;
+  }
+
+  private getPickerTitle(): string {
+    if (this.pickerTarget === PICKER_TARGET_CMP_A) {
+      return this.compareIsYearly ? '选择本期年份' : '选择本期月份';
+    }
+    if (this.pickerTarget === PICKER_TARGET_CMP_B) {
+      return this.compareIsYearly ? '选择对比年份' : '选择对比月份';
+    }
+    return this.viewMode === VIEW_MODE_YEAR ? '选择年份' : '选择月份';
+  }
+
+  private handlePickerSelected(pickedYear: number, pickedMonth: number): void {
+    this.showPickerModal = false;
+    if (this.pickerTarget === PICKER_TARGET_SINGLE) {
+      if (this.viewMode === VIEW_MODE_YEAR) {
+        if (pickedYear !== this.currentYear) {
+          this.currentYear = pickedYear;
+          this.reloadActiveData();
+        }
+      } else if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
+        this.currentYear = pickedYear;
+        this.currentMonth = pickedMonth;
+        this.reloadActiveData();
+      }
+      return;
+    }
+
+    if (this.pickerTarget === PICKER_TARGET_CMP_A) {
+      if (this.compareIsYearly) {
+        this.cmpYearOnlyA = pickedYear;
+      } else {
+        this.cmpYearA = pickedYear;
+        this.cmpMonthA = pickedMonth;
+      }
+    } else if (this.pickerTarget === PICKER_TARGET_CMP_B) {
+      if (this.compareIsYearly) {
+        this.cmpYearOnlyB = pickedYear;
+      } else {
+        this.cmpYearB = pickedYear;
+        this.cmpMonthB = pickedMonth;
+      }
+    }
+    this.reloadActiveData();
+  }
+
+  private swapComparePeriods(): void {
+    if (this.compareIsYearly) {
+      const tmpY: number = this.cmpYearOnlyA;
+      this.cmpYearOnlyA = this.cmpYearOnlyB;
+      this.cmpYearOnlyB = tmpY;
+    } else {
+      const tmpY: number = this.cmpYearA;
+      const tmpM: number = this.cmpMonthA;
+      this.cmpYearA = this.cmpYearB;
+      this.cmpMonthA = this.cmpMonthB;
+      this.cmpYearB = tmpY;
+      this.cmpMonthB = tmpM;
+    }
+    this.reloadActiveData();
+  }
+
+  private applyComparePreset(preset: string): void {
+    const now: Date = new Date();
+    const curY: number = now.getFullYear();
+    const curM: number = now.getMonth() + 1;
+    if (preset === 'mom') {
+      // 环比：本月 vs 上月
+      this.compareIsYearly = false;
+      this.cmpYearA = curY;
+      this.cmpMonthA = curM;
+      this.cmpYearB = curM === 1 ? curY - 1 : curY;
+      this.cmpMonthB = curM === 1 ? 12 : curM - 1;
+    } else if (preset === 'yoy_month') {
+      // 同比：今年同月 vs 去年同月
+      this.compareIsYearly = false;
+      this.cmpYearA = curY;
+      this.cmpMonthA = curM;
+      this.cmpYearB = curY - 1;
+      this.cmpMonthB = curM;
+    } else if (preset === 'this_vs_last_year') {
+      // 今年 vs 去年
+      this.compareIsYearly = true;
+      this.cmpYearOnlyA = curY;
+      this.cmpYearOnlyB = curY - 1;
+    } else if (preset === 'last_vs_prev_year') {
+      // 去年 vs 前年
+      this.compareIsYearly = true;
+      this.cmpYearOnlyA = curY - 1;
+      this.cmpYearOnlyB = curY - 2;
+    }
+    this.reloadActiveData();
+  }
+
+  private openCategoryDetail(cat: CategoryStatItem): void {
+    const copy: CategoryStatItem = new CategoryStatItem();
+    copy.categoryId = cat.categoryId;
+    copy.categoryName = cat.categoryName;
+    copy.categoryIcon = cat.categoryIcon;
+    copy.categoryColor = cat.categoryColor;
+    copy.totalAmount = cat.totalAmount;
+    copy.count = cat.count;
+    copy.ratio = cat.ratio;
+    this.drillCategory = copy;
+    this.drillIsYearly = this.viewMode === VIEW_MODE_YEAR;
+    this.drillYear = this.currentYear;
+    this.drillMonth = this.currentMonth;
+    this.drillPeriodLabel = this.stats.periodLabel.length > 0
+      ? this.stats.periodLabel
+      : (this.drillIsYearly ? `${this.currentYear}年` : DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth));
+    this.showCategoryDetailSheet = true;
+  }
+
+  private openCompareCategoryDetail(item: CategoryComparisonItem): void {
+    if (item.currentCount <= 0) {
+      return;
+    }
+    const stat: CategoryStatItem = new CategoryStatItem();
+    stat.categoryId = item.categoryId;
+    stat.categoryName = item.categoryName;
+    stat.categoryIcon = item.categoryIcon;
+    stat.categoryColor = item.categoryColor;
+    stat.totalAmount = item.currentAmount;
+    stat.count = item.currentCount;
+    stat.ratio = this.comparison.currentActiveTotal > 0 ? item.currentAmount / this.comparison.currentActiveTotal : 0;
+    this.drillCategory = stat;
+    this.drillIsYearly = this.compareIsYearly;
+    this.drillYear = this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
+    this.drillMonth = this.compareIsYearly ? 1 : this.cmpMonthA;
+    this.drillPeriodLabel = this.comparison.currentLabel;
+    this.showCategoryDetailSheet = true;
+  }
+
+  @Builder
+  private buildCategoryDetailSheetContent() {
+    CategoryTransactionsSheet({
+      categoryStat: this.drillCategory,
+      isYearly: this.drillIsYearly,
+      year: this.drillYear,
+      month: this.drillMonth,
+      targetType: this.activeType,
+      periodLabel: this.drillPeriodLabel,
+      onDismiss: () => {
+        this.showCategoryDetailSheet = false;
+      },
+      onRequestEditTransaction: (tx: TransactionItem) => {
+        this.onRequestEditTransaction(tx);
+      }
+    })
   }
 
   private getTopLegendItems(): CategoryStatItem[] {
@@ -174,425 +388,992 @@ export struct StatisticsView {
     return top;
   }
 
-  build() {
-    Column() {
-      // 顶部标题与维度控制栏
-      Column({ space: 12 }) {
-        Row() {
-          Text('收支统计')
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
+  private formatDeltaBadge(diff: number, ratio: number, hasBase: boolean, currentVal: number): string {
+    if (diff === 0) {
+      return '持平';
+    }
+    if (!hasBase) {
+      return currentVal > 0 ? '新增' : '持平';
+    }
+    const pct: string = `${Math.abs(ratio * 100).toFixed(1)}%`;
+    return diff > 0 ? `↑ ${pct}` : `↓ ${pct}`;
+  }
 
-          Row({ space: 4 }) {
-            Text('月度')
-              .fontSize(12)
-              .fontWeight(!this.isYearly ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(!this.isYearly ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 12, right: 12, top: 5, bottom: 5 })
-              .borderRadius(14)
-              .backgroundColor(!this.isYearly ? $r('app.color.brand_primary') : Color.Transparent)
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .onClick(() => {
-                if (this.isYearly) {
-                  this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-                    this.isYearly = false;
-                  });
-                  this.reloadStats();
-                }
-              })
+  private getDeltaTextColor(diff: number, isExpenseMetric: boolean): ResourceColor {
+    if (diff === 0) {
+      return $r('app.color.text_tertiary');
+    }
+    if (isExpenseMetric) {
+      return diff > 0 ? $r('app.color.expense_color') : $r('app.color.income_color');
+    }
+    return diff > 0 ? $r('app.color.income_color') : $r('app.color.expense_color');
+  }
 
-            Text('年度')
-              .fontSize(12)
-              .fontWeight(this.isYearly ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(this.isYearly ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 12, right: 12, top: 5, bottom: 5 })
-              .borderRadius(14)
-              .backgroundColor(this.isYearly ? $r('app.color.brand_primary') : Color.Transparent)
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .onClick(() => {
-                if (!this.isYearly) {
-                  this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-                    this.isYearly = true;
-                  });
-                  this.reloadStats();
-                }
-              })
+  private getDeltaBgColor(diff: number, isExpenseMetric: boolean): ResourceColor {
+    if (diff === 0) {
+      return $r('app.color.bg_input');
+    }
+    if (isExpenseMetric) {
+      return diff > 0 ? $r('app.color.danger_soft') : $r('app.color.brand_primary_soft');
+    }
+    return diff > 0 ? $r('app.color.brand_primary_soft') : $r('app.color.danger_soft');
+  }
+
+  private formatSignedCurrency(diff: number): string {
+    if (this.hideAmount) {
+      return `${this.currencySymbol}****`;
+    }
+    if (diff === 0) {
+      return `${this.currencySymbol}0.00`;
+    }
+    const prefix: string = diff > 0 ? '+' : '-';
+    return `${prefix}${FormatUtils.formatCurrency(Math.abs(diff), this.currencySymbol, false)}`;
+  }
+
+  private getMaxCategoryCompareAmount(): number {
+    let maxVal: number = 0;
+    for (let i: number = 0; i < this.comparison.categoryComparisons.length; i++) {
+      const c: CategoryComparisonItem = this.comparison.categoryComparisons[i];
+      if (c.currentAmount > maxVal) {
+        maxVal = c.currentAmount;
+      }
+      if (c.compareAmount > maxVal) {
+        maxVal = c.compareAmount;
+      }
+    }
+    return maxVal > 0 ? maxVal : 1;
+  }
+
+  @Builder
+  private buildModePill(label: string, mode: number) {
+    Text(label)
+      .fontSize(12)
+      .fontWeight(this.viewMode === mode ? FontWeight.Bold : FontWeight.Normal)
+      .fontColor(this.viewMode === mode ? Color.White : $r('app.color.text_secondary'))
+      .padding({ left: 11, right: 11, top: 5, bottom: 5 })
+      .borderRadius(14)
+      .backgroundColor(this.viewMode === mode ? $r('app.color.brand_primary') : Color.Transparent)
+      .animation({ duration: 180, curve: Curve.EaseOut })
+      .onClick(() => this.switchViewMode(mode))
+  }
+
+  @Builder
+  private buildTypeToggle() {
+    Row({ space: 6 }) {
+      Text('支出')
+        .fontSize(12)
+        .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
+        .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
+        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+        .borderRadius(14)
+        .backgroundColor(
+          this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
+        )
+        .animation({ duration: 180, curve: Curve.EaseOut })
+        .onClick(() => {
+          if (this.activeType !== TransactionType.EXPENSE) {
+            this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+              this.activeType = TransactionType.EXPENSE;
+            });
+            this.reloadActiveData();
           }
-          .padding(3)
-          .borderRadius(18)
-          .backgroundColor($r('app.color.bg_input'))
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
+        })
 
-        Row() {
-          // 周期切换器（左右微调 + 点击年月直接滚轮选择 + 回到当前）
-          Row({ space: 6 }) {
-            Text('‹')
-              .fontSize(22)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .width(28)
-              .height(30)
-              .textAlign(TextAlign.Center)
-              .borderRadius(15)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.shiftPeriod(-1))
-
-            Row({ space: 4 }) {
-              Text(
-                this.isYearly
-                  ? `${this.currentYear}年`
-                  : `${this.currentYear}年${this.currentMonth}月`
-              )
-                .fontSize(14)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-              Text('▾')
-                .fontSize(11)
-                .fontColor($r('app.color.brand_primary'))
-            }
-            .height(30)
-            .padding({ left: 10, right: 10 })
-            .borderRadius(15)
-            .backgroundColor($r('app.color.bg_input'))
-            .alignItems(VerticalAlign.Center)
-            .onClick(() => this.openPeriodPicker())
-
-            Text('›')
-              .fontSize(22)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .width(28)
-              .height(30)
-              .textAlign(TextAlign.Center)
-              .borderRadius(15)
-              .backgroundColor($r('app.color.bg_input'))
-              .onClick(() => this.shiftPeriod(1))
-
-            if (!this.isCurrentPeriod()) {
-              Text(this.isYearly ? '今年' : '本月')
-                .fontSize(11)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.brand_primary'))
-                .padding({ left: 8, right: 8, top: 5, bottom: 5 })
-                .borderRadius(12)
-                .backgroundColor($r('app.color.brand_primary_soft'))
-                .onClick(() => this.jumpToCurrentPeriod())
-            }
+      Text('收入')
+        .fontSize(12)
+        .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
+        .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
+        .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+        .borderRadius(14)
+        .backgroundColor(
+          this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
+        )
+        .animation({ duration: 180, curve: Curve.EaseOut })
+        .onClick(() => {
+          if (this.activeType !== TransactionType.INCOME) {
+            this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+              this.activeType = TransactionType.INCOME;
+            });
+            this.reloadActiveData();
           }
-          .alignItems(VerticalAlign.Center)
+        })
+    }
+  }
 
-          // 支出 / 收入切换
-          Row({ space: 6 }) {
-            Text('支出')
-              .fontSize(13)
-              .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 13, right: 13, top: 6, bottom: 6 })
-              .borderRadius(15)
-              .backgroundColor(
-                this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
-              )
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .onClick(() => {
-                if (this.activeType !== TransactionType.EXPENSE) {
-                  this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
-                    this.activeType = TransactionType.EXPENSE;
-                  });
-                  this.reloadStats();
-                }
-              })
-
-            Text('收入')
-              .fontSize(13)
-              .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 13, right: 13, top: 6, bottom: 6 })
-              .borderRadius(15)
-              .backgroundColor(
-                this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
-              )
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .onClick(() => {
-                if (this.activeType !== TransactionType.INCOME) {
-                  this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
-                    this.activeType = TransactionType.INCOME;
-                  });
-                  this.reloadStats();
-                }
-              })
-          }
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
-        .alignItems(VerticalAlign.Center)
+  @Builder
+  private buildComparisonMetricCard(
+    title: string,
+    curVal: number,
+    cmpVal: number,
+    diff: number,
+    ratio: number,
+    hasBase: boolean,
+    isExpenseMetric: boolean
+  ) {
+    Column({ space: 6 }) {
+      Row() {
+        Text(title)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_secondary'))
+        Text(this.formatDeltaBadge(diff, ratio, hasBase, curVal))
+          .fontSize(10)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.getDeltaTextColor(diff, isExpenseMetric))
+          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .borderRadius(8)
+          .backgroundColor(this.getDeltaBgColor(diff, isExpenseMetric))
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
-      .backgroundColor($r('app.color.bg_card'))
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
 
-      Scroll() {
-        Column({ space: 14 }) {
-          // 核心指标三联卡片
-          Row({ space: 10 }) {
-            Column({ space: 4 }) {
-              Text(this.activeType === TransactionType.EXPENSE ? '累计支出' : '累计收入')
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-              Text(FormatUtils.formatCurrency(this.stats.activeTotal, this.currencySymbol, this.hideAmount))
-                .fontSize(15)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(
-                  this.activeType === TransactionType.EXPENSE
-                    ? $r('app.color.expense_color')
-                    : $r('app.color.income_color')
-                )
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(`共 ${this.stats.transactionCount} 笔`)
-                .fontSize(10)
-                .fontColor($r('app.color.text_tertiary'))
-            }
-            .layoutWeight(1)
-            .padding(12)
-            .borderRadius(14)
-            .backgroundColor($r('app.color.bg_card'))
-            .alignItems(HorizontalAlign.Start)
+      Text(FormatUtils.formatCurrency(curVal, this.currencySymbol, this.hideAmount))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.text_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
 
-            Column({ space: 4 }) {
-              Text(this.isYearly ? '月均金额' : '日均金额')
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-              Text(FormatUtils.formatCurrency(this.stats.averageAmount, this.currencySymbol, this.hideAmount))
-                .fontSize(15)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(
-                this.hideAmount
-                  ? '单笔最高 ****'
-                  : `单笔最高 ${FormatUtils.formatCompact(this.stats.maxSingleAmount)}`
-              )
-                .fontSize(10)
-                .fontColor($r('app.color.text_tertiary'))
-            }
-            .layoutWeight(1)
-            .padding(12)
-            .borderRadius(14)
-            .backgroundColor($r('app.color.bg_card'))
-            .alignItems(HorizontalAlign.Start)
+      Text(`对比 ${FormatUtils.formatCurrency(cmpVal, this.currencySymbol, this.hideAmount)}`)
+        .fontSize(11)
+        .fontColor($r('app.color.text_tertiary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
 
-            Column({ space: 4 }) {
-              Text('期间结余')
-                .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-              Text(FormatUtils.formatCurrency(this.stats.balance, this.currencySymbol, this.hideAmount))
-                .fontSize(15)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.stats.balance >= 0 ? $r('app.color.income_color') : $r('app.color.expense_color'))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(this.stats.balance >= 0 ? '收支健康' : '入不敷出')
-                .fontSize(10)
-                .fontColor($r('app.color.text_tertiary'))
-            }
-            .layoutWeight(1)
-            .padding(12)
-            .borderRadius(14)
-            .backgroundColor($r('app.color.bg_card'))
-            .alignItems(HorizontalAlign.Start)
-          }
-          .width('100%')
+      Text(`差额 ${this.formatSignedCurrency(diff)}`)
+        .fontSize(11)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.getDeltaTextColor(diff, isExpenseMetric))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+    }
+    .layoutWeight(1)
+    .padding(12)
+    .borderRadius(14)
+    .backgroundColor($r('app.color.bg_card'))
+    .alignItems(HorizontalAlign.Start)
+  }
 
-          // 分类占比环形图卡片
-          Column({ space: 12 }) {
-            Text(this.activeType === TransactionType.EXPENSE ? '支出分类构成' : '收入来源构成')
-              .fontSize(15)
+  build() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
+        // 顶部标题与维度控制栏
+        Column({ space: 12 }) {
+          Row() {
+            Text('收支统计')
+              .fontSize(20)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
-              .width('100%')
 
-            Row({ space: 12 }) {
-              DonutChartCanvas({
-                items: this.stats.categoryStats,
-                totalAmount: this.stats.activeTotal,
-                centerTitle: this.activeType === TransactionType.EXPENSE ? '总支出' : '总收入',
-                currencySymbol: this.currencySymbol,
-                hideAmount: this.hideAmount
-              })
+            Row({ space: 2 }) {
+              this.buildModePill('月度', VIEW_MODE_MONTH)
+              this.buildModePill('年度', VIEW_MODE_YEAR)
+              this.buildModePill('对比', VIEW_MODE_COMPARE)
+            }
+            .padding(3)
+            .borderRadius(18)
+            .backgroundColor($r('app.color.bg_input'))
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Center)
 
-              Column({ space: 10 }) {
-                if (this.stats.categoryStats.length === 0) {
-                  Text('当前周期暂无统计数据')
-                    .fontSize(13)
-                    .fontColor($r('app.color.text_tertiary'))
-                } else {
-                  ForEach(this.getTopLegendItems(), (cat: CategoryStatItem) => {
-                    Row({ space: 6 }) {
-                      Circle().width(9).height(9).fill(cat.categoryColor)
-                      Text(cat.categoryName)
-                        .fontSize(12)
-                        .fontColor($r('app.color.text_primary'))
-                        .layoutWeight(1)
-                        .maxLines(1)
-                        .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      Text(FormatUtils.formatPercent(cat.ratio))
-                        .fontSize(12)
-                        .fontWeight(FontWeight.Medium)
-                        .fontColor($r('app.color.text_secondary'))
+          if (this.viewMode === VIEW_MODE_COMPARE) {
+            // 对比模式子栏：月度对比 / 年度对比 + 支出 / 收入
+            Row() {
+              Row({ space: 4 }) {
+                Text('月度对比')
+                  .fontSize(12)
+                  .fontWeight(!this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(!this.compareIsYearly ? $r('app.color.brand_primary') : $r('app.color.text_secondary'))
+                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                  .borderRadius(12)
+                  .backgroundColor(!this.compareIsYearly ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input'))
+                  .onClick(() => {
+                    if (this.compareIsYearly) {
+                      this.compareIsYearly = false;
+                      this.reloadActiveData();
                     }
-                    .width('100%')
-                    .alignItems(VerticalAlign.Center)
-                    .onClick(() => this.openCategoryDetail(cat))
-                  }, (cat: CategoryStatItem) =>
-                    `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}`
+                  })
+
+                Text('年度对比')
+                  .fontSize(12)
+                  .fontWeight(this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(this.compareIsYearly ? $r('app.color.brand_primary') : $r('app.color.text_secondary'))
+                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                  .borderRadius(12)
+                  .backgroundColor(this.compareIsYearly ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input'))
+                  .onClick(() => {
+                    if (!this.compareIsYearly) {
+                      this.compareIsYearly = true;
+                      this.reloadActiveData();
+                    }
+                  })
+              }
+
+              this.buildTypeToggle()
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
+          } else {
+            // 单周期栏：左右切换 + 宫格点选年月/年份 + 支出/收入
+            Row() {
+              Row({ space: 6 }) {
+                Text('‹')
+                  .fontSize(22)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(28)
+                  .height(30)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(15)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.shiftPeriod(-1))
+
+                Row({ space: 4 }) {
+                  Text(
+                    this.viewMode === VIEW_MODE_YEAR
+                      ? `${this.currentYear}年`
+                      : `${this.currentYear}年${this.currentMonth}月`
                   )
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('▾')
+                    .fontSize(11)
+                    .fontColor($r('app.color.brand_primary'))
+                }
+                .height(30)
+                .padding({ left: 10, right: 10 })
+                .borderRadius(15)
+                .backgroundColor($r('app.color.bg_input'))
+                .alignItems(VerticalAlign.Center)
+                .onClick(() => this.openPicker(PICKER_TARGET_SINGLE))
+
+                Text('›')
+                  .fontSize(22)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width(28)
+                  .height(30)
+                  .textAlign(TextAlign.Center)
+                  .borderRadius(15)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .onClick(() => this.shiftPeriod(1))
+
+                if (!this.isCurrentPeriod()) {
+                  Text(this.viewMode === VIEW_MODE_YEAR ? '今年' : '本月')
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.brand_primary'))
+                    .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+                    .borderRadius(12)
+                    .backgroundColor($r('app.color.brand_primary_soft'))
+                    .onClick(() => this.jumpToCurrentPeriod())
                 }
               }
-              .layoutWeight(1)
-              .justifyContent(FlexAlign.Center)
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
-          }
-          .width('100%')
-          .padding(16)
-          .borderRadius(16)
-          .backgroundColor($r('app.color.bg_card'))
+              .alignItems(VerticalAlign.Center)
 
-          // 趋势柱状图卡片
-          Column({ space: 10 }) {
-            Row() {
-              Text(this.isYearly ? '月度收支走势' : '每日收支走势')
-                .fontSize(15)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-              Text('峰值高亮标注')
-                .fontSize(11)
-                .fontColor($r('app.color.text_tertiary'))
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
-
-            TrendBarChartCanvas({
-              points: this.stats.trendPoints,
-              barColor: this.activeType === TransactionType.EXPENSE ? '#0F9D7A' : '#2563EB',
-              highlightColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A',
-              hideAmount: this.hideAmount
-            })
-          }
-          .width('100%')
-          .padding(16)
-          .borderRadius(16)
-          .backgroundColor($r('app.color.bg_card'))
-
-          // 分类排行明细卡片
-          Column({ space: 12 }) {
-            Row() {
-              Text(this.activeType === TransactionType.EXPENSE ? '支出分类排行' : '收入分类排行')
-                .fontSize(15)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-              if (this.stats.categoryStats.length > 0) {
-                Text('点击下钻查看明细 ›')
-                  .fontSize(11)
-                  .fontColor($r('app.color.text_tertiary'))
-              }
+              this.buildTypeToggle()
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
             .alignItems(VerticalAlign.Center)
+          }
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
+        .backgroundColor($r('app.color.bg_card'))
 
-            if (this.stats.categoryStats.length === 0) {
-              Column({ space: 6 }) {
-                Text('📊').fontSize(36)
-                Text('记上一笔后，这里会自动生成分类排行')
-                  .fontSize(13)
-                  .fontColor($r('app.color.text_tertiary'))
-              }
-              .width('100%')
-              .padding({ top: 18, bottom: 18 })
-              .alignItems(HorizontalAlign.Center)
-            } else {
-              ForEach(this.stats.categoryStats, (cat: CategoryStatItem) => {
-                Column({ space: 6 }) {
-                  Row({ space: 10 }) {
-                    Stack({ alignContent: Alignment.Center }) {
-                      Circle()
-                        .width(34)
-                        .height(34)
-                        .fill(cat.categoryColor)
-                        .opacity(0.16)
-                      Text(cat.categoryIcon).fontSize(16)
-                    }
-
-                    Column({ space: 2 }) {
-                      Row() {
-                        Text(cat.categoryName)
-                          .fontSize(14)
-                          .fontWeight(FontWeight.Medium)
-                          .fontColor($r('app.color.text_primary'))
-                        Text(`  ${cat.count} 笔 · ${FormatUtils.formatPercent(cat.ratio)}`)
-                          .fontSize(11)
-                          .fontColor($r('app.color.text_tertiary'))
-                      }
-
-                      Progress({
-                        value: Math.max(2, Math.round(cat.ratio * 100)),
-                        total: 100,
-                        type: ProgressType.Linear
-                      })
-                        .width('100%')
-                        .height(5)
-                        .color(cat.categoryColor)
-                        .backgroundColor($r('app.color.divider'))
-                    }
-                    .layoutWeight(1)
-                    .alignItems(HorizontalAlign.Start)
-
+        Scroll() {
+          if (this.viewMode === VIEW_MODE_COMPARE) {
+            // ==================== 月度对比 / 年度对比主视图 ====================
+            Column({ space: 14 }) {
+              // 1. 两个账期点选卡片 + 快捷环比/同比预设
+              Column({ space: 10 }) {
+                Row({ space: 8 }) {
+                  // 本期选择胶囊
+                  Column({ space: 2 }) {
+                    Text('本期')
+                      .fontSize(10)
+                      .fontColor($r('app.color.brand_primary'))
                     Row({ space: 4 }) {
-                      Text(FormatUtils.formatCurrency(cat.totalAmount, this.currencySymbol, this.hideAmount))
+                      Text(
+                        this.compareIsYearly
+                          ? `${this.cmpYearOnlyA}年`
+                          : `${this.cmpYearA}年${this.cmpMonthA}月`
+                      )
                         .fontSize(14)
                         .fontWeight(FontWeight.Bold)
                         .fontColor($r('app.color.text_primary'))
-                      Text('›')
-                        .fontSize(16)
-                        .fontColor($r('app.color.text_tertiary'))
+                      Text('▾')
+                        .fontSize(11)
+                        .fontColor($r('app.color.brand_primary'))
                     }
                   }
-                  .width('100%')
-                  .alignItems(VerticalAlign.Center)
+                  .layoutWeight(1)
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.brand_primary_soft'))
+                  .alignItems(HorizontalAlign.Center)
+                  .onClick(() => this.openPicker(PICKER_TARGET_CMP_A))
+
+                  // VS 交换按钮
+                  Column() {
+                    Text('VS')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(Color.White)
+                    Text('⇄')
+                      .fontSize(10)
+                      .fontColor('#E6F6F1')
+                  }
+                  .width(38)
+                  .height(38)
+                  .borderRadius(19)
+                  .backgroundColor($r('app.color.brand_primary'))
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(HorizontalAlign.Center)
+                  .onClick(() => this.swapComparePeriods())
+
+                  // 对比期选择胶囊
+                  Column({ space: 2 }) {
+                    Text('对比期')
+                      .fontSize(10)
+                      .fontColor($r('app.color.text_secondary'))
+                    Row({ space: 4 }) {
+                      Text(
+                        this.compareIsYearly
+                          ? `${this.cmpYearOnlyB}年`
+                          : `${this.cmpYearB}年${this.cmpMonthB}月`
+                      )
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor($r('app.color.text_primary'))
+                      Text('▾')
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_secondary'))
+                    }
+                  }
+                  .layoutWeight(1)
+                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.bg_input'))
+                  .alignItems(HorizontalAlign.Center)
+                  .onClick(() => this.openPicker(PICKER_TARGET_CMP_B))
                 }
-                .padding({ top: 4, bottom: 4 })
-                .onClick(() => this.openCategoryDetail(cat))
-              }, (cat: CategoryStatItem) =>
-                `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_${cat.categoryName}_${this.hideAmount}_${this.currencySymbol}`
-              )
+                .width('100%')
+                .alignItems(VerticalAlign.Center)
+
+                // 快捷对比预设
+                Row({ space: 8 }) {
+                  if (this.compareIsYearly) {
+                    Text('今年 vs 去年')
+                      .fontSize(11)
+                      .fontColor($r('app.color.brand_primary'))
+                      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                      .borderRadius(10)
+                      .backgroundColor($r('app.color.bg_input'))
+                      .onClick(() => this.applyComparePreset('this_vs_last_year'))
+
+                    Text('去年 vs 前年')
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_secondary'))
+                      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                      .borderRadius(10)
+                      .backgroundColor($r('app.color.bg_input'))
+                      .onClick(() => this.applyComparePreset('last_vs_prev_year'))
+                  } else {
+                    Text('环比（本月 vs 上月）')
+                      .fontSize(11)
+                      .fontColor($r('app.color.brand_primary'))
+                      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                      .borderRadius(10)
+                      .backgroundColor($r('app.color.bg_input'))
+                      .onClick(() => this.applyComparePreset('mom'))
+
+                    Text('同比（较去年同月）')
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_secondary'))
+                      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                      .borderRadius(10)
+                      .backgroundColor($r('app.color.bg_input'))
+                      .onClick(() => this.applyComparePreset('yoy_month'))
+                  }
+                }
+                .width('100%')
+              }
+              .width('100%')
+              .padding(14)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+
+              // 2. 支出 / 收入对比核心双卡 + 结余条
+              Row({ space: 10 }) {
+                this.buildComparisonMetricCard(
+                  '总支出对比',
+                  this.comparison.currentExpense,
+                  this.comparison.compareExpense,
+                  this.comparison.expenseDiff,
+                  this.comparison.expenseDiffRatio,
+                  this.comparison.hasExpenseBase,
+                  true
+                )
+                this.buildComparisonMetricCard(
+                  '总收入对比',
+                  this.comparison.currentIncome,
+                  this.comparison.compareIncome,
+                  this.comparison.incomeDiff,
+                  this.comparison.incomeDiffRatio,
+                  this.comparison.hasIncomeBase,
+                  false
+                )
+              }
+              .width('100%')
+
+              // 结余与笔数摘要条
+              Row() {
+                Column({ space: 2 }) {
+                  Text('期间结余变化')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text(
+                    `${FormatUtils.formatCurrency(this.comparison.currentBalance, this.currencySymbol, this.hideAmount)}` +
+                    ` vs ${FormatUtils.formatCurrency(this.comparison.compareBalance, this.currencySymbol, this.hideAmount)}`
+                  )
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                Column({ space: 2 }) {
+                  Text(
+                    this.comparison.balanceDiff >= 0
+                      ? `多结余 ${this.formatSignedCurrency(this.comparison.balanceDiff)}`
+                      : `少结余 ${this.formatSignedCurrency(this.comparison.balanceDiff)}`
+                  )
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(
+                      this.comparison.balanceDiff >= 0 ? $r('app.color.income_color') : $r('app.color.expense_color')
+                    )
+                  Text(`笔数 ${this.comparison.currentCount} vs ${this.comparison.compareCount}`)
+                    .fontSize(10)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .alignItems(HorizontalAlign.End)
+              }
+              .width('100%')
+              .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+              .borderRadius(14)
+              .backgroundColor($r('app.color.bg_card'))
+
+              // 3. 双柱对比走势图卡片
+              Column({ space: 10 }) {
+                Row() {
+                  Text(
+                    this.compareIsYearly
+                      ? `${this.activeType === TransactionType.EXPENSE ? '各月支出' : '各月收入'}对比`
+                      : `${this.activeType === TransactionType.EXPENSE ? '分时段支出' : '分时段收入'}对比`
+                  )
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+
+                  Row({ space: 10 }) {
+                    Row({ space: 4 }) {
+                      Circle()
+                        .width(8)
+                        .height(8)
+                        .fill(this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A')
+                      Text(this.comparison.currentLabel)
+                        .fontSize(10)
+                        .fontColor($r('app.color.text_secondary'))
+                    }
+                    Row({ space: 4 }) {
+                      Circle()
+                        .width(8)
+                        .height(8)
+                        .fill('#94A3B8')
+                      Text(this.comparison.compareLabel)
+                        .fontSize(10)
+                        .fontColor($r('app.color.text_secondary'))
+                    }
+                  }
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
+                ComparisonBarChartCanvas({
+                  points: this.comparison.barPoints,
+                  currentColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A',
+                  compareColor: '#94A3B8',
+                  hideAmount: this.hideAmount
+                })
+              }
+              .width('100%')
+              .padding(16)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+
+              // 4. 分类增减对比排行卡片
+              Column({ space: 12 }) {
+                Row() {
+                  Text(this.activeType === TransactionType.EXPENSE ? '分类支出增减对比' : '分类收入增减对比')
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text(`共 ${this.comparison.categoryComparisons.length} 类`)
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
+                if (this.comparison.categoryComparisons.length === 0) {
+                  Column({ space: 6 }) {
+                    Text('⚖️').fontSize(34)
+                    Text('两个周期均暂无该类型账单记录')
+                      .fontSize(13)
+                      .fontColor($r('app.color.text_tertiary'))
+                  }
+                  .width('100%')
+                  .padding({ top: 18, bottom: 18 })
+                  .alignItems(HorizontalAlign.Center)
+                } else {
+                  ForEach(this.comparison.categoryComparisons, (item: CategoryComparisonItem) => {
+                    Column({ space: 6 }) {
+                      Row({ space: 8 }) {
+                        Text(item.categoryIcon).fontSize(16)
+                        Text(item.categoryName)
+                          .fontSize(14)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor($r('app.color.text_primary'))
+                          .layoutWeight(1)
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                        Text(this.formatSignedCurrency(item.diffAmount))
+                          .fontSize(12)
+                          .fontWeight(FontWeight.Bold)
+                          .fontColor(
+                            this.getDeltaTextColor(item.diffAmount, this.activeType === TransactionType.EXPENSE)
+                          )
+
+                        Text(
+                          this.formatDeltaBadge(
+                            item.diffAmount,
+                            item.diffRatio,
+                            item.hasCompareBase,
+                            item.currentAmount
+                          )
+                        )
+                          .fontSize(10)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(
+                            this.getDeltaTextColor(item.diffAmount, this.activeType === TransactionType.EXPENSE)
+                          )
+                          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                          .borderRadius(8)
+                          .backgroundColor(
+                            this.getDeltaBgColor(item.diffAmount, this.activeType === TransactionType.EXPENSE)
+                          )
+                      }
+                      .width('100%')
+                      .alignItems(VerticalAlign.Center)
+
+                      // 本期条
+                      Row({ space: 8 }) {
+                        Text(this.comparison.currentLabel)
+                          .fontSize(10)
+                          .fontColor($r('app.color.text_secondary'))
+                          .width(64)
+                          .maxLines(1)
+                        Progress({
+                          value: item.currentAmount > 0
+                            ? Math.max(3, Math.round((item.currentAmount / this.getMaxCategoryCompareAmount()) * 100))
+                            : 0,
+                          total: 100,
+                          type: ProgressType.Linear
+                        })
+                          .layoutWeight(1)
+                          .height(6)
+                          .color(item.categoryColor)
+                          .backgroundColor($r('app.color.bg_input'))
+                        Text(FormatUtils.formatCurrency(item.currentAmount, this.currencySymbol, this.hideAmount))
+                          .fontSize(11)
+                          .fontWeight(FontWeight.Bold)
+                          .fontColor($r('app.color.text_primary'))
+                          .width(74)
+                          .textAlign(TextAlign.End)
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                      .width('100%')
+                      .alignItems(VerticalAlign.Center)
+
+                      // 对比期条
+                      Row({ space: 8 }) {
+                        Text(this.comparison.compareLabel)
+                          .fontSize(10)
+                          .fontColor($r('app.color.text_tertiary'))
+                          .width(64)
+                          .maxLines(1)
+                        Progress({
+                          value: item.compareAmount > 0
+                            ? Math.max(3, Math.round((item.compareAmount / this.getMaxCategoryCompareAmount()) * 100))
+                            : 0,
+                          total: 100,
+                          type: ProgressType.Linear
+                        })
+                          .layoutWeight(1)
+                          .height(6)
+                          .color('#94A3B8')
+                          .backgroundColor($r('app.color.bg_input'))
+                        Text(FormatUtils.formatCurrency(item.compareAmount, this.currencySymbol, this.hideAmount))
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_secondary'))
+                          .width(74)
+                          .textAlign(TextAlign.End)
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                      .width('100%')
+                      .alignItems(VerticalAlign.Center)
+                    }
+                    .padding({ top: 6, bottom: 6 })
+                    .onClick(() => this.openCompareCategoryDetail(item))
+                  }, (item: CategoryComparisonItem) =>
+                    `cmp_cat_${item.categoryId}_${item.currentAmount}_${item.compareAmount}_${item.categoryName}_${this.comparison.currentLabel}_${this.comparison.compareLabel}_${this.hideAmount}_${this.currencySymbol}`
+                  )
+                }
+              }
+              .width('100%')
+              .padding(16)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
             }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 14, bottom: 24 })
+          } else {
+            // ==================== 单周期月度 / 年度统计主视图 ====================
+            Column({ space: 14 }) {
+              // 核心指标三联卡片
+              Row({ space: 10 }) {
+                Column({ space: 4 }) {
+                  Text(this.activeType === TransactionType.EXPENSE ? '累计支出' : '累计收入')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text(FormatUtils.formatCurrency(this.stats.activeTotal, this.currencySymbol, this.hideAmount))
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(
+                      this.activeType === TransactionType.EXPENSE
+                        ? $r('app.color.expense_color')
+                        : $r('app.color.income_color')
+                    )
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(`共 ${this.stats.transactionCount} 笔`)
+                    .fontSize(10)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1)
+                .padding(12)
+                .borderRadius(14)
+                .backgroundColor($r('app.color.bg_card'))
+                .alignItems(HorizontalAlign.Start)
+
+                Column({ space: 4 }) {
+                  Text(this.viewMode === VIEW_MODE_YEAR ? '月均金额' : '日均金额')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text(FormatUtils.formatCurrency(this.stats.averageAmount, this.currencySymbol, this.hideAmount))
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(
+                    this.hideAmount
+                      ? '单笔最高 ****'
+                      : `单笔最高 ${FormatUtils.formatCompact(this.stats.maxSingleAmount)}`
+                  )
+                    .fontSize(10)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1)
+                .padding(12)
+                .borderRadius(14)
+                .backgroundColor($r('app.color.bg_card'))
+                .alignItems(HorizontalAlign.Start)
+
+                Column({ space: 4 }) {
+                  Text('期间结余')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text(FormatUtils.formatCurrency(this.stats.balance, this.currencySymbol, this.hideAmount))
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.stats.balance >= 0 ? $r('app.color.income_color') : $r('app.color.expense_color'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  Text(this.stats.balance >= 0 ? '收支健康' : '入不敷出')
+                    .fontSize(10)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .layoutWeight(1)
+                .padding(12)
+                .borderRadius(14)
+                .backgroundColor($r('app.color.bg_card'))
+                .alignItems(HorizontalAlign.Start)
+              }
+              .width('100%')
+
+              // 一键直达当前账期对比条
+              Row() {
+                Row({ space: 6 }) {
+                  Text('⚖️').fontSize(14)
+                  Text(
+                    this.viewMode === VIEW_MODE_YEAR
+                      ? `将 ${this.currentYear}年 与 ${this.currentYear - 1}年 做年度对比`
+                      : `将 ${this.currentYear}年${this.currentMonth}月 与上月做月度对比`
+                  )
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
+                }
+
+                Text('去对比 ›')
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.brand_primary'))
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+              .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+              .borderRadius(14)
+              .backgroundColor($r('app.color.bg_card'))
+              .onClick(() => this.enterCompareFromCurrent(this.viewMode === VIEW_MODE_YEAR))
+
+              // 分类占比环形图卡片
+              Column({ space: 12 }) {
+                Text(this.activeType === TransactionType.EXPENSE ? '支出分类构成' : '收入来源构成')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+                  .width('100%')
+
+                Row({ space: 12 }) {
+                  DonutChartCanvas({
+                    items: this.stats.categoryStats,
+                    totalAmount: this.stats.activeTotal,
+                    centerTitle: this.activeType === TransactionType.EXPENSE ? '总支出' : '总收入',
+                    currencySymbol: this.currencySymbol,
+                    hideAmount: this.hideAmount
+                  })
+
+                  Column({ space: 10 }) {
+                    if (this.stats.categoryStats.length === 0) {
+                      Text('当前周期暂无统计数据')
+                        .fontSize(13)
+                        .fontColor($r('app.color.text_tertiary'))
+                    } else {
+                      ForEach(this.getTopLegendItems(), (cat: CategoryStatItem) => {
+                        Row({ space: 6 }) {
+                          Circle().width(9).height(9).fill(cat.categoryColor)
+                          Text(cat.categoryName)
+                            .fontSize(12)
+                            .fontColor($r('app.color.text_primary'))
+                            .layoutWeight(1)
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          Text(FormatUtils.formatPercent(cat.ratio))
+                            .fontSize(12)
+                            .fontWeight(FontWeight.Medium)
+                            .fontColor($r('app.color.text_secondary'))
+                        }
+                        .width('100%')
+                        .alignItems(VerticalAlign.Center)
+                        .onClick(() => this.openCategoryDetail(cat))
+                      }, (cat: CategoryStatItem) =>
+                        `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}`
+                      )
+                    }
+                  }
+                  .layoutWeight(1)
+                  .justifyContent(FlexAlign.Center)
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Center)
+              }
+              .width('100%')
+              .padding(16)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+
+              // 趋势柱状图卡片
+              Column({ space: 10 }) {
+                Row() {
+                  Text(this.viewMode === VIEW_MODE_YEAR ? '月度收支走势' : '每日收支走势')
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('峰值高亮标注')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+
+                TrendBarChartCanvas({
+                  points: this.stats.trendPoints,
+                  barColor: this.activeType === TransactionType.EXPENSE ? '#0F9D7A' : '#2563EB',
+                  highlightColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A',
+                  hideAmount: this.hideAmount
+                })
+              }
+              .width('100%')
+              .padding(16)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+
+              // 分类排行明细卡片
+              Column({ space: 12 }) {
+                Row() {
+                  Text(this.activeType === TransactionType.EXPENSE ? '支出分类排行' : '收入分类排行')
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  if (this.stats.categoryStats.length > 0) {
+                    Text('点击下钻查看明细 ›')
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_tertiary'))
+                  }
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
+                if (this.stats.categoryStats.length === 0) {
+                  Column({ space: 6 }) {
+                    Text('📊').fontSize(36)
+                    Text('记上一笔后，这里会自动生成分类排行')
+                      .fontSize(13)
+                      .fontColor($r('app.color.text_tertiary'))
+                  }
+                  .width('100%')
+                  .padding({ top: 18, bottom: 18 })
+                  .alignItems(HorizontalAlign.Center)
+                } else {
+                  ForEach(this.stats.categoryStats, (cat: CategoryStatItem) => {
+                    Column({ space: 6 }) {
+                      Row({ space: 10 }) {
+                        Stack({ alignContent: Alignment.Center }) {
+                          Circle()
+                            .width(34)
+                            .height(34)
+                            .fill(cat.categoryColor)
+                            .opacity(0.16)
+                          Text(cat.categoryIcon).fontSize(16)
+                        }
+
+                        Column({ space: 2 }) {
+                          Row() {
+                            Text(cat.categoryName)
+                              .fontSize(14)
+                              .fontWeight(FontWeight.Medium)
+                              .fontColor($r('app.color.text_primary'))
+                            Text(`  ${cat.count} 笔 · ${FormatUtils.formatPercent(cat.ratio)}`)
+                              .fontSize(11)
+                              .fontColor($r('app.color.text_tertiary'))
+                          }
+
+                          Progress({
+                            value: Math.max(2, Math.round(cat.ratio * 100)),
+                            total: 100,
+                            type: ProgressType.Linear
+                          })
+                            .width('100%')
+                            .height(5)
+                            .color(cat.categoryColor)
+                            .backgroundColor($r('app.color.divider'))
+                        }
+                        .layoutWeight(1)
+                        .alignItems(HorizontalAlign.Start)
+
+                        Row({ space: 4 }) {
+                          Text(FormatUtils.formatCurrency(cat.totalAmount, this.currencySymbol, this.hideAmount))
+                            .fontSize(14)
+                            .fontWeight(FontWeight.Bold)
+                            .fontColor($r('app.color.text_primary'))
+                          Text('›')
+                            .fontSize(16)
+                            .fontColor($r('app.color.text_tertiary'))
+                        }
+                      }
+                      .width('100%')
+                      .alignItems(VerticalAlign.Center)
+                    }
+                    .padding({ top: 4, bottom: 4 })
+                    .onClick(() => this.openCategoryDetail(cat))
+                  }, (cat: CategoryStatItem) =>
+                    `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_${cat.categoryName}_${this.hideAmount}_${this.currencySymbol}`
+                  )
+                }
+              }
+              .width('100%')
+              .padding(16)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 14, bottom: 24 })
           }
-          .width('100%')
-          .padding(16)
-          .borderRadius(16)
-          .backgroundColor($r('app.color.bg_card'))
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 14, bottom: 24 })
+        .layoutWeight(1)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
       }
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.bg_page'))
+      .bindSheet($$this.showCategoryDetailSheet, this.buildCategoryDetailSheetContent(), {
+        height: SheetSize.LARGE,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
+
+      // 宫格点选年月 / 年份选择器弹层（非滚轮，一键点选直达）
+      if (this.showPickerModal) {
+        PeriodGridPickerModal({
+          isYearOnly: this.isPickerYearOnly(),
+          initialYear: this.getPickerInitialYear(),
+          initialMonth: this.getPickerInitialMonth(),
+          title: this.getPickerTitle(),
+          onSelect: (pickedYear: number, pickedMonth: number) => {
+            this.handlePickerSelected(pickedYear, pickedMonth);
+          },
+          onCancel: () => {
+            this.showPickerModal = false;
+          }
+        })
+      }
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.bg_page'))
-    .bindSheet($$this.showCategoryDetailSheet, this.buildCategoryDetailSheetContent(), {
-      height: SheetSize.LARGE,
-      showClose: false,
-      dragBar: true,
-      backgroundColor: $r('app.color.bg_card')
-    })
   }
 }

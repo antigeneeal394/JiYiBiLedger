@@ -39,6 +39,7 @@ export struct QuickRecordSheet {
   @State isSaving: boolean = false;
   @State showCategoryManager: boolean = false;
   @State showDateTimePicker: boolean = false;
+  @State showNoteHistoryModal: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private categoryNotesMap: Map<number, string[]> = new Map<number, string[]>();
@@ -54,25 +55,28 @@ export struct QuickRecordSheet {
     }
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
     this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-    this.categoryNotesMap = await this.repo.getCategoryNotesMap(8);
+    this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
     this.ensureDefaultCategory();
     this.refreshRecentNotesFromCache();
   }
 
   private async loadInitialData(): Promise<void> {
+    const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
     if (!RdbHelper.getInstance().isReady()) {
-      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
       if (hostCtx !== undefined) {
         await RdbHelper.getInstance().init(hostCtx);
       } else {
         return;
       }
     }
+    if (hostCtx !== undefined) {
+      await PreferencesManager.getInstance().init(hostCtx);
+    }
 
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
     this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
     this.accounts = await this.repo.getAccounts();
-    this.categoryNotesMap = await this.repo.getCategoryNotesMap(8);
+    this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
 
     if (this.editingTransaction !== null) {
       this.currentType = this.editingTransaction.transactionType;
@@ -143,11 +147,34 @@ export struct QuickRecordSheet {
   }
 
   private async refreshRecentNotes(): Promise<void> {
-    if (!RdbHelper.getInstance().isReady()) {
-      return;
-    }
-    this.categoryNotesMap = await this.repo.getCategoryNotesMap(8);
+    this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
     this.refreshRecentNotesFromCache();
+  }
+
+  private getCurrentCategoryLabel(): string {
+    if (this.currentType === TransactionType.TRANSFER) {
+      return '转账';
+    }
+    const cats: CategoryItem[] = this.getActiveCategories();
+    for (let i: number = 0; i < cats.length; i++) {
+      if (cats[i].id === this.selectedCategoryId) {
+        return cats[i].name;
+      }
+    }
+    return '当前分类';
+  }
+
+  private async removeSavedHistoryNote(note: string): Promise<void> {
+    const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
+    this.categoryNotesMap = await PreferencesManager.getInstance().removeUserCategoryNote(catId, note);
+    if (this.noteText === note && this.lastPickedChipNote === note) {
+      this.noteText = '';
+      this.lastPickedChipNote = '';
+    }
+    this.refreshRecentNotesFromCache();
+    if (this.recentNotes.length === 0) {
+      this.showNoteHistoryModal = false;
+    }
   }
 
   private hasAccountId(id: number): boolean {
@@ -256,6 +283,7 @@ export struct QuickRecordSheet {
 
   private switchType(type: TransactionType): void {
     this.clearAutoPickedNoteOnCategorySwitch();
+    this.showNoteHistoryModal = false;
     this.currentType = type;
     if (type === TransactionType.TRANSFER) {
       this.selectedCategoryId = 0;
@@ -282,7 +310,14 @@ export struct QuickRecordSheet {
 
   private openDateTimePicker(): void {
     this.showCategoryManager = false;
+    this.showNoteHistoryModal = false;
     this.showDateTimePicker = true;
+  }
+
+  private openNoteHistoryModal(): void {
+    this.showCategoryManager = false;
+    this.showDateTimePicker = false;
+    this.showNoteHistoryModal = true;
   }
 
   private async handlePrimarySubmit(keepOpen: boolean = false): Promise<void> {
@@ -328,6 +363,13 @@ export struct QuickRecordSheet {
       tx.occurredAt = this.occurredAt;
 
       await this.repo.saveTransaction(tx);
+      if (tx.note.length > 0) {
+        this.categoryNotesMap = await PreferencesManager.getInstance().recordUserCategoryNote(
+          tx.categoryId,
+          tx.note,
+          10
+        );
+      }
       this.onSaved();
 
       if (keepOpen && this.editingTransaction === null) {
@@ -681,6 +723,7 @@ export struct QuickRecordSheet {
                     .alignItems(HorizontalAlign.Center)
                     .onClick(() => {
                       this.showDateTimePicker = false;
+                      this.showNoteHistoryModal = false;
                       this.showCategoryManager = true;
                     })
                   } else {
@@ -776,59 +819,42 @@ export struct QuickRecordSheet {
         .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
 
-      // 合并式日期时间选择（默认当日当时）+ 严格按当前分类绑定的历史已填备注
-      Row({ space: 8 }) {
-        Row({ space: 5 }) {
-          Text('📅').fontSize(12)
-          Text(`${DateUtils.formatShortDate(this.occurredAt)} ${DateUtils.formatTimeHm(this.occurredAt)}`)
-            .fontSize(12)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_primary'))
-          Text('▾')
-            .fontSize(10)
-            .fontColor($r('app.color.brand_primary'))
+      // 日期时间选择单独占一整行（默认当日当时，点选弹窗无滚轮）
+      Row() {
+        Row() {
+          Row({ space: 6 }) {
+            Text('📅').fontSize(13)
+            Text('记账时间')
+              .fontSize(12)
+              .fontColor($r('app.color.text_secondary'))
+          }
+          .alignItems(VerticalAlign.Center)
+
+          Row({ space: 4 }) {
+            Text(`${DateUtils.formatShortDate(this.occurredAt)} ${DateUtils.formatTimeHm(this.occurredAt)}`)
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_primary'))
+            Text('▾')
+              .fontSize(11)
+              .fontColor($r('app.color.brand_primary'))
+          }
+          .alignItems(VerticalAlign.Center)
         }
-        .height(30)
-        .padding({ left: 10, right: 10 })
+        .width('100%')
+        .height(34)
+        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: 12, right: 12 })
         .borderRadius(10)
         .backgroundColor($r('app.color.bg_input'))
-        .alignItems(VerticalAlign.Center)
         .onClick(() => this.openDateTimePicker())
-
-        if (this.recentNotes.length > 0) {
-          Scroll() {
-            Row({ space: 6 }) {
-              ForEach(this.recentNotes, (noteItem: string) => {
-                Text(noteItem)
-                  .fontSize(11)
-                  .fontColor(this.noteText === noteItem ? Color.White : $r('app.color.text_secondary'))
-                  .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-                  .borderRadius(10)
-                  .backgroundColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
-                  .maxLines(1)
-                  .onClick(() => {
-                    if (this.noteText === noteItem) {
-                      this.noteText = '';
-                      this.lastPickedChipNote = '';
-                    } else {
-                      this.noteText = noteItem;
-                      this.lastPickedChipNote = noteItem;
-                    }
-                  })
-              }, (noteItem: string) => `rn_${this.currentType}_${this.selectedCategoryId}_${noteItem}_${this.noteText === noteItem}`)
-            }
-          }
-          .scrollable(ScrollDirection.Horizontal)
-          .scrollBar(BarState.Off)
-          .layoutWeight(1)
-        }
       }
       .width('100%')
       .padding({ left: 16, right: 16 })
       .margin({ bottom: 6 })
-      .alignItems(VerticalAlign.Center)
 
-      // 备注输入行（无固定默认文字，自由输入或点选当前分类历史备注）
+      // 备注输入行（无固定默认文字、无横排预设条；仅当用户在当前分类下亲手填写保存过备注时显示「历史 ▾」）
       Row({ space: 8 }) {
         TextInput({ placeholder: '添加备注（选填）', text: this.noteText })
           .layoutWeight(1)
@@ -846,9 +872,28 @@ export struct QuickRecordSheet {
               this.lastPickedChipNote = '';
             }
           })
+
+        if (this.recentNotes.length > 0) {
+          Row({ space: 3 }) {
+            Text('历史')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.brand_primary'))
+            Text('▾')
+              .fontSize(10)
+              .fontColor($r('app.color.brand_primary'))
+          }
+          .height(36)
+          .padding({ left: 10, right: 10 })
+          .borderRadius(10)
+          .backgroundColor($r('app.color.brand_primary_soft'))
+          .alignItems(VerticalAlign.Center)
+          .onClick(() => this.openNoteHistoryModal())
+        }
       }
       .width('100%')
       .padding({ left: 16, right: 16, bottom: 8 })
+      .alignItems(VerticalAlign.Center)
 
       // 4x4 内置加减计算器键盘
       Column({ space: 7 }) {
@@ -930,6 +975,107 @@ export struct QuickRecordSheet {
           }
         })
           .zIndex(60)
+      }
+
+      // 当前分类历史备注选择弹窗（仅展示用户亲手填写保存过的备注，支持一键填入与单条移除）
+      if (this.showNoteHistoryModal && this.recentNotes.length > 0) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('#73000000')
+            .hitTestBehavior(HitTestMode.Block)
+            .onClick(() => {
+              this.showNoteHistoryModal = false;
+            })
+
+          Column() {
+            Row() {
+              Text(`「${this.getCurrentCategoryLabel()}」历史备注`)
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+              Text('✕')
+                .fontSize(14)
+                .fontColor($r('app.color.text_tertiary'))
+                .width(26)
+                .height(26)
+                .textAlign(TextAlign.Center)
+                .borderRadius(13)
+                .backgroundColor($r('app.color.bg_input'))
+                .onClick(() => {
+                  this.showNoteHistoryModal = false;
+                })
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
+            .padding({ left: 16, right: 16, top: 14, bottom: 10 })
+
+            Divider().color($r('app.color.divider')).strokeWidth(0.5)
+
+            Scroll() {
+              Column({ space: 8 }) {
+                ForEach(this.recentNotes, (noteItem: string) => {
+                  Row({ space: 8 }) {
+                    Text(noteItem)
+                      .fontSize(14)
+                      .fontWeight(this.noteText === noteItem ? FontWeight.Bold : FontWeight.Normal)
+                      .fontColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+                      .layoutWeight(1)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .padding({ top: 10, bottom: 10 })
+                      .onClick(() => {
+                        this.noteText = noteItem;
+                        this.lastPickedChipNote = noteItem;
+                        this.showNoteHistoryModal = false;
+                      })
+
+                    Text('✕')
+                      .fontSize(12)
+                      .fontColor($r('app.color.text_tertiary'))
+                      .width(24)
+                      .height(24)
+                      .textAlign(TextAlign.Center)
+                      .borderRadius(12)
+                      .backgroundColor($r('app.color.bg_card'))
+                      .onClick(() => {
+                        this.removeSavedHistoryNote(noteItem);
+                      })
+                  }
+                  .width('100%')
+                  .padding({ left: 12, right: 10 })
+                  .borderRadius(10)
+                  .backgroundColor(
+                    this.noteText === noteItem ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input')
+                  )
+                  .alignItems(VerticalAlign.Center)
+                }, (noteItem: string) => `hist_${this.currentType}_${this.selectedCategoryId}_${noteItem}_${this.noteText === noteItem}`)
+              }
+              .width('100%')
+              .padding({ left: 16, right: 16, top: 12, bottom: 16 })
+            }
+            .align(Alignment.TopStart)
+            .scrollBar(BarState.Off)
+            .constraintSize({ maxHeight: 260 })
+            .width('100%')
+          }
+          .width('86%')
+          .constraintSize({ maxHeight: '62%' })
+          .borderRadius(18)
+          .backgroundColor($r('app.color.bg_card'))
+          .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })
+          .clip(true)
+          .hitTestBehavior(HitTestMode.Block)
+        }
+        .width('100%')
+        .height('100%')
+        .zIndex(65)
       }
     }
     .width('100%')

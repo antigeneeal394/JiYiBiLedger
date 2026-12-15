@@ -289,6 +289,7 @@ export class LedgerRepository {
       const deletedRows: number = await this.categoryDao.deleteById(categoryId);
       store.commit();
       if (deletedRows > 0) {
+        await PreferencesManager.getInstance().migrateOrDeleteUserCategoryNotes(categoryId, migrateToCategoryId);
         this.notifyDataChanged();
         return true;
       }

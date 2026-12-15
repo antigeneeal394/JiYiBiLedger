@@ -12,6 +12,12 @@ const KEY_DEMO_SEEDED: string = 'demo_seeded';
 const KEY_APP_LOCK_PREF: string = 'app_lock_enabled';
 const KEY_ACTIVE_FORM_IDS: string = 'active_form_ids';
 const KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
+const KEY_USER_CATEGORY_NOTES: string = 'user_category_notes_json';
+
+interface UserCategoryNoteBucket {
+  categoryId: number;
+  notes: string[];
+}
 
 /**
  * 轻量偏好设置管理（基于 @kit.ArkData preferences）
@@ -20,6 +26,7 @@ export class PreferencesManager {
   private static instance: PreferencesManager = new PreferencesManager();
   private pref: preferences.Preferences | null = null;
   private formIdsQueue: Promise<void> = Promise.resolve();
+  private noteHistoryQueue: Promise<void> = Promise.resolve();
 
   private constructor() {}
 
@@ -209,5 +216,209 @@ export class PreferencesManager {
     }
     await this.pref.put(KEY_WIDGET_SNAPSHOT, json);
     await this.pref.flush();
+  }
+
+  private parseUserNoteBuckets(rawJson: string): UserCategoryNoteBucket[] {
+    if (rawJson.trim().length === 0) {
+      return [];
+    }
+    try {
+      const rawArr: UserCategoryNoteBucket[] = JSON.parse(rawJson) as UserCategoryNoteBucket[];
+      if (!Array.isArray(rawArr)) {
+        return [];
+      }
+      const buckets: UserCategoryNoteBucket[] = [];
+      for (let i: number = 0; i < rawArr.length; i++) {
+        const item: UserCategoryNoteBucket = rawArr[i];
+        if (item !== undefined && item !== null &&
+          typeof item.categoryId === 'number' && item.categoryId >= 0 &&
+          Array.isArray(item.notes)) {
+          const cleanNotes: string[] = [];
+          for (let j: number = 0; j < item.notes.length; j++) {
+            const n: string = typeof item.notes[j] === 'string' ? item.notes[j].trim() : '';
+            if (n.length > 0 && cleanNotes.indexOf(n) < 0) {
+              cleanNotes.push(n);
+            }
+          }
+          if (cleanNotes.length > 0) {
+            buckets.push({ categoryId: item.categoryId, notes: cleanNotes });
+          }
+        }
+      }
+      return buckets;
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  private bucketsToMap(buckets: UserCategoryNoteBucket[]): Map<number, string[]> {
+    const map: Map<number, string[]> = new Map<number, string[]>();
+    for (let i: number = 0; i < buckets.length; i++) {
+      const copy: string[] = [];
+      for (let j: number = 0; j < buckets[i].notes.length; j++) {
+        copy.push(buckets[i].notes[j]);
+      }
+      map.set(buckets[i].categoryId, copy);
+    }
+    return map;
+  }
+
+  private async saveUserNoteBuckets(buckets: UserCategoryNoteBucket[]): Promise<void> {
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_USER_CATEGORY_NOTES, JSON.stringify(buckets));
+    await this.pref.flush();
+  }
+
+  /**
+   * 获取用户在各分类（含转账 key=0）亲手填写保存过的历史备注映射
+   */
+  public async getUserCategoryNotesMap(): Promise<Map<number, string[]>> {
+    if (this.pref === null) {
+      return new Map<number, string[]>();
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_USER_CATEGORY_NOTES, '');
+    const raw: string = typeof val === 'string' ? val : '';
+    return this.bucketsToMap(this.parseUserNoteBuckets(raw));
+  }
+
+  /**
+   * 仅在用户主动填写并保存账单时，将该备注绑定记录到对应分类名下（不记录演示数据）
+   */
+  public async recordUserCategoryNote(
+    categoryId: number,
+    note: string,
+    maxPerCategory: number = 10
+  ): Promise<Map<number, string[]>> {
+    const trimmed: string = note.trim();
+    if (trimmed.length === 0 || categoryId < 0 || this.pref === null) {
+      return await this.getUserCategoryNotesMap();
+    }
+    let latestMap: Map<number, string[]> = new Map<number, string[]>();
+    const task: Promise<void> = this.noteHistoryQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      const val: preferences.ValueType = await this.pref.get(KEY_USER_CATEGORY_NOTES, '');
+      const buckets: UserCategoryNoteBucket[] = this.parseUserNoteBuckets(typeof val === 'string' ? val : '');
+      let found: boolean = false;
+      for (let i: number = 0; i < buckets.length; i++) {
+        if (buckets[i].categoryId === categoryId) {
+          const nextNotes: string[] = [trimmed];
+          for (let j: number = 0; j < buckets[i].notes.length && nextNotes.length < maxPerCategory; j++) {
+            if (buckets[i].notes[j] !== trimmed) {
+              nextNotes.push(buckets[i].notes[j]);
+            }
+          }
+          buckets[i].notes = nextNotes;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        buckets.push({ categoryId: categoryId, notes: [trimmed] });
+      }
+      await this.saveUserNoteBuckets(buckets);
+      latestMap = this.bucketsToMap(buckets);
+    });
+    this.noteHistoryQueue = task.catch(() => {});
+    await task;
+    return latestMap;
+  }
+
+  /**
+   * 删除用户在指定分类下保存的某条历史备注
+   */
+  public async removeUserCategoryNote(categoryId: number, note: string): Promise<Map<number, string[]>> {
+    const trimmed: string = note.trim();
+    if (trimmed.length === 0 || this.pref === null) {
+      return await this.getUserCategoryNotesMap();
+    }
+    let latestMap: Map<number, string[]> = new Map<number, string[]>();
+    const task: Promise<void> = this.noteHistoryQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      const val: preferences.ValueType = await this.pref.get(KEY_USER_CATEGORY_NOTES, '');
+      const buckets: UserCategoryNoteBucket[] = this.parseUserNoteBuckets(typeof val === 'string' ? val : '');
+      const nextBuckets: UserCategoryNoteBucket[] = [];
+      for (let i: number = 0; i < buckets.length; i++) {
+        if (buckets[i].categoryId !== categoryId) {
+          nextBuckets.push(buckets[i]);
+          continue;
+        }
+        const remain: string[] = [];
+        for (let j: number = 0; j < buckets[i].notes.length; j++) {
+          if (buckets[i].notes[j] !== trimmed) {
+            remain.push(buckets[i].notes[j]);
+          }
+        }
+        if (remain.length > 0) {
+          nextBuckets.push({ categoryId: categoryId, notes: remain });
+        }
+      }
+      await this.saveUserNoteBuckets(nextBuckets);
+      latestMap = this.bucketsToMap(nextBuckets);
+    });
+    this.noteHistoryQueue = task.catch(() => {});
+    await task;
+    return latestMap;
+  }
+
+  /**
+   * 分类删除或迁移时，同步迁移或清理对应的用户备注历史
+   */
+  public async migrateOrDeleteUserCategoryNotes(
+    fromCategoryId: number,
+    toCategoryId: number,
+    maxPerCategory: number = 10
+  ): Promise<void> {
+    if (fromCategoryId <= 0 || this.pref === null) {
+      return;
+    }
+    const task: Promise<void> = this.noteHistoryQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      const val: preferences.ValueType = await this.pref.get(KEY_USER_CATEGORY_NOTES, '');
+      const buckets: UserCategoryNoteBucket[] = this.parseUserNoteBuckets(typeof val === 'string' ? val : '');
+      let sourceNotes: string[] = [];
+      const nextBuckets: UserCategoryNoteBucket[] = [];
+      for (let i: number = 0; i < buckets.length; i++) {
+        if (buckets[i].categoryId === fromCategoryId) {
+          sourceNotes = buckets[i].notes;
+        } else {
+          nextBuckets.push(buckets[i]);
+        }
+      }
+      if (sourceNotes.length === 0) {
+        return;
+      }
+      if (toCategoryId > 0 && toCategoryId !== fromCategoryId) {
+        let targetBucket: UserCategoryNoteBucket | null = null;
+        for (let i: number = 0; i < nextBuckets.length; i++) {
+          if (nextBuckets[i].categoryId === toCategoryId) {
+            targetBucket = nextBuckets[i];
+            break;
+          }
+        }
+        if (targetBucket === null) {
+          nextBuckets.push({
+            categoryId: toCategoryId,
+            notes: sourceNotes.slice(0, maxPerCategory)
+          });
+        } else {
+          for (let j: number = 0; j < sourceNotes.length && targetBucket.notes.length < maxPerCategory; j++) {
+            if (targetBucket.notes.indexOf(sourceNotes[j]) < 0) {
+              targetBucket.notes.push(sourceNotes[j]);
+            }
+          }
+        }
+      }
+      await this.saveUserNoteBuckets(nextBuckets);
+    });
+    this.noteHistoryQueue = task.catch(() => {});
+    await task;
   }
 }

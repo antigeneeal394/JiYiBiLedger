@@ -1,10 +1,18 @@
 import { describe, it, expect } from '@ohos/hypium';
+import {
+  AppearanceMode,
+  ResolvedThemeTokens,
+  ThemeManager,
+  ThemePaletteId,
+  TimeSlotInfo
+} from '../main/ets/common/theme/ThemeManager';
 import { BackupSnapshot, BackupUtils } from '../main/ets/common/utils/BackupUtils';
 import { CalculatorUtils } from '../main/ets/common/utils/CalculatorUtils';
 import { CsvFormatter, CsvTransactionRow } from '../main/ets/common/utils/CsvFormatter';
 import { CsvImportParser, ParsedCsvBatch } from '../main/ets/common/utils/CsvImportParser';
 import { DateUtils, TimeRange } from '../main/ets/common/utils/DateUtils';
 import { FormatUtils } from '../main/ets/common/utils/FormatUtils';
+import { IconRegistry } from '../main/ets/common/utils/IconRegistry';
 import { AccountItem, AccountType } from '../main/ets/model/AccountModel';
 import { BudgetItem } from '../main/ets/model/BudgetModel';
 import { CategoryItem } from '../main/ets/model/CategoryModel';
@@ -266,6 +274,80 @@ export default function ledgerUtilsTest(): void {
         ' 午餐 '
       );
       expect(fp1).assertEqual(fp2);
+    });
+
+    it('icon_registry_normalizes_canonical_keys_and_legacy_emojis', 0, () => {
+      // 标准矢量图标键原样保留
+      expect(IconRegistry.normalizeKey('ic_cat_food')).assertEqual('ic_cat_food');
+      expect(IconRegistry.normalizeKey('ic_acc_wechat')).assertEqual('ic_acc_wechat');
+      expect(IconRegistry.normalizeKey('ic_ui_palette')).assertEqual('ic_ui_palette');
+
+      // 历史数据库与备份 Emoji 自动无损兼容映射
+      expect(IconRegistry.normalizeKey('🍜')).assertEqual('ic_cat_food');
+      expect(IconRegistry.normalizeKey('☕')).assertEqual('ic_cat_drink');
+      expect(IconRegistry.normalizeKey('🚇')).assertEqual('ic_cat_transport');
+      expect(IconRegistry.normalizeKey('💚')).assertEqual('ic_acc_wechat');
+      expect(IconRegistry.normalizeKey('💙')).assertEqual('ic_acc_alipay');
+      expect(IconRegistry.normalizeKey('💳')).assertEqual('ic_acc_credit');
+      expect(IconRegistry.normalizeKey('🎯')).assertEqual('ic_ui_budget');
+      expect(IconRegistry.normalizeKey('🔁')).assertEqual('ic_ui_transfer');
+      expect(IconRegistry.normalizeKey('⇄')).assertEqual('ic_ui_transfer');
+
+      // 空串与未知输入安全降级
+      expect(IconRegistry.normalizeKey('')).assertEqual('ic_cat_bill');
+      expect(IconRegistry.normalizeKey('   ')).assertEqual('ic_cat_bill');
+      expect(IconRegistry.normalizeKey('unknown_emoji')).assertEqual('ic_cat_bill');
+    });
+
+    it('theme_manager_resolves_palettes_time_slots_and_appearance_modes', 0, () => {
+      // 1. 四时段划分验证（晨曦 05-09 / 晴昼 10-16 / 暮霞 17-20 / 星夜 21-04）
+      const dawnSlot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(7);
+      const daySlot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(13);
+      const duskSlot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(18);
+      const nightSlot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(23);
+      const lateNightSlot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(3);
+      expect(dawnSlot.slotId).assertEqual('dawn');
+      expect(daySlot.slotId).assertEqual('day');
+      expect(duskSlot.slotId).assertEqual('dusk');
+      expect(nightSlot.slotId).assertEqual('night');
+      expect(lateNightSlot.slotId).assertEqual('night');
+
+      // 2. 跟随时间深浅色边界验证（06:00-18:59 浅色，19:00-05:59 深色）
+      expect(ThemeManager.isNightHourForDarkMode(5)).assertTrue();
+      expect(ThemeManager.isNightHourForDarkMode(6)).assertFalse();
+      expect(ThemeManager.isNightHourForDarkMode(18)).assertFalse();
+      expect(ThemeManager.isNightHourForDarkMode(19)).assertTrue();
+
+      // 3. 随时间流转动态配色在四个时段生成不同主色
+      const tDawn: number = new Date(2026, 11, 15, 7, 30, 0).getTime();
+      const tDay: number = new Date(2026, 11, 15, 14, 0, 0).getTime();
+      const tDusk: number = new Date(2026, 11, 15, 18, 30, 0).getTime();
+      const tNight: number = new Date(2026, 11, 15, 22, 0, 0).getTime();
+
+      const tokDawn: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.AUTO_TIME, AppearanceMode.AUTO_TIME, false, tDawn);
+      const tokDay: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.AUTO_TIME, AppearanceMode.AUTO_TIME, false, tDay);
+      const tokDusk: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.AUTO_TIME, AppearanceMode.AUTO_TIME, false, tDusk);
+      const tokNight: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.AUTO_TIME, AppearanceMode.AUTO_TIME, false, tNight);
+
+      expect(tokDawn.isDark).assertFalse();
+      expect(tokDawn.effectivePaletteKey).assertEqual('dawn');
+      expect(tokDay.effectivePaletteKey).assertEqual(ThemePaletteId.OCEAN);
+      expect(tokDusk.effectivePaletteKey).assertEqual(ThemePaletteId.SUNSET);
+      expect(tokNight.isDark).assertTrue();
+      expect(tokNight.effectivePaletteKey).assertEqual('night');
+      expect(tokDawn.primary !== tokDay.primary).assertTrue();
+      expect(tokDay.primary !== tokDusk.primary).assertTrue();
+      expect(tokDusk.primary !== tokNight.primary).assertTrue();
+
+      // 4. 固定配色在浅色/深色模式下具备独立对比度色阶，且外观模式优先级准确
+      const oceanLight: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.OCEAN, AppearanceMode.LIGHT, true, tNight);
+      const oceanDark: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.OCEAN, AppearanceMode.DARK, false, tDay);
+      const oceanSysDark: ResolvedThemeTokens = ThemeManager.resolve(ThemePaletteId.OCEAN, AppearanceMode.SYSTEM, true, tDay);
+      expect(oceanLight.isDark).assertFalse();
+      expect(oceanDark.isDark).assertTrue();
+      expect(oceanSysDark.isDark).assertTrue();
+      expect(oceanLight.primary !== oceanDark.primary).assertTrue();
+      expect(oceanLight.primarySoft !== oceanDark.primarySoft).assertTrue();
     });
   });
 }

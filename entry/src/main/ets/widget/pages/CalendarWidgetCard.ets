@@ -1,3 +1,5 @@
+import { IconRegistry } from '../../common/utils/IconRegistry';
+
 const calendarWidgetStorage: LocalStorage = new LocalStorage();
 const WEEKDAY_TITLES: string[] = ['日', '一', '二', '三', '四', '五', '六'];
 const COL_INDICES: number[] = [0, 1, 2, 3, 4, 5, 6];
@@ -77,6 +79,8 @@ struct CalendarWidgetCard {
   @LocalStorageProp('monthExpenseText') monthExpenseText: string = '¥0.00';
   @LocalStorageProp('monthIncomeText') monthIncomeText: string = '¥0.00';
   @LocalStorageProp('todayExpenseText') todayExpenseText: string = '¥0.00';
+  @LocalStorageProp('themePrimary') themePrimary: string = '#0F9D7A';
+  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E6F6F1';
   @LocalStorageProp('isLarge') isLarge: boolean = true;
 
   private openCalendarView(dateKey: string): void {
@@ -171,7 +175,7 @@ struct CalendarWidgetCard {
       return Color.Transparent;
     }
     if (cell.isToday) {
-      return $r('app.color.brand_primary_soft');
+      return this.themePrimarySoft;
     }
     if (cell.heat >= 3) {
       return $r('app.color.danger_soft');
@@ -180,7 +184,7 @@ struct CalendarWidgetCard {
       return '#22F59E0B';
     }
     if (cell.heat === 1) {
-      return '#1A0F9D7A';
+      return this.themePrimarySoft;
     }
     return Color.Transparent;
   }
@@ -192,7 +196,7 @@ struct CalendarWidgetCard {
     if (cell.kind === 'i') {
       return $r('app.color.income_color');
     }
-    return $r('app.color.brand_primary');
+    return this.themePrimary;
   }
 
   @Builder
@@ -202,7 +206,7 @@ struct CalendarWidgetCard {
         Text(cell.dayText)
           .fontSize(11)
           .fontWeight(cell.isToday ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor(cell.isToday ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+          .fontColor(cell.isToday ? this.themePrimary : $r('app.color.text_primary'))
           .maxLines(1)
 
         if (cell.subText.length > 0) {
@@ -221,7 +225,7 @@ struct CalendarWidgetCard {
     .backgroundColor(this.getCellBg(cell))
     .border(
       cell.isToday
-        ? { width: 1, color: $r('app.color.brand_primary') }
+        ? { width: 1, color: this.themePrimary }
         : { width: 0, color: Color.Transparent }
     )
     .justifyContent(FlexAlign.Center)
@@ -236,14 +240,14 @@ struct CalendarWidgetCard {
     Column({ space: 3 }) {
       Text(cell.wkLabel)
         .fontSize(10)
-        .fontColor(cell.isToday ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
+        .fontColor(cell.isToday ? this.themePrimary : $r('app.color.text_tertiary'))
 
       Text(cell.dayText)
         .fontSize(13)
         .fontWeight(cell.isToday ? FontWeight.Bold : FontWeight.Medium)
         .fontColor(
           cell.isToday
-            ? $r('app.color.brand_primary')
+            ? this.themePrimary
             : (cell.inMonth ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
         )
 
@@ -261,7 +265,7 @@ struct CalendarWidgetCard {
     .backgroundColor(this.getCellBg(cell))
     .border(
       cell.isToday
-        ? { width: 1, color: $r('app.color.brand_primary') }
+        ? { width: 1, color: this.themePrimary }
         : { width: 0, color: Color.Transparent }
     )
     .justifyContent(FlexAlign.Center)
@@ -278,17 +282,21 @@ struct CalendarWidgetCard {
         // 顶部标题行 + 快捷记一笔
         Row() {
           Row({ space: 5 }) {
-            Text('📅').fontSize(14)
+            Image(IconRegistry.resolveMedia(IconRegistry.UI_CALENDAR))
+              .width(15)
+              .height(15)
+              .objectFit(ImageFit.Contain)
+              .fillColor(this.themePrimary)
             Text(this.calMonthTitle)
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
             Text(`记账${this.calActiveDays}天`)
               .fontSize(10)
-              .fontColor($r('app.color.brand_primary'))
+              .fontColor(this.themePrimary)
               .padding({ left: 6, right: 6, top: 2, bottom: 2 })
               .borderRadius(8)
-              .backgroundColor($r('app.color.brand_primary_soft'))
+              .backgroundColor(this.themePrimarySoft)
           }
           .alignItems(VerticalAlign.Center)
 
@@ -299,7 +307,7 @@ struct CalendarWidgetCard {
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
-            .backgroundColor($r('app.color.brand_primary'))
+            .backgroundColor(this.themePrimary)
             .onClick(() => this.openQuickRecord())
         }
         .width('100%')
@@ -359,14 +367,14 @@ struct CalendarWidgetCard {
               }, (colIdx: number) => {
                 const idx: number = rowIdx * 7 + colIdx;
                 const val: string = idx < this.getEffectiveMonthCells().length ? this.getEffectiveMonthCells()[idx] : '';
-                return `cal_c_${idx}_${val}`;
+                return `cal_c_${idx}_${val}_${this.themePrimary}`;
               })
             }
             .width('100%')
             .layoutWeight(1)
           }, (rowIdx: number) => {
             const cells: string[] = this.getEffectiveMonthCells();
-            let rowSig: string = `cal_r_${rowIdx}`;
+            let rowSig: string = `cal_r_${rowIdx}_${this.themePrimary}`;
             for (let c: number = 0; c < 7; c++) {
               const i: number = rowIdx * 7 + c;
               if (i < cells.length) {
@@ -389,7 +397,11 @@ struct CalendarWidgetCard {
       Column({ space: 8 }) {
         Row() {
           Row({ space: 5 }) {
-            Text('📅').fontSize(13)
+            Image(IconRegistry.resolveMedia(IconRegistry.UI_CALENDAR))
+              .width(14)
+              .height(14)
+              .objectFit(ImageFit.Contain)
+              .fillColor(this.themePrimary)
             Text(`账单日历 · ${this.calMonthTitle}`)
               .fontSize(12)
               .fontWeight(FontWeight.Bold)
@@ -398,6 +410,7 @@ struct CalendarWidgetCard {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .layoutWeight(1)
+          .alignItems(VerticalAlign.Center)
 
           Button('+ 记一笔')
             .height(22)
@@ -406,7 +419,7 @@ struct CalendarWidgetCard {
             .fontSize(10)
             .fontWeight(FontWeight.Medium)
             .fontColor(Color.White)
-            .backgroundColor($r('app.color.brand_primary'))
+            .backgroundColor(this.themePrimary)
             .onClick(() => this.openQuickRecord())
         }
         .width('100%')
@@ -416,7 +429,7 @@ struct CalendarWidgetCard {
         Row({ space: 4 }) {
           ForEach(this.getEffectiveWeekCells(), (raw: string) => {
             this.buildWeekDayCell(this.parseWeekCell(raw))
-          }, (raw: string, idx: number) => `cal_wk_${idx}_${raw}`)
+          }, (raw: string, idx: number) => `cal_wk_${idx}_${raw}_${this.themePrimary}`)
         }
         .width('100%')
         .layoutWeight(1)

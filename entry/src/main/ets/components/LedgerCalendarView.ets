@@ -1,3 +1,4 @@
+import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { CalendarDayCell } from '../model/RecurringModel';
 
@@ -13,16 +14,19 @@ export struct LedgerCalendarView {
   @Prop hideAmount: boolean = false;
   onSelectDate: (dateKey: string) => void = () => {};
 
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+
   private isSelected(cell: CalendarDayCell): boolean {
     return cell.dayOfMonth > 0 && this.selectedDateKey.length > 0 && cell.dateKey === this.selectedDateKey;
   }
 
   private getCellBgColor(cell: CalendarDayCell): ResourceColor {
     if (this.isSelected(cell)) {
-      return $r('app.color.brand_primary');
+      return this.themePrimary;
     }
     if (cell.isToday) {
-      return $r('app.color.brand_primary_soft');
+      return this.themePrimarySoft;
     }
     return Color.Transparent;
   }
@@ -32,7 +36,7 @@ export struct LedgerCalendarView {
       return Color.White;
     }
     if (cell.isToday) {
-      return $r('app.color.brand_primary');
+      return this.themePrimary;
     }
     return $r('app.color.text_primary');
   }
@@ -62,7 +66,7 @@ export struct LedgerCalendarView {
 
   private getRowKey(rowIdx: number): string {
     const start: number = rowIdx * 7;
-    let sig: string = `r${rowIdx}_${this.selectedDateKey}_${this.hideAmount}`;
+    let sig: string = `r${rowIdx}_${this.selectedDateKey}_${this.hideAmount}_${this.themePrimary}`;
     for (let col: number = 0; col < 7; col++) {
       const idx: number = start + col;
       if (idx < this.cells.length) {
@@ -104,7 +108,7 @@ export struct LedgerCalendarView {
                     if (cell.count > 0) {
                       Text('••')
                         .fontSize(9)
-                        .fontColor(this.isSelected(cell) ? '#E6F6F1' : $r('app.color.brand_primary'))
+                        .fontColor(this.isSelected(cell) ? '#FFFFFFCC' : this.themePrimary)
                         .maxLines(1)
                     }
                   } else {
@@ -142,7 +146,7 @@ export struct LedgerCalendarView {
                 }
               })
             }, (cell: CalendarDayCell, colIdx: number) =>
-              `cal_${rowIdx}_${colIdx}_${cell.dateKey}_${cell.expense}_${cell.income}_${cell.count}_${this.selectedDateKey === cell.dateKey}_${this.hideAmount}`
+              `cal_${rowIdx}_${colIdx}_${cell.dateKey}_${cell.expense}_${cell.income}_${cell.count}_${this.selectedDateKey === cell.dateKey}_${this.hideAmount}_${this.themePrimary}`
             )
           }
           .width('100%')
@@ -154,14 +158,14 @@ export struct LedgerCalendarView {
         Row() {
           Text(`已筛选 ${this.selectedDateKey} 的账单`)
             .fontSize(11)
-            .fontColor($r('app.color.brand_primary'))
+            .fontColor(this.themePrimary)
           Text('查看整月')
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.brand_primary'))
+            .fontColor(this.themePrimary)
             .padding({ left: 8, right: 8, top: 3, bottom: 3 })
             .borderRadius(10)
-            .backgroundColor($r('app.color.brand_primary_soft'))
+            .backgroundColor(this.themePrimarySoft)
             .onClick(() => this.onSelectDate(''))
         }
         .width('100%')

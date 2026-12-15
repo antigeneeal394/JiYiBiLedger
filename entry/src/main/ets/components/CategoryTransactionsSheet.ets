@@ -4,6 +4,7 @@ import { FormatUtils } from '../common/utils/FormatUtils';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { CategoryStatItem } from '../model/StatisticsModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 
 /**
  * 统计分类下钻明细半模态页：查看某周期内单个分类的全部账单，支持编辑与左滑删除
@@ -99,7 +100,11 @@ export struct CategoryTransactionsSheet {
               .height(38)
               .fill(this.categoryStat.categoryColor)
               .opacity(0.18)
-            Text(this.categoryStat.categoryIcon).fontSize(19)
+            AppIcon({
+              icon: this.categoryStat.categoryIcon,
+              iconSize: 20,
+              tintColor: this.categoryStat.categoryColor
+            })
           }
           Column({ space: 2 }) {
             Text(this.categoryStat.categoryName)
@@ -180,8 +185,19 @@ export struct CategoryTransactionsSheet {
 
       // 明细列表
       if (this.transactions.length === 0) {
-        Column({ space: 8 }) {
-          Text('🧾').fontSize(36).margin({ top: 32 })
+        Column({ space: 10 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Circle()
+              .width(56)
+              .height(56)
+              .fill($r('app.color.bg_input'))
+            AppIcon({
+              icon: 'ic_cat_bill',
+              iconSize: 28,
+              tintColor: $r('app.color.text_tertiary')
+            })
+          }
+          .margin({ top: 32 })
           Text('该分类当前周期暂无账单')
             .fontSize(14)
             .fontColor($r('app.color.text_tertiary'))

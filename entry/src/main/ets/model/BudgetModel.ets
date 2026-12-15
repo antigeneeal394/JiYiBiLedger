@@ -16,7 +16,7 @@ export class BudgetProgress {
   public yearMonth: string = '';
   public categoryId: number = 0;
   public categoryName: string = '月度总预算';
-  public categoryIcon: string = '🎯';
+  public categoryIcon: string = 'ic_ui_budget';
   public categoryColor: string = '#0F9D7A';
   public budgetAmount: number = 0;
   public spentAmount: number = 0;

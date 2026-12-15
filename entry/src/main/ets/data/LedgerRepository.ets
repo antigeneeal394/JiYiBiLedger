@@ -1,6 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { AppConstants } from '../common/constants/AppConstants';
 import { DatabaseSchema } from '../common/constants/DatabaseSchema';
+import { ResolvedThemeTokens, ThemeManager } from '../common/theme/ThemeManager';
 import {
   BackupAccountRecord,
   BackupBudgetRecord,
@@ -425,7 +426,7 @@ export class LedgerRepository {
     progress.yearMonth = ym;
     progress.categoryId = 0;
     progress.categoryName = '月度总预算';
-    progress.categoryIcon = '🎯';
+    progress.categoryIcon = 'ic_ui_budget';
     progress.categoryColor = '#0F9D7A';
     progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
     progress.spentAmount = FormatUtils.roundCurrency(spent);
@@ -475,7 +476,7 @@ export class LedgerRepository {
       item.yearMonth = ym;
       item.categoryId = b.categoryId;
       item.categoryName = cat !== undefined ? cat.name : '已删除分类';
-      item.categoryIcon = cat !== undefined ? cat.icon : '🧾';
+      item.categoryIcon = cat !== undefined ? cat.icon : 'ic_cat_bill';
       item.categoryColor = cat !== undefined ? cat.color : '#64748B';
       item.budgetAmount = b.amount;
       item.spentAmount = spent;
@@ -1042,7 +1043,7 @@ export class LedgerRepository {
     progress.yearMonth = ym;
     progress.categoryId = 0;
     progress.categoryName = '月度总预算';
-    progress.categoryIcon = '🎯';
+    progress.categoryIcon = 'ic_ui_budget';
     progress.categoryColor = '#0F9D7A';
     progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
     progress.spentAmount = FormatUtils.roundCurrency(spent);
@@ -1643,6 +1644,15 @@ export class LedgerRepository {
       encodedWeekCells.push(`${wkLabels[offset]}|${basePart}|${inMonth ? '1' : '0'}`);
     }
     data.calWeekCells = encodedWeekCells;
+
+    // 同步当前主题色与时段氛围到全部 5 款桌面卡片
+    const tokens: ResolvedThemeTokens = ThemeManager.getCurrentTokens(now.getTime());
+    data.themePrimary = tokens.primary;
+    data.themePrimarySoft = tokens.primarySoft;
+    data.themeGradStart = tokens.gradStart;
+    data.themeGradMid = tokens.gradMid;
+    data.themeGradEnd = tokens.gradEnd;
+    data.themeTimeSlotLabel = tokens.timeSlotLabel;
     return data;
   }
 
@@ -1843,7 +1853,7 @@ export class LedgerRepository {
       const tx: TransactionItem = list[i];
       if (tx.transactionType === TransactionType.TRANSFER) {
         tx.categoryName = '账户转账';
-        tx.categoryIcon = '🔁';
+        tx.categoryIcon = 'ic_ui_transfer';
         tx.categoryColor = '#2563EB';
       } else {
         const cat: CategoryItem | undefined = catMap.get(tx.categoryId);

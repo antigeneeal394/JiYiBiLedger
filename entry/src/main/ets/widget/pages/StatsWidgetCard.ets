@@ -1,3 +1,5 @@
+import { IconRegistry } from '../../common/utils/IconRegistry';
+
 const statsWidgetStorage: LocalStorage = new LocalStorage();
 
 /**
@@ -13,20 +15,22 @@ struct StatsWidgetCard {
   @LocalStorageProp('monthBalanceText') monthBalanceText: string = '¥0.00';
   @LocalStorageProp('budgetRemainingText') budgetRemainingText: string = '未设预算';
   @LocalStorageProp('top1Name') top1Name: string = '';
-  @LocalStorageProp('top1Icon') top1Icon: string = '🍜';
+  @LocalStorageProp('top1Icon') top1Icon: string = 'ic_cat_food';
   @LocalStorageProp('top1Color') top1Color: string = '#0F9D7A';
   @LocalStorageProp('top1Amount') top1Amount: string = '';
   @LocalStorageProp('top1Percent') top1Percent: number = 0;
   @LocalStorageProp('top2Name') top2Name: string = '';
-  @LocalStorageProp('top2Icon') top2Icon: string = '🚇';
+  @LocalStorageProp('top2Icon') top2Icon: string = 'ic_cat_transport';
   @LocalStorageProp('top2Color') top2Color: string = '#2563EB';
   @LocalStorageProp('top2Amount') top2Amount: string = '';
   @LocalStorageProp('top2Percent') top2Percent: number = 0;
   @LocalStorageProp('top3Name') top3Name: string = '';
-  @LocalStorageProp('top3Icon') top3Icon: string = '🛒';
+  @LocalStorageProp('top3Icon') top3Icon: string = 'ic_cat_shopping';
   @LocalStorageProp('top3Color') top3Color: string = '#EC4899';
   @LocalStorageProp('top3Amount') top3Amount: string = '';
   @LocalStorageProp('top3Percent') top3Percent: number = 0;
+  @LocalStorageProp('themePrimary') themePrimary: string = '#0F9D7A';
+  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E6F6F1';
   @LocalStorageProp('isLarge') isLarge: boolean = true;
 
   private openStatsTab(): void {
@@ -56,7 +60,11 @@ struct StatsWidgetCard {
   private buildTopCategoryBar(icon: string, name: string, color: string, amount: string, percent: number) {
     Column({ space: 4 }) {
       Row({ space: 6 }) {
-        Text(icon).fontSize(13)
+        Image(IconRegistry.resolveMedia(icon))
+          .width(14)
+          .height(14)
+          .objectFit(ImageFit.Contain)
+          .fillColor(color)
         Text(name)
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
@@ -70,6 +78,7 @@ struct StatsWidgetCard {
           .fontColor($r('app.color.text_secondary'))
       }
       .width('100%')
+      .alignItems(VerticalAlign.Center)
 
       Progress({
         value: Math.max(2, Math.min(100, percent)),
@@ -89,12 +98,17 @@ struct StatsWidgetCard {
       // 头部
       Row() {
         Row({ space: 5 }) {
-          Text('📊').fontSize(14)
+          Image(IconRegistry.resolveMedia(IconRegistry.TAB_STATS_FILL))
+            .width(15)
+            .height(15)
+            .objectFit(ImageFit.Contain)
+            .fillColor(this.themePrimary)
           Text(`${this.monthLabel.replace('支出', '')}收支概览`)
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
         }
+        .alignItems(VerticalAlign.Center)
 
         Button('+ 记一笔')
           .height(24)
@@ -103,7 +117,7 @@ struct StatsWidgetCard {
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor(Color.White)
-          .backgroundColor($r('app.color.brand_primary'))
+          .backgroundColor(this.themePrimary)
           .onClick(() => this.openQuickRecord())
       }
       .width('100%')
@@ -139,7 +153,7 @@ struct StatsWidgetCard {
         .layoutWeight(1)
         .padding({ left: 8, right: 8, top: 6, bottom: 6 })
         .borderRadius(10)
-        .backgroundColor($r('app.color.brand_primary_soft'))
+        .backgroundColor(this.themePrimarySoft)
         .alignItems(HorizontalAlign.Start)
 
         Column({ space: 2 }) {
@@ -169,7 +183,7 @@ struct StatsWidgetCard {
               .fontColor($r('app.color.text_primary'))
             Text(this.budgetRemainingText)
               .fontSize(11)
-              .fontColor($r('app.color.brand_primary'))
+              .fontColor(this.themePrimary)
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceBetween)
@@ -193,19 +207,38 @@ struct StatsWidgetCard {
         .layoutWeight(1)
       } else if (this.top1Name.length > 0) {
         Row({ space: 8 }) {
-          Text(`TOP1 ${this.top1Icon}${this.top1Name} ${this.top1Percent}%`)
-            .fontSize(11)
-            .fontColor($r('app.color.text_primary'))
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.top2Name.length > 0) {
-            Text(`TOP2 ${this.top2Icon}${this.top2Name} ${this.top2Percent}%`)
+          Row({ space: 4 }) {
+            Image(IconRegistry.resolveMedia(this.top1Icon))
+              .width(12)
+              .height(12)
+              .objectFit(ImageFit.Contain)
+              .fillColor(this.top1Color)
+            Text(`TOP1 ${this.top1Name} ${this.top1Percent}%`)
               .fontSize(11)
-              .fontColor($r('app.color.text_secondary'))
+              .fontColor($r('app.color.text_primary'))
               .layoutWeight(1)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .layoutWeight(1)
+          .alignItems(VerticalAlign.Center)
+
+          if (this.top2Name.length > 0) {
+            Row({ space: 4 }) {
+              Image(IconRegistry.resolveMedia(this.top2Icon))
+                .width(12)
+                .height(12)
+                .objectFit(ImageFit.Contain)
+                .fillColor(this.top2Color)
+              Text(`TOP2 ${this.top2Name} ${this.top2Percent}%`)
+                .fontSize(11)
+                .fontColor($r('app.color.text_secondary'))
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .layoutWeight(1)
+            .alignItems(VerticalAlign.Center)
           }
         }
         .width('100%')

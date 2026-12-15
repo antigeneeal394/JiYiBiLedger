@@ -1,3 +1,5 @@
+import { IconRegistry } from '../../common/utils/IconRegistry';
+
 const assetsWidgetStorage: LocalStorage = new LocalStorage();
 
 /**
@@ -12,14 +14,16 @@ struct AssetsWidgetCard {
   @LocalStorageProp('totalLiabilitiesText') totalLiabilitiesText: string = '¥0.00';
   @LocalStorageProp('accountCount') accountCount: number = 0;
   @LocalStorageProp('acc1Name') acc1Name: string = '';
-  @LocalStorageProp('acc1Icon') acc1Icon: string = '💳';
+  @LocalStorageProp('acc1Icon') acc1Icon: string = 'ic_acc_credit';
   @LocalStorageProp('acc1Balance') acc1Balance: string = '';
   @LocalStorageProp('acc2Name') acc2Name: string = '';
-  @LocalStorageProp('acc2Icon') acc2Icon: string = '💳';
+  @LocalStorageProp('acc2Icon') acc2Icon: string = 'ic_acc_credit';
   @LocalStorageProp('acc2Balance') acc2Balance: string = '';
   @LocalStorageProp('acc3Name') acc3Name: string = '';
-  @LocalStorageProp('acc3Icon') acc3Icon: string = '💳';
+  @LocalStorageProp('acc3Icon') acc3Icon: string = 'ic_acc_credit';
   @LocalStorageProp('acc3Balance') acc3Balance: string = '';
+  @LocalStorageProp('themeGradStart') themeGradStart: string = '#0A7E62';
+  @LocalStorageProp('themeGradMid') themeGradMid: string = '#0F9D7A';
   @LocalStorageProp('isWide') isWide: boolean = true;
 
   private openAssetsTab(): void {
@@ -36,10 +40,14 @@ struct AssetsWidgetCard {
   @Builder
   private buildAccountMiniRow(icon: string, name: string, balance: string) {
     Row({ space: 6 }) {
-      Text(icon).fontSize(13)
+      Image(IconRegistry.resolveMedia(icon))
+        .width(14)
+        .height(14)
+        .objectFit(ImageFit.Contain)
+        .fillColor(Color.White)
       Text(name)
         .fontSize(11)
-        .fontColor('#E2E8F0')
+        .fontColor('#FFFFFFD9')
         .layoutWeight(1)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -61,12 +69,17 @@ struct AssetsWidgetCard {
       Row({ space: 12 }) {
         // 左侧：净资产与总资产/负债
         Column({ space: 4 }) {
-          Row({ space: 4 }) {
-            Text('💳').fontSize(13)
+          Row({ space: 5 }) {
+            Image(IconRegistry.resolveMedia(IconRegistry.TAB_ASSETS_FILL))
+              .width(14)
+              .height(14)
+              .objectFit(ImageFit.Contain)
+              .fillColor('#FFFFFFCC')
             Text('净资产')
               .fontSize(12)
-              .fontColor('#CBD5E1')
+              .fontColor('#FFFFFFCC')
           }
+          .alignItems(VerticalAlign.Center)
 
           Text(this.netWorthText)
             .fontSize(21)
@@ -112,18 +125,23 @@ struct AssetsWidgetCard {
       .padding(14)
       .linearGradient({
         direction: GradientDirection.RightBottom,
-        colors: [['#0F172A', 0.0], ['#1E3A5F', 0.6], ['#0F766E', 1.0]]
+        colors: [['#0F172A', 0.0], [this.themeGradStart, 0.55], [this.themeGradMid, 1.0]]
       })
       .onClick(() => this.openAssetsTab())
     } else {
       Column({ space: 6 }) {
-        Row({ space: 4 }) {
-          Text('💳').fontSize(13)
+        Row({ space: 5 }) {
+          Image(IconRegistry.resolveMedia(IconRegistry.TAB_ASSETS_FILL))
+            .width(14)
+            .height(14)
+            .objectFit(ImageFit.Contain)
+            .fillColor('#FFFFFFCC')
           Text('净资产')
             .fontSize(12)
-            .fontColor('#CBD5E1')
+            .fontColor('#FFFFFFCC')
         }
         .width('100%')
+        .alignItems(VerticalAlign.Center)
 
         Text(this.netWorthText)
           .fontSize(19)
@@ -153,7 +171,7 @@ struct AssetsWidgetCard {
       .padding(14)
       .linearGradient({
         direction: GradientDirection.RightBottom,
-        colors: [['#0F172A', 0.0], ['#1E3A5F', 0.6], ['#0F766E', 1.0]]
+        colors: [['#0F172A', 0.0], [this.themeGradStart, 0.55], [this.themeGradMid, 1.0]]
       })
       .onClick(() => this.openAssetsTab())
     }

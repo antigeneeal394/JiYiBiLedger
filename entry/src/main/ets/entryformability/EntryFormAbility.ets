@@ -1,5 +1,6 @@
 import { Want } from '@kit.AbilityKit';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
+import { ResolvedThemeTokens, ThemeManager } from '../common/theme/ThemeManager';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
 import { PreferencesManager } from '../data/PreferencesManager';
@@ -24,6 +25,12 @@ interface InitialCardPayload {
   calActiveDays: number;
   calCells: string[];
   calWeekCells: string[];
+  themePrimary: string;
+  themePrimarySoft: string;
+  themeGradStart: string;
+  themeGradMid: string;
+  themeGradEnd: string;
+  themeTimeSlotLabel: string;
   isWide: boolean;
   isLarge: boolean;
 }
@@ -40,6 +47,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const isLarge: boolean = dimension >= 4; // 4 = 4*4
 
     const now: Date = new Date();
+    const tokens: ResolvedThemeTokens = ThemeManager.getCurrentTokens(now.getTime());
     const initialData: InitialCardPayload = {
       monthLabel: `${now.getMonth() + 1}月支出`,
       monthExpenseText: '¥0.00',
@@ -59,6 +67,12 @@ export default class EntryFormAbility extends FormExtensionAbility {
       calActiveDays: 0,
       calCells: this.buildInitialMonthCells(now),
       calWeekCells: this.buildInitialWeekCells(now),
+      themePrimary: tokens.primary,
+      themePrimarySoft: tokens.primarySoft,
+      themeGradStart: tokens.gradStart,
+      themeGradMid: tokens.gradMid,
+      themeGradEnd: tokens.gradEnd,
+      themeTimeSlotLabel: tokens.timeSlotLabel,
       isWide: isWide,
       isLarge: isLarge
     };

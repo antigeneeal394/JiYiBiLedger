@@ -1,5 +1,7 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from './AppIcon';
 
 /**
  * 全屏隐私应用锁遮罩层：保护账本敏感数据，支持人脸、指纹与系统锁屏密码解锁
@@ -7,6 +9,11 @@ import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
 @Component
 export struct AppLockOverlay {
   onUnlocked: () => void = () => {};
+
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_DARK) themePrimaryDark: string = '#0A7E62';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#086A52';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
 
   @State isAuthenticating: boolean = false;
   @State hintMessage: string = '已开启隐私保护，请验证身份查看账本';
@@ -61,7 +68,7 @@ export struct AppLockOverlay {
         .height('100%')
         .linearGradient({
           direction: GradientDirection.RightBottom,
-          colors: [['#086A52', 0.0], ['#0F9D7A', 0.6], ['#14B88A', 1.0]]
+          colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.6], [this.themeGradEnd, 1.0]]
         })
         .hitTestBehavior(HitTestMode.Block)
 
@@ -72,7 +79,11 @@ export struct AppLockOverlay {
             .width(88)
             .height(88)
             .fill('#28FFFFFF')
-          Text('🔐').fontSize(42)
+          AppIcon({
+            icon: IconRegistry.UI_LOCK,
+            iconSize: 40,
+            tintColor: Color.White
+          })
         }
 
         Column({ space: 6 }) {
@@ -82,7 +93,7 @@ export struct AppLockOverlay {
             .fontColor(Color.White)
           Text(this.hintMessage)
             .fontSize(13)
-            .fontColor('#D1FAE5')
+            .fontColor('#E4FFFFFF')
             .textAlign(TextAlign.Center)
             .padding({ left: 32, right: 32 })
         }
@@ -94,7 +105,7 @@ export struct AppLockOverlay {
           .borderRadius(23)
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
-          .fontColor('#0A7E62')
+          .fontColor(this.themePrimaryDark)
           .backgroundColor(Color.White)
           .enabled(!this.isAuthenticating)
           .margin({ top: 12 })

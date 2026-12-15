@@ -1,6 +1,7 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { AccountItem } from '../model/AccountModel';
 import { CategoryItem } from '../model/CategoryModel';
@@ -10,6 +11,7 @@ import {
   RecurringRuleItem
 } from '../model/RecurringModel';
 import { TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 
 const MONTHLY_DAYS: number[] = [
   1, 2, 3, 5, 8, 10, 12, 15, 18, 20, 22, 25, 28
@@ -26,6 +28,8 @@ export struct RecurringManageSheet {
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   @State rules: RecurringRuleItem[] = [];
   @State showCreateForm: boolean = false;
@@ -178,7 +182,7 @@ export struct RecurringManageSheet {
       .fontColor(this.selectedFrequency === freq ? Color.White : $r('app.color.text_secondary'))
       .padding({ left: 14, right: 14, top: 6, bottom: 6 })
       .borderRadius(14)
-      .backgroundColor(this.selectedFrequency === freq ? $r('app.color.brand_primary') : $r('app.color.bg_card'))
+      .backgroundColor(this.selectedFrequency === freq ? this.themePrimary : $r('app.color.bg_card'))
       .onClick(() => {
         this.selectedFrequency = freq;
         this.selectedDayOfPeriod = defaultDay;
@@ -201,7 +205,7 @@ export struct RecurringManageSheet {
             .borderRadius(16)
             .fontSize(12)
             .fontColor(Color.White)
-            .backgroundColor($r('app.color.brand_primary'))
+            .backgroundColor(this.themePrimary)
             .onClick(() => {
               this.showCreateForm = !this.showCreateForm;
               if (this.showCreateForm) {
@@ -305,10 +309,10 @@ export struct RecurringManageSheet {
                         .padding({ left: 10, right: 10, top: 6, bottom: 6 })
                         .borderRadius(10)
                         .backgroundColor(
-                          this.selectedDayOfPeriod === day ? $r('app.color.brand_primary') : $r('app.color.bg_card')
+                          this.selectedDayOfPeriod === day ? this.themePrimary : $r('app.color.bg_card')
                         )
                         .onClick(() => { this.selectedDayOfPeriod = day; })
-                    }, (day: number) => `md_${day}_${this.selectedDayOfPeriod === day}`)
+                    }, (day: number) => `md_${day}_${this.selectedDayOfPeriod === day}_${this.themePrimary}`)
                   }
                 }
                 .scrollable(ScrollDirection.Horizontal)
@@ -324,10 +328,10 @@ export struct RecurringManageSheet {
                         .padding({ left: 10, right: 10, top: 6, bottom: 6 })
                         .borderRadius(10)
                         .backgroundColor(
-                          this.selectedDayOfPeriod === idx ? $r('app.color.brand_primary') : $r('app.color.bg_card')
+                          this.selectedDayOfPeriod === idx ? this.themePrimary : $r('app.color.bg_card')
                         )
                         .onClick(() => { this.selectedDayOfPeriod = idx; })
-                    }, (label: string, idx: number) => `wd_${idx}_${label}_${this.selectedDayOfPeriod === idx}`)
+                    }, (label: string, idx: number) => `wd_${idx}_${label}_${this.selectedDayOfPeriod === idx}_${this.themePrimary}`)
                   }
                 }
                 .scrollable(ScrollDirection.Horizontal)
@@ -350,8 +354,12 @@ export struct RecurringManageSheet {
               Scroll() {
                 Row({ space: 8 }) {
                   ForEach(this.getActiveCategories(), (cat: CategoryItem) => {
-                    Row({ space: 4 }) {
-                      Text(cat.icon).fontSize(14)
+                    Row({ space: 5 }) {
+                      AppIcon({
+                        icon: cat.icon,
+                        iconSize: 14,
+                        tintColor: this.selectedCategoryId === cat.id ? Color.White : cat.color
+                      })
                       Text(cat.name)
                         .fontSize(12)
                         .fontColor(this.selectedCategoryId === cat.id ? Color.White : $r('app.color.text_primary'))
@@ -361,6 +369,7 @@ export struct RecurringManageSheet {
                     .backgroundColor(
                       this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input')
                     )
+                    .alignItems(VerticalAlign.Center)
                     .onClick(() => { this.selectedCategoryId = cat.id; })
                   }, (cat: CategoryItem) =>
                     `rc_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
@@ -382,8 +391,12 @@ export struct RecurringManageSheet {
               Scroll() {
                 Row({ space: 8 }) {
                   ForEach(this.accounts, (acc: AccountItem) => {
-                    Row({ space: 4 }) {
-                      Text(acc.icon).fontSize(14)
+                    Row({ space: 5 }) {
+                      AppIcon({
+                        icon: acc.icon,
+                        iconSize: 14,
+                        tintColor: this.selectedAccountId === acc.id ? Color.White : acc.color
+                      })
                       Text(acc.name)
                         .fontSize(12)
                         .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
@@ -391,10 +404,11 @@ export struct RecurringManageSheet {
                     .padding({ left: 10, right: 10, top: 6, bottom: 6 })
                     .borderRadius(12)
                     .backgroundColor(
-                      this.selectedAccountId === acc.id ? $r('app.color.brand_primary') : $r('app.color.bg_input')
+                      this.selectedAccountId === acc.id ? this.themePrimary : $r('app.color.bg_input')
                     )
+                    .alignItems(VerticalAlign.Center)
                     .onClick(() => { this.selectedAccountId = acc.id; })
-                  }, (acc: AccountItem) => `rc_acc_${acc.id}_${this.selectedAccountId === acc.id}`)
+                  }, (acc: AccountItem) => `rc_acc_${acc.id}_${acc.icon}_${this.selectedAccountId === acc.id}_${this.themePrimary}`)
                 }
               }
               .scrollable(ScrollDirection.Horizontal)
@@ -420,7 +434,7 @@ export struct RecurringManageSheet {
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
-              .backgroundColor($r('app.color.brand_primary'))
+              .backgroundColor(this.themePrimary)
               .onClick(() => this.handleCreateRule())
           }
           .width('100%')
@@ -436,11 +450,22 @@ export struct RecurringManageSheet {
           .width('100%')
           .padding(10)
           .borderRadius(10)
-          .backgroundColor($r('app.color.brand_primary_soft'))
+          .backgroundColor(this.themePrimarySoft)
 
         if (this.rules.length === 0) {
-          Column({ space: 8 }) {
-            Text('🔁').fontSize(42).margin({ top: 36 })
+          Column({ space: 10 }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Circle()
+                .width(60)
+                .height(60)
+                .fill(this.themePrimarySoft)
+              AppIcon({
+                icon: IconRegistry.UI_RECURRING,
+                iconSize: 28,
+                tintColor: this.themePrimary
+              })
+            }
+            .margin({ top: 36 })
             Text('还没有周期固定账单')
               .fontSize(15)
               .fontWeight(FontWeight.Medium)
@@ -464,7 +489,11 @@ export struct RecurringManageSheet {
                         .height(40)
                         .fill(rule.categoryColor)
                         .opacity(0.16)
-                      Text(rule.categoryIcon).fontSize(18)
+                      AppIcon({
+                        icon: rule.categoryIcon,
+                        iconSize: 20,
+                        tintColor: rule.categoryColor
+                      })
                     }
 
                     Column({ space: 3 }) {
@@ -475,10 +504,10 @@ export struct RecurringManageSheet {
                           .fontColor($r('app.color.text_primary'))
                         Text(getFrequencyLabel(rule.frequency, rule.dayOfPeriod))
                           .fontSize(10)
-                          .fontColor($r('app.color.brand_primary'))
+                          .fontColor(this.themePrimary)
                           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                           .borderRadius(6)
-                          .backgroundColor($r('app.color.brand_primary_soft'))
+                          .backgroundColor(this.themePrimarySoft)
                       }
                       Text(`${rule.categoryName} · ${rule.accountName} · 下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`)
                         .fontSize(11)
@@ -507,7 +536,7 @@ export struct RecurringManageSheet {
                   Row() {
                     Row({ space: 6 }) {
                       Toggle({ type: ToggleType.Switch, isOn: rule.enabled })
-                        .selectedColor($r('app.color.brand_primary'))
+                        .selectedColor(this.themePrimary)
                         .onChange((isOn: boolean) => {
                           if (isOn !== rule.enabled) {
                             this.repo.toggleRecurringRule(rule.id, isOn);
@@ -515,7 +544,7 @@ export struct RecurringManageSheet {
                         })
                       Text(rule.enabled ? '自动入账中' : '已暂停')
                         .fontSize(12)
-                        .fontColor(rule.enabled ? $r('app.color.brand_primary') : $r('app.color.text_tertiary'))
+                        .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
                     }
 
                     Row({ space: 8 }) {
@@ -524,8 +553,8 @@ export struct RecurringManageSheet {
                         .padding({ left: 10, right: 10 })
                         .borderRadius(14)
                         .fontSize(11)
-                        .fontColor($r('app.color.brand_primary'))
-                        .backgroundColor($r('app.color.brand_primary_soft'))
+                        .fontColor(this.themePrimary)
+                        .backgroundColor(this.themePrimarySoft)
                         .onClick(() => this.handleTriggerNow(rule))
 
                       Button('删除')
@@ -547,7 +576,7 @@ export struct RecurringManageSheet {
                 .borderRadius(14)
                 .backgroundColor($r('app.color.bg_input'))
               }, (rule: RecurringRuleItem) =>
-                `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.amount}_${rule.title}_${this.currencySymbol}`
+                `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.amount}_${rule.title}_${this.currencySymbol}_${this.themePrimary}`
               )
             }
             .width('100%')

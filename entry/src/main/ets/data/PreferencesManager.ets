@@ -2,6 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
+import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
 import { Logger } from '../common/utils/Logger';
 
 const PREFS_NAME: string = 'jiyibi_ledger_prefs';
@@ -13,6 +15,8 @@ const KEY_APP_LOCK_PREF: string = 'app_lock_enabled';
 const KEY_ACTIVE_FORM_IDS: string = 'active_form_ids';
 const KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
 const KEY_USER_CATEGORY_NOTES: string = 'user_category_notes_json';
+const KEY_THEME_PALETTE_PREF: string = 'theme_palette_id';
+const KEY_THEME_APPEARANCE_PREF: string = 'theme_appearance_mode';
 
 interface UserCategoryNoteBucket {
   categoryId: number;
@@ -43,14 +47,58 @@ export class PreferencesManager {
       const hideAmount: boolean = await this.getHideAmount();
       const currencySymbol: string = await this.getCurrencySymbol();
       const appLockEnabled: boolean = await this.getAppLockEnabled();
+      const themePalette: string = await this.getThemePalette();
+      const appearanceMode: string = await this.getAppearanceMode();
+      const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, hideAmount);
       AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
+      ThemeRuntimeHelper.applyTheme(context, themePalette, appearanceMode, systemIsDark);
       Logger.info('PreferencesManager', 'Preferences initialized');
     } catch (err) {
       const error: BusinessError = err as BusinessError;
       Logger.error('PreferencesManager', `Init failed: code=${error.code}, msg=${error.message}`);
     }
+  }
+
+  public async getThemePalette(): Promise<string> {
+    if (this.pref === null) {
+      return ThemePaletteId.EMERALD;
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_THEME_PALETTE_PREF, ThemePaletteId.EMERALD);
+    return typeof val === 'string' ? ThemeManager.normalizePaletteId(val) : ThemePaletteId.EMERALD;
+  }
+
+  public async setThemePalette(paletteId: string, context?: common.Context): Promise<void> {
+    const normalized: string = ThemeManager.normalizePaletteId(paletteId);
+    const appearanceMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
+    const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
+    ThemeRuntimeHelper.applyTheme(context, normalized, appearanceMode, systemIsDark);
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_THEME_PALETTE_PREF, normalized);
+    await this.pref.flush();
+  }
+
+  public async getAppearanceMode(): Promise<string> {
+    if (this.pref === null) {
+      return AppearanceMode.SYSTEM;
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_THEME_APPEARANCE_PREF, AppearanceMode.SYSTEM);
+    return typeof val === 'string' ? ThemeManager.normalizeAppearanceMode(val) : AppearanceMode.SYSTEM;
+  }
+
+  public async setAppearanceMode(mode: string, context?: common.Context): Promise<void> {
+    const normalized: string = ThemeManager.normalizeAppearanceMode(mode);
+    const paletteId: string = AppStorage.get<string>(AppConstants.KEY_THEME_PALETTE) ?? ThemePaletteId.EMERALD;
+    const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
+    ThemeRuntimeHelper.applyTheme(context, paletteId, normalized, systemIsDark);
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_THEME_APPEARANCE_PREF, normalized);
+    await this.pref.flush();
   }
 
   public async getHideAmount(): Promise<boolean> {

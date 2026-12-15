@@ -2,12 +2,14 @@ import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { CalculatorUtils } from '../common/utils/CalculatorUtils';
 import { DateUtils } from '../common/utils/DateUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 import { AccountItem } from '../model/AccountModel';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 import { CategoryManageSheet } from './CategoryManageSheet';
 import { DateTimeGridPickerModal } from './DateTimeGridPickerModal';
 
@@ -24,6 +26,8 @@ export struct QuickRecordSheet {
   onSaved: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   @State currentType: TransactionType = TransactionType.EXPENSE;
   @State amountExpr: string = '0';
@@ -417,7 +421,7 @@ export struct QuickRecordSheet {
       .borderRadius(12)
       .fontSize(isOperator ? 20 : 19)
       .fontWeight(FontWeight.Medium)
-      .fontColor(isOperator ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+      .fontColor(isOperator ? this.themePrimary : $r('app.color.text_primary'))
       .backgroundColor($r('app.color.keypad_btn'))
       .onClick(() => this.handleKeypadInput(key))
   }
@@ -446,10 +450,10 @@ export struct QuickRecordSheet {
           Text('再记一笔')
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.brand_primary'))
+            .fontColor(this.themePrimary)
             .padding({ left: 10, right: 10, top: 6, bottom: 6 })
             .borderRadius(14)
-            .backgroundColor($r('app.color.brand_primary_soft'))
+            .backgroundColor(this.themePrimarySoft)
             .onClick(() => {
               this.handlePrimarySubmit(true);
             })
@@ -506,7 +510,13 @@ export struct QuickRecordSheet {
                     ForEach(rowIndices, (accIdx: number, cIdx: number) => {
                       if (accIdx >= 0 && accIdx < this.accounts.length) {
                         Row({ space: 5 }) {
-                          Text(this.accounts[accIdx].icon).fontSize(14)
+                          AppIcon({
+                            icon: this.accounts[accIdx].icon,
+                            iconSize: 15,
+                            tintColor: this.selectedAccountId === this.accounts[accIdx].id
+                              ? Color.White
+                              : this.accounts[accIdx].color
+                          })
                           Text(this.accounts[accIdx].name)
                             .fontSize(12)
                             .fontWeight(
@@ -587,7 +597,13 @@ export struct QuickRecordSheet {
                     ForEach(rowIndices, (accIdx: number, cIdx: number) => {
                       if (accIdx >= 0 && accIdx < this.accounts.length) {
                         Row({ space: 5 }) {
-                          Text(this.accounts[accIdx].icon).fontSize(14)
+                          AppIcon({
+                            icon: this.accounts[accIdx].icon,
+                            iconSize: 15,
+                            tintColor: this.selectedToAccountId === this.accounts[accIdx].id
+                              ? Color.White
+                              : this.accounts[accIdx].color
+                          })
                           Text(this.accounts[accIdx].name)
                             .fontSize(12)
                             .fontWeight(
@@ -611,13 +627,13 @@ export struct QuickRecordSheet {
                         .alignItems(VerticalAlign.Center)
                         .backgroundColor(
                           this.selectedToAccountId === this.accounts[accIdx].id
-                            ? $r('app.color.brand_primary')
+                            ? this.themePrimary
                             : $r('app.color.bg_input')
                         )
                         .border({
                           width: 1,
                           color: this.selectedToAccountId === this.accounts[accIdx].id
-                            ? $r('app.color.brand_primary')
+                            ? this.themePrimary
                             : $r('app.color.divider')
                         })
                         .onClick(() => {
@@ -633,7 +649,7 @@ export struct QuickRecordSheet {
                     }, (accIdx: number, cIdx: number) => {
                       if (accIdx >= 0 && accIdx < this.accounts.length) {
                         const acc: AccountItem = this.accounts[accIdx];
-                        return `dst_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedToAccountId === acc.id}`;
+                        return `dst_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedToAccountId === acc.id}_${this.themePrimary}`;
                       }
                       return `dst_empty_${rIdx}_${cIdx}`;
                     })
@@ -669,8 +685,13 @@ export struct QuickRecordSheet {
                               ? this.getActiveCategories()[slotIdx].color
                               : $r('app.color.bg_input')
                           )
-                        Text(this.getActiveCategories()[slotIdx].icon)
-                          .fontSize(19)
+                        AppIcon({
+                          icon: this.getActiveCategories()[slotIdx].icon,
+                          iconSize: 20,
+                          tintColor: this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                            ? Color.White
+                            : this.getActiveCategories()[slotIdx].color
+                        })
                       }
 
                       Text(this.getActiveCategories()[slotIdx].name)
@@ -709,8 +730,11 @@ export struct QuickRecordSheet {
                           .width(42)
                           .height(42)
                           .fill($r('app.color.bg_input'))
-                        Text('⚙️')
-                          .fontSize(18)
+                        AppIcon({
+                          icon: IconRegistry.UI_SETTINGS,
+                          iconSize: 19,
+                          tintColor: $r('app.color.text_secondary')
+                        })
                       }
 
                       Text('管理')
@@ -761,7 +785,13 @@ export struct QuickRecordSheet {
               ForEach(rowIndices, (accIdx: number, cIdx: number) => {
                 if (accIdx >= 0 && accIdx < this.accounts.length) {
                   Row({ space: 5 }) {
-                    Text(this.accounts[accIdx].icon).fontSize(14)
+                    AppIcon({
+                      icon: this.accounts[accIdx].icon,
+                      iconSize: 15,
+                      tintColor: this.selectedAccountId === this.accounts[accIdx].id
+                        ? Color.White
+                        : this.accounts[accIdx].color
+                    })
                     Text(this.accounts[accIdx].name)
                       .fontSize(12)
                       .fontWeight(
@@ -785,13 +815,13 @@ export struct QuickRecordSheet {
                   .alignItems(VerticalAlign.Center)
                   .backgroundColor(
                     this.selectedAccountId === this.accounts[accIdx].id
-                      ? $r('app.color.brand_primary')
+                      ? this.themePrimary
                       : $r('app.color.bg_input')
                   )
                   .border({
                     width: 1,
                     color: this.selectedAccountId === this.accounts[accIdx].id
-                      ? $r('app.color.brand_primary')
+                      ? this.themePrimary
                       : $r('app.color.divider')
                   })
                   .onClick(() => {
@@ -807,7 +837,7 @@ export struct QuickRecordSheet {
               }, (accIdx: number, cIdx: number) => {
                 if (accIdx >= 0 && accIdx < this.accounts.length) {
                   const acc: AccountItem = this.accounts[accIdx];
-                  return `quick_acc_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedAccountId === acc.id}`;
+                  return `quick_acc_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedAccountId === acc.id}_${this.themePrimary}`;
                 }
                 return `quick_acc_empty_${rIdx}_${cIdx}`;
               })
@@ -823,7 +853,11 @@ export struct QuickRecordSheet {
       Row() {
         Row() {
           Row({ space: 6 }) {
-            Text('📅').fontSize(13)
+            AppIcon({
+              icon: IconRegistry.UI_CALENDAR,
+              iconSize: 15,
+              tintColor: this.themePrimary
+            })
             Text('记账时间')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
@@ -835,9 +869,11 @@ export struct QuickRecordSheet {
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
-            Text('▾')
-              .fontSize(11)
-              .fontColor($r('app.color.brand_primary'))
+            AppIcon({
+              icon: IconRegistry.UI_ARROW_DOWN,
+              iconSize: 14,
+              tintColor: this.themePrimary
+            })
           }
           .alignItems(VerticalAlign.Center)
         }
@@ -878,15 +914,17 @@ export struct QuickRecordSheet {
             Text('历史')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.brand_primary'))
-            Text('▾')
-              .fontSize(10)
-              .fontColor($r('app.color.brand_primary'))
+              .fontColor(this.themePrimary)
+            AppIcon({
+              icon: IconRegistry.UI_ARROW_DOWN,
+              iconSize: 12,
+              tintColor: this.themePrimary
+            })
           }
           .height(36)
-          .padding({ left: 10, right: 10 })
+          .padding({ left: 10, right: 8 })
           .borderRadius(10)
-          .backgroundColor($r('app.color.brand_primary_soft'))
+          .backgroundColor(this.themePrimarySoft)
           .alignItems(VerticalAlign.Center)
           .onClick(() => this.openNoteHistoryModal())
         }
@@ -999,17 +1037,20 @@ export struct QuickRecordSheet {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-              Text('✕')
-                .fontSize(14)
-                .fontColor($r('app.color.text_tertiary'))
-                .width(26)
-                .height(26)
-                .textAlign(TextAlign.Center)
-                .borderRadius(13)
-                .backgroundColor($r('app.color.bg_input'))
-                .onClick(() => {
-                  this.showNoteHistoryModal = false;
+              Stack({ alignContent: Alignment.Center }) {
+                Circle()
+                  .width(26)
+                  .height(26)
+                  .fill($r('app.color.bg_input'))
+                AppIcon({
+                  icon: IconRegistry.UI_CLOSE,
+                  iconSize: 14,
+                  tintColor: $r('app.color.text_tertiary')
                 })
+              }
+              .onClick(() => {
+                this.showNoteHistoryModal = false;
+              })
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
@@ -1025,7 +1066,7 @@ export struct QuickRecordSheet {
                     Text(noteItem)
                       .fontSize(14)
                       .fontWeight(this.noteText === noteItem ? FontWeight.Bold : FontWeight.Normal)
-                      .fontColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+                      .fontColor(this.noteText === noteItem ? this.themePrimary : $r('app.color.text_primary'))
                       .layoutWeight(1)
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1036,12 +1077,17 @@ export struct QuickRecordSheet {
                         this.showNoteHistoryModal = false;
                       })
 
-                    Text('✕')
-                      .fontSize(12)
-                      .fontColor($r('app.color.text_tertiary'))
+                    Row() {
+                      AppIcon({
+                        icon: IconRegistry.UI_CLOSE,
+                        iconSize: 13,
+                        tintColor: $r('app.color.text_tertiary')
+                      })
+                    }
                       .width(24)
                       .height(24)
-                      .textAlign(TextAlign.Center)
+                      .justifyContent(FlexAlign.Center)
+                      .alignItems(VerticalAlign.Center)
                       .borderRadius(12)
                       .backgroundColor($r('app.color.bg_card'))
                       .onClick(() => {
@@ -1052,7 +1098,7 @@ export struct QuickRecordSheet {
                   .padding({ left: 12, right: 10 })
                   .borderRadius(10)
                   .backgroundColor(
-                    this.noteText === noteItem ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input')
+                    this.noteText === noteItem ? this.themePrimarySoft : $r('app.color.bg_input')
                   )
                   .alignItems(VerticalAlign.Center)
                 }, (noteItem: string) => `hist_${this.currentType}_${this.selectedCategoryId}_${noteItem}_${this.noteText === noteItem}`)

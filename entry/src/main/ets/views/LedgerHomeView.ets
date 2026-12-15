@@ -2,6 +2,8 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from '../components/AppIcon';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { LedgerCalendarView } from '../components/LedgerCalendarView';
 import { PeriodGridPickerModal } from '../components/PeriodGridPickerModal';
@@ -31,6 +33,11 @@ export struct LedgerHomeView {
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_OPEN_CALENDAR_TRIGGER) @Watch('onOpenCalendarTriggerChange') openCalendarTrigger: number = 0;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
 
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
@@ -274,7 +281,7 @@ export struct LedgerHomeView {
       .padding({ left: 10, right: 10, top: 6, bottom: 6 })
       .borderRadius(14)
       .backgroundColor(
-        this.selectedTypeFilter === filterVal ? $r('app.color.brand_primary') : $r('app.color.bg_card')
+        this.selectedTypeFilter === filterVal ? this.themePrimary : $r('app.color.bg_card')
       )
       .onClick(() => {
         this.selectedTypeFilter = filterVal;
@@ -376,11 +383,17 @@ export struct LedgerHomeView {
             .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
-          Text(this.hideAmount ? '🙈' : '👁')
-            .fontSize(15)
-            .padding({ left: 4, right: 4, top: 2, bottom: 2 })
-            .onClick(() => this.toggleHideAmount())
+          Row() {
+            AppIcon({
+              icon: this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
+              iconSize: 17,
+              tintColor: '#E4FFFFFF'
+            })
+          }
+          .padding({ left: 4, right: 4, top: 2, bottom: 2 })
+          .onClick(() => this.toggleHideAmount())
         }
+        .alignItems(VerticalAlign.Center)
 
         Row({ space: 6 }) {
           if (!this.isCurrentMonth()) {
@@ -395,36 +408,46 @@ export struct LedgerHomeView {
           }
 
           Row({ space: 4 }) {
-            Text('‹')
-              .fontSize(20)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#E6F6F1')
-              .width(26)
-              .height(28)
-              .textAlign(TextAlign.Center)
-              .onClick(() => this.shiftMonth(-1))
+            Row() {
+              AppIcon({
+                icon: IconRegistry.UI_ARROW_LEFT,
+                iconSize: 18,
+                tintColor: '#E8FFFFFF'
+              })
+            }
+            .width(26)
+            .height(28)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => this.shiftMonth(-1))
 
             Row({ space: 3 }) {
               Text(DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth))
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Color.White)
-              Text('▾')
-                .fontSize(11)
-                .fontColor('#D1FAE5')
+              AppIcon({
+                icon: IconRegistry.UI_ARROW_DOWN,
+                iconSize: 14,
+                tintColor: '#E4FFFFFF'
+              })
             }
             .padding({ left: 4, right: 4, top: 4, bottom: 4 })
             .alignItems(VerticalAlign.Center)
             .onClick(() => this.openMonthPicker())
 
-            Text('›')
-              .fontSize(20)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#E6F6F1')
-              .width(26)
-              .height(28)
-              .textAlign(TextAlign.Center)
-              .onClick(() => this.shiftMonth(1))
+            Row() {
+              AppIcon({
+                icon: IconRegistry.UI_ARROW_RIGHT,
+                iconSize: 18,
+                tintColor: '#E8FFFFFF'
+              })
+            }
+            .width(26)
+            .height(28)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => this.shiftMonth(1))
           }
           .padding({ left: 4, right: 4, top: 1, bottom: 1 })
           .borderRadius(16)
@@ -437,7 +460,7 @@ export struct LedgerHomeView {
       .justifyContent(FlexAlign.SpaceBetween)
       .alignItems(VerticalAlign.Center)
       .padding({ left: 20, right: 20, top: this.topSafeVp + 8, bottom: 10 })
-      .backgroundColor('#0B8769')
+      .backgroundColor(this.themeGradStart)
       .zIndex(10)
       .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
         height: SheetSize.LARGE,
@@ -451,12 +474,12 @@ export struct LedgerHomeView {
         // 头部汇总区 + 预算卡 + 搜索与类型筛选栏
         ListItem() {
           Column() {
-            // 无缝衔接的月度收支汇总区
+            // 无缝衔接的月度收支汇总区（随主题色与系统时段渐变）
             Column({ space: 12 }) {
               Column({ space: 4 }) {
                 Text('本月支出')
                   .fontSize(12)
-                  .fontColor('#D1FAE5')
+                  .fontColor('#D8FFFFFF')
                 Text(FormatUtils.formatCurrency(this.monthlyExpense, this.currencySymbol, this.hideAmount))
                   .fontSize(30)
                   .fontWeight(FontWeight.Bold)
@@ -471,7 +494,7 @@ export struct LedgerHomeView {
                 Column({ space: 2 }) {
                   Text('本月收入')
                     .fontSize(11)
-                    .fontColor('#D1FAE5')
+                    .fontColor('#D8FFFFFF')
                   Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
@@ -483,7 +506,7 @@ export struct LedgerHomeView {
                 Column({ space: 2 }) {
                   Text('本月结余')
                     .fontSize(11)
-                    .fontColor('#D1FAE5')
+                    .fontColor('#D8FFFFFF')
                   Text(
                     FormatUtils.formatCurrency(
                       FormatUtils.roundCurrency(this.monthlyIncome - this.monthlyExpense),
@@ -504,7 +527,7 @@ export struct LedgerHomeView {
             .padding({ left: 20, right: 20, top: 4, bottom: 20 })
             .linearGradient({
               direction: GradientDirection.Bottom,
-              colors: [['#0B8769', 0.0], ['#12B588', 1.0]]
+              colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.52], [this.themeGradEnd, 1.0]]
             })
             .borderRadius({ bottomLeft: 24, bottomRight: 24 })
             .zIndex(1)
@@ -514,12 +537,17 @@ export struct LedgerHomeView {
               Column({ space: 8 }) {
                 Row() {
                   Row({ space: 6 }) {
-                    Text('🎯').fontSize(15)
+                    AppIcon({
+                      icon: IconRegistry.UI_BUDGET,
+                      iconSize: 16,
+                      tintColor: this.themePrimary
+                    })
                     Text('月度预算')
                       .fontSize(14)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
                   }
+                  .alignItems(VerticalAlign.Center)
 
                   if (this.budgetProgress.budgetAmount > 0) {
                     Text(
@@ -532,12 +560,12 @@ export struct LedgerHomeView {
                       .fontColor(
                         this.budgetProgress.isOverBudget
                           ? $r('app.color.expense_color')
-                          : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : $r('app.color.brand_primary'))
+                          : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
                       )
                   } else {
                     Text('未设置 · 点击配置 ›')
                       .fontSize(12)
-                      .fontColor($r('app.color.brand_primary'))
+                      .fontColor(this.themePrimary)
                   }
                 }
                 .width('100%')
@@ -554,7 +582,7 @@ export struct LedgerHomeView {
                     .color(
                       this.budgetProgress.isOverBudget
                         ? $r('app.color.expense_color')
-                        : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : $r('app.color.brand_primary'))
+                        : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
                     )
                     .backgroundColor($r('app.color.divider'))
 
@@ -593,24 +621,36 @@ export struct LedgerHomeView {
             // 搜索与类型筛选栏
             Column({ space: 8 }) {
               Row({ space: 8 }) {
-                TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
-                  .layoutWeight(1)
-                  .height(36)
-                  .fontSize(13)
-                  .borderRadius(18)
-                  .backgroundColor($r('app.color.bg_card'))
-                  .fontColor($r('app.color.text_primary'))
-                  .placeholderColor($r('app.color.text_tertiary'))
-                  .padding({ left: 14, right: 14 })
-                  .onChange((val: string) => {
-                    this.searchKeyword = val;
-                    this.scheduleSearchReload();
+                Row({ space: 6 }) {
+                  AppIcon({
+                    icon: IconRegistry.UI_SEARCH,
+                    iconSize: 15,
+                    tintColor: $r('app.color.text_tertiary')
                   })
+                  TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
+                    .layoutWeight(1)
+                    .height(36)
+                    .fontSize(13)
+                    .backgroundColor(Color.Transparent)
+                    .fontColor($r('app.color.text_primary'))
+                    .placeholderColor($r('app.color.text_tertiary'))
+                    .padding({ left: 2, right: 6 })
+                    .onChange((val: string) => {
+                      this.searchKeyword = val;
+                      this.scheduleSearchReload();
+                    })
+                }
+                .layoutWeight(1)
+                .height(36)
+                .padding({ left: 12, right: 8 })
+                .borderRadius(18)
+                .backgroundColor($r('app.color.bg_card'))
+                .alignItems(VerticalAlign.Center)
 
                 if (this.searchKeyword.length > 0) {
                   Text('清空')
                     .fontSize(12)
-                    .fontColor($r('app.color.brand_primary'))
+                    .fontColor(this.themePrimary)
                     .padding({ left: 4, right: 4 })
                     .onClick(() => {
                       this.searchKeyword = '';
@@ -619,6 +659,7 @@ export struct LedgerHomeView {
                 }
               }
               .width('100%')
+              .alignItems(VerticalAlign.Center)
 
               Row() {
                 Row({ space: 6 }) {
@@ -629,40 +670,56 @@ export struct LedgerHomeView {
                 }
 
                 Row({ space: 2 }) {
-                  Text('列表')
-                    .fontSize(11)
-                    .fontWeight(!this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
-                    .fontColor(!this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
-                    .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-                    .borderRadius(12)
-                    .backgroundColor(!this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
-                    .animation({ duration: 180, curve: Curve.EaseOut })
-                    .onClick(() => {
-                      if (this.isCalendarMode) {
-                        this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-                          this.isCalendarMode = false;
-                          this.selectedDateKey = '';
-                        });
-                        this.reloadData();
-                      }
+                  Row({ space: 3 }) {
+                    AppIcon({
+                      icon: IconRegistry.UI_LIST,
+                      iconSize: 12,
+                      tintColor: !this.isCalendarMode ? Color.White : $r('app.color.text_secondary')
                     })
+                    Text('列表')
+                      .fontSize(11)
+                      .fontWeight(!this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
+                      .fontColor(!this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
+                  }
+                  .padding({ left: 8, right: 9, top: 5, bottom: 5 })
+                  .borderRadius(12)
+                  .backgroundColor(!this.isCalendarMode ? this.themePrimary : Color.Transparent)
+                  .alignItems(VerticalAlign.Center)
+                  .animation({ duration: 180, curve: Curve.EaseOut })
+                  .onClick(() => {
+                    if (this.isCalendarMode) {
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                        this.isCalendarMode = false;
+                        this.selectedDateKey = '';
+                      });
+                      this.reloadData();
+                    }
+                  })
 
-                  Text('日历')
-                    .fontSize(11)
-                    .fontWeight(this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
-                    .fontColor(this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
-                    .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-                    .borderRadius(12)
-                    .backgroundColor(this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
-                    .animation({ duration: 180, curve: Curve.EaseOut })
-                    .onClick(() => {
-                      if (!this.isCalendarMode) {
-                        this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-                          this.isCalendarMode = true;
-                        });
-                        this.reloadData();
-                      }
+                  Row({ space: 3 }) {
+                    AppIcon({
+                      icon: IconRegistry.UI_CALENDAR,
+                      iconSize: 12,
+                      tintColor: this.isCalendarMode ? Color.White : $r('app.color.text_secondary')
                     })
+                    Text('日历')
+                      .fontSize(11)
+                      .fontWeight(this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
+                      .fontColor(this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
+                  }
+                  .padding({ left: 8, right: 9, top: 5, bottom: 5 })
+                  .borderRadius(12)
+                  .backgroundColor(this.isCalendarMode ? this.themePrimary : Color.Transparent)
+                  .alignItems(VerticalAlign.Center)
+                  .animation({ duration: 180, curve: Curve.EaseOut })
+                  .onClick(() => {
+                    if (!this.isCalendarMode) {
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                        this.isCalendarMode = true;
+                      });
+                      this.reloadData();
+                    }
+                  })
                 }
                 .padding(2)
                 .borderRadius(14)
@@ -702,9 +759,19 @@ export struct LedgerHomeView {
         if (this.dailyGroups.length === 0) {
           ListItem() {
             Column({ space: 12 }) {
-              Text('📒')
-                .fontSize(44)
-                .margin({ top: this.isCalendarMode ? 12 : 32 })
+              Stack({ alignContent: Alignment.Center }) {
+                Circle()
+                  .width(64)
+                  .height(64)
+                  .fill(this.themePrimarySoft)
+                AppIcon({
+                  icon: IconRegistry.TAB_LEDGER_FILL,
+                  iconSize: 32,
+                  tintColor: this.themePrimary
+                })
+              }
+              .margin({ top: this.isCalendarMode ? 12 : 32 })
+
               Text(
                 this.selectedDateKey.length > 0
                   ? `${this.selectedDateKey} 当日暂无账单`
@@ -726,7 +793,7 @@ export struct LedgerHomeView {
                   .borderRadius(19)
                   .fontSize(13)
                   .fontColor(Color.White)
-                  .backgroundColor($r('app.color.brand_primary'))
+                  .backgroundColor(this.themePrimary)
                   .onClick(() => {
                     this.onRequestQuickRecord(TransactionType.EXPENSE);
                   })
@@ -737,8 +804,8 @@ export struct LedgerHomeView {
                     .padding({ left: 16, right: 16 })
                     .borderRadius(19)
                     .fontSize(13)
-                    .fontColor($r('app.color.brand_primary'))
-                    .backgroundColor($r('app.color.brand_primary_soft'))
+                    .fontColor(this.themePrimary)
+                    .backgroundColor(this.themePrimarySoft)
                     .onClick(() => {
                       this.seedDemoData();
                     })
@@ -762,7 +829,11 @@ export struct LedgerHomeView {
                         .height(40)
                         .fill(tx.categoryColor)
                         .opacity(0.16)
-                      Text(tx.categoryIcon).fontSize(19)
+                      AppIcon({
+                        icon: tx.categoryIcon,
+                        iconSize: 20,
+                        tintColor: tx.categoryColor
+                      })
                     }
 
                     Column({ space: 3 }) {

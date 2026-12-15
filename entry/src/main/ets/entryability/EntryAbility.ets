@@ -1,7 +1,9 @@
-import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
+import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
 import { LedgerRepository } from '../data/LedgerRepository';
@@ -20,18 +22,16 @@ const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回
 
 /**
  * 《记一笔账》主入口 UIAbility
- * 负责初始化本地 RDB 与 Preferences、周期账单自动入账、5 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
+ * 负责初始化本地 RDB 与 Preferences、动态主题配色与系统深浅色联动、周期账单自动入账、5 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
  */
 export default class EntryAbility extends UIAbility {
   private lastBackgroundAt: number = 0;
 
   public onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    try {
-      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
-    } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('EntryAbility', `setColorMode skipped: ${error.message}`);
-    }
+    const initialSystemDark: boolean =
+      this.context.config !== undefined &&
+      this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+
     AppStorage.setOrCreate<number>(AppConstants.KEY_DATA_VERSION, 0);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_DB_READY, false);
     AppStorage.setOrCreate<number>(AppConstants.KEY_TOP_AVOID_PX, 0);
@@ -48,9 +48,27 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
     AppStorage.setOrCreate<number>(AppConstants.KEY_OPEN_CALENDAR_TRIGGER, 0);
     AppStorage.setOrCreate<string>(AppConstants.KEY_OPEN_CALENDAR_DATE, '');
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, initialSystemDark);
+    ThemeManager.publishToAppStorage(
+      ThemeManager.resolve(ThemePaletteId.EMERALD, AppearanceMode.SYSTEM, initialSystemDark)
+    );
 
     this.handleCardRouterWant(want);
     Logger.info('EntryAbility', `onCreate want=${want.abilityName ?? ''} reason=${launchParam.launchReason}`);
+  }
+
+  public onConfigurationUpdate(newConfig: Configuration): void {
+    if (newConfig.colorMode !== undefined &&
+      newConfig.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
+      const currentMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
+      if (currentMode === AppearanceMode.SYSTEM) {
+        const isDark: boolean = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+        ThemeRuntimeHelper.onSystemColorModeChanged(this.context, isDark);
+        if (RdbHelper.getInstance().isReady()) {
+          FormSyncManager.syncAllWidgets();
+        }
+      }
+    }
   }
 
   public onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -91,6 +109,16 @@ export default class EntryAbility extends UIAbility {
 
   public onForeground(): void {
     Logger.info('EntryAbility', 'onForeground');
+    const currentMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
+    if (currentMode === AppearanceMode.SYSTEM &&
+      this.context.config !== undefined &&
+      this.context.config.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
+      const liveSystemDark: boolean =
+        this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, liveSystemDark);
+    }
+    ThemeRuntimeHelper.refreshForCurrentTime(this.context);
+
     const suppress: boolean = AppStorage.get<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK) ?? false;
     if (suppress) {
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);

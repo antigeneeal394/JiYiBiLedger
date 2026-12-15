@@ -34,7 +34,7 @@ export class TransactionItem {
 
   // 关联展示字段（由 Repository 填充）
   public categoryName: string = '未分类';
-  public categoryIcon: string = '🧾';
+  public categoryIcon: string = 'ic_cat_bill';
   public categoryColor: string = '#64748B';
   public accountName: string = '默认账户';
   public toAccountName: string = '';

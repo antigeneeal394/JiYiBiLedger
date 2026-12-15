@@ -43,7 +43,7 @@ export class RecurringRuleItem {
 
   // 关联展示字段
   public categoryName: string = '未分类';
-  public categoryIcon: string = '🔁';
+  public categoryIcon: string = 'ic_ui_recurring';
   public categoryColor: string = '#0F9D7A';
   public accountName: string = '默认账户';
   public toAccountName: string = '';
@@ -92,28 +92,28 @@ export class WidgetSummaryData {
   public totalLiabilitiesText: string = '¥0.00';
   public accountCount: number = 0;
   public acc1Name: string = '';
-  public acc1Icon: string = '💳';
+  public acc1Icon: string = 'ic_acc_credit';
   public acc1Balance: string = '';
   public acc2Name: string = '';
-  public acc2Icon: string = '💳';
+  public acc2Icon: string = 'ic_acc_credit';
   public acc2Balance: string = '';
   public acc3Name: string = '';
-  public acc3Icon: string = '💳';
+  public acc3Icon: string = 'ic_acc_credit';
   public acc3Balance: string = '';
 
   // 统计 Top 3 消费分类卡片字段
   public top1Name: string = '';
-  public top1Icon: string = '🍜';
+  public top1Icon: string = 'ic_cat_food';
   public top1Color: string = '#0F9D7A';
   public top1Amount: string = '';
   public top1Percent: number = 0;
   public top2Name: string = '';
-  public top2Icon: string = '🚇';
+  public top2Icon: string = 'ic_cat_transport';
   public top2Color: string = '#2563EB';
   public top2Amount: string = '';
   public top2Percent: number = 0;
   public top3Name: string = '';
-  public top3Icon: string = '🛒';
+  public top3Icon: string = 'ic_cat_shopping';
   public top3Color: string = '#EC4899';
   public top3Amount: string = '';
   public top3Percent: number = 0;
@@ -123,4 +123,12 @@ export class WidgetSummaryData {
   public calActiveDays: number = 0;
   public calCells: string[] = [];
   public calWeekCells: string[] = [];
+
+  // 动态主题配色同步字段（随用户主题与系统时间/深浅色联动）
+  public themePrimary: string = '#0F9D7A';
+  public themePrimarySoft: string = '#E6F6F1';
+  public themeGradStart: string = '#0A7E62';
+  public themeGradMid: string = '#0F9D7A';
+  public themeGradEnd: string = '#14B88A';
+  public themeTimeSlotLabel: string = '';
 }

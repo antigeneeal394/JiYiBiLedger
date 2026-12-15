@@ -1,3 +1,7 @@
+import { AppConstants } from '../common/constants/AppConstants';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from './AppIcon';
+
 const MONTH_ROWS: number[][] = [
   [1, 2, 3, 4],
   [5, 6, 7, 8],
@@ -22,6 +26,9 @@ export struct PeriodGridPickerModal {
   @Prop title: string = '选择日期';
   onSelect: (year: number, month: number) => void = () => {};
   onCancel: () => void = () => {};
+
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   @State browsingYear: number = new Date().getFullYear();
   @State showingYearGrid: boolean = false;
@@ -112,21 +119,24 @@ export struct PeriodGridPickerModal {
                 Text(this.isYearOnly ? '今年' : '本月')
                   .fontSize(12)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.brand_primary'))
+                  .fontColor(this.themePrimary)
                   .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                   .borderRadius(12)
-                  .backgroundColor($r('app.color.brand_primary_soft'))
+                  .backgroundColor(this.themePrimarySoft)
                   .onClick(() => this.handlePickCurrent())
 
-                Text('✕')
-                  .fontSize(15)
-                  .fontColor($r('app.color.text_tertiary'))
-                  .width(26)
-                  .height(26)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(13)
-                  .backgroundColor($r('app.color.bg_input'))
-                  .onClick(() => this.onCancel())
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(26)
+                    .height(26)
+                    .fill($r('app.color.bg_input'))
+                  AppIcon({
+                    icon: IconRegistry.UI_CLOSE,
+                    iconSize: 14,
+                    tintColor: $r('app.color.text_tertiary')
+                  })
+                }
+                .onClick(() => this.onCancel())
               }
               .alignItems(VerticalAlign.Center)
             }
@@ -137,32 +147,36 @@ export struct PeriodGridPickerModal {
             if (this.showingYearGrid) {
               // 年份区间翻页栏
               Row() {
-                Text('‹')
-                  .fontSize(22)
-                  .fontColor(this.yearGridStart > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
-                  .width(34)
-                  .height(34)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.bg_input'))
-                  .onClick(() => this.shiftYearPage(-1))
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(34)
+                    .height(34)
+                    .fill($r('app.color.bg_input'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_LEFT,
+                    iconSize: 18,
+                    tintColor: this.yearGridStart > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+                  })
+                }
+                .onClick(() => this.shiftYearPage(-1))
 
                 Text(`${this.yearGridStart}年 - ${this.yearGridStart + 11}年`)
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
 
-                Text('›')
-                  .fontSize(22)
-                  .fontColor(
-                    this.yearGridStart + 11 < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
-                  )
-                  .width(34)
-                  .height(34)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.bg_input'))
-                  .onClick(() => this.shiftYearPage(1))
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(34)
+                    .height(34)
+                    .fill($r('app.color.bg_input'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_RIGHT,
+                    iconSize: 18,
+                    tintColor: this.yearGridStart + 11 < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+                  })
+                }
+                .onClick(() => this.shiftYearPage(1))
               }
               .width('100%')
               .justifyContent(FlexAlign.SpaceBetween)
@@ -183,13 +197,13 @@ export struct PeriodGridPickerModal {
                             this.isSelectedYear(this.yearGridStart + offset)
                               ? Color.White
                               : (this.yearGridStart + offset === this.nowYear
-                                ? $r('app.color.brand_primary')
+                                ? this.themePrimary
                                 : $r('app.color.text_primary'))
                           )
                         if (this.yearGridStart + offset === this.nowYear && !this.isSelectedYear(this.yearGridStart + offset)) {
                           Text('今年')
                             .fontSize(9)
-                            .fontColor($r('app.color.brand_primary'))
+                            .fontColor(this.themePrimary)
                         }
                       }
                       .layoutWeight(1)
@@ -199,19 +213,19 @@ export struct PeriodGridPickerModal {
                       .alignItems(HorizontalAlign.Center)
                       .backgroundColor(
                         this.isSelectedYear(this.yearGridStart + offset)
-                          ? $r('app.color.brand_primary')
+                          ? this.themePrimary
                           : (this.yearGridStart + offset === this.nowYear
-                            ? $r('app.color.brand_primary_soft')
+                            ? this.themePrimarySoft
                             : $r('app.color.bg_input'))
                       )
                       .onClick(() => this.handlePickYear(this.yearGridStart + offset))
                     }, (offset: number) =>
-                      `yr_${this.yearGridStart + offset}_${this.isSelectedYear(this.yearGridStart + offset)}`
+                      `yr_${this.yearGridStart + offset}_${this.isSelectedYear(this.yearGridStart + offset)}_${this.themePrimary}`
                     )
                   }
                   .width('100%')
                 }, (rowOffsets: number[], rowIdx: number) =>
-                  `yr_row_${rowIdx}_${this.yearGridStart}_${this.browsingYear}_${this.initialYear}`
+                  `yr_row_${rowIdx}_${this.yearGridStart}_${this.browsingYear}_${this.initialYear}_${this.themePrimary}`
                 )
               }
               .width('100%')
@@ -220,7 +234,7 @@ export struct PeriodGridPickerModal {
                 Text(`返回选择 ${this.browsingYear}年 月份`)
                   .fontSize(13)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.brand_primary'))
+                  .fontColor(this.themePrimary)
                   .padding({ top: 4, bottom: 2 })
                   .onClick(() => {
                     this.showingYearGrid = false;
@@ -229,26 +243,31 @@ export struct PeriodGridPickerModal {
             } else {
               // 月份模式：顶部年份步进（点击中间年份可快速切到年份宫格）
               Row() {
-                Text('‹')
-                  .fontSize(22)
-                  .fontColor(this.browsingYear > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
-                  .width(34)
-                  .height(34)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.bg_input'))
-                  .onClick(() => this.shiftBrowsingYear(-1))
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(34)
+                    .height(34)
+                    .fill($r('app.color.bg_input'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_LEFT,
+                    iconSize: 18,
+                    tintColor: this.browsingYear > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+                  })
+                }
+                .onClick(() => this.shiftBrowsingYear(-1))
 
                 Row({ space: 4 }) {
                   Text(`${this.browsingYear}年`)
                     .fontSize(16)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
-                  Text('▾')
-                    .fontSize(11)
-                    .fontColor($r('app.color.brand_primary'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_DOWN,
+                    iconSize: 14,
+                    tintColor: this.themePrimary
+                  })
                 }
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                .padding({ left: 12, right: 10, top: 6, bottom: 6 })
                 .borderRadius(14)
                 .backgroundColor($r('app.color.bg_input'))
                 .alignItems(VerticalAlign.Center)
@@ -257,15 +276,18 @@ export struct PeriodGridPickerModal {
                   this.showingYearGrid = true;
                 })
 
-                Text('›')
-                  .fontSize(22)
-                  .fontColor(this.browsingYear < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary'))
-                  .width(34)
-                  .height(34)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(17)
-                  .backgroundColor($r('app.color.bg_input'))
-                  .onClick(() => this.shiftBrowsingYear(1))
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(34)
+                    .height(34)
+                    .fill($r('app.color.bg_input'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_RIGHT,
+                    iconSize: 18,
+                    tintColor: this.browsingYear < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+                  })
+                }
+                .onClick(() => this.shiftBrowsingYear(1))
               }
               .width('100%')
               .justifyContent(FlexAlign.SpaceBetween)
@@ -283,12 +305,12 @@ export struct PeriodGridPickerModal {
                           .fontColor(
                             this.isSelectedMonth(m)
                               ? Color.White
-                              : (this.isTodayMonth(m) ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+                              : (this.isTodayMonth(m) ? this.themePrimary : $r('app.color.text_primary'))
                           )
                         if (this.isTodayMonth(m) && !this.isSelectedMonth(m)) {
                           Text('本月')
                             .fontSize(9)
-                            .fontColor($r('app.color.brand_primary'))
+                            .fontColor(this.themePrimary)
                         }
                       }
                       .layoutWeight(1)
@@ -298,19 +320,19 @@ export struct PeriodGridPickerModal {
                       .alignItems(HorizontalAlign.Center)
                       .backgroundColor(
                         this.isSelectedMonth(m)
-                          ? $r('app.color.brand_primary')
-                          : (this.isTodayMonth(m) ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input'))
+                          ? this.themePrimary
+                          : (this.isTodayMonth(m) ? this.themePrimarySoft : $r('app.color.bg_input'))
                       )
                       .onClick(() => {
                         this.onSelect(this.browsingYear, m);
                       })
                     }, (m: number) =>
-                      `mo_${this.browsingYear}_${m}_${this.isSelectedMonth(m)}_${this.isTodayMonth(m)}`
+                      `mo_${this.browsingYear}_${m}_${this.isSelectedMonth(m)}_${this.isTodayMonth(m)}_${this.themePrimary}`
                     )
                   }
                   .width('100%')
                 }, (rowMonths: number[], rowIdx: number) =>
-                  `mo_row_${rowIdx}_${this.browsingYear}_${this.initialYear}_${this.initialMonth}`
+                  `mo_row_${rowIdx}_${this.browsingYear}_${this.initialYear}_${this.initialMonth}_${this.themePrimary}`
                 )
               }
               .width('100%')

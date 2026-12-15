@@ -1,9 +1,11 @@
 import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
 import { CategoryItem, CategoryUsageSummary } from '../model/CategoryModel';
 import { TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 
 /**
  * 收支分类管理半模态组件：
@@ -16,6 +18,9 @@ export struct CategoryManageSheet {
   @Prop initialType: TransactionType = TransactionType.EXPENSE;
   onDismiss: () => void = () => {};
 
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+
   @State activeType: TransactionType = TransactionType.EXPENSE;
   @State categories: CategoryItem[] = [];
   @State txCountMap: Map<number, number> = new Map<number, number>();
@@ -23,7 +28,7 @@ export struct CategoryManageSheet {
   // 新增 / 编辑表单状态
   @State editingCategory: CategoryItem | null = null;
   @State inputName: string = '';
-  @State selectedIcon: string = '⭐';
+  @State selectedIcon: string = 'ic_cat_star';
   @State selectedColor: string = '#0F9D7A';
   @State isSubmitting: boolean = false;
 
@@ -69,7 +74,7 @@ export struct CategoryManageSheet {
   private startEditCategory(cat: CategoryItem): void {
     this.editingCategory = cat.clone();
     this.inputName = cat.name;
-    this.selectedIcon = cat.icon;
+    this.selectedIcon = IconRegistry.normalizeKey(cat.icon);
     this.selectedColor = cat.color;
     this.scroller.scrollEdge(Edge.Top);
   }
@@ -77,7 +82,7 @@ export struct CategoryManageSheet {
   private resetForm(): void {
     this.editingCategory = null;
     this.inputName = '';
-    this.selectedIcon = this.activeType === TransactionType.INCOME ? '💰' : '⭐';
+    this.selectedIcon = this.activeType === TransactionType.INCOME ? 'ic_cat_salary' : 'ic_cat_star';
     this.selectedColor = '#0F9D7A';
   }
 
@@ -302,11 +307,13 @@ export struct CategoryManageSheet {
           Text('完成')
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.brand_primary'))
+            .fontColor(this.themePrimary)
+            .padding({ left: 10, right: 4, top: 6, bottom: 6 })
             .onClick(() => this.onDismiss())
         }
         .width('100%')
         .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Center)
         .padding({ left: 20, right: 20, top: 16, bottom: 12 })
 
         // 支出 / 收入切换
@@ -353,7 +360,7 @@ export struct CategoryManageSheet {
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(
-                    this.editingCategory !== null ? $r('app.color.brand_primary') : $r('app.color.text_primary')
+                    this.editingCategory !== null ? this.themePrimary : $r('app.color.text_primary')
                   )
 
                 if (this.editingCategory !== null) {
@@ -394,13 +401,13 @@ export struct CategoryManageSheet {
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Color.White)
-                  .backgroundColor($r('app.color.brand_primary'))
+                  .backgroundColor(this.themePrimary)
                   .enabled(!this.isSubmitting)
                   .onClick(() => this.submitCategory())
               }
               .width('100%')
 
-              // 图标选择行
+              // 矢量图标选择行
               Scroll() {
                 Row({ space: 8 }) {
                   ForEach(AppConstants.CATEGORY_ICONS, (icon: string) => {
@@ -409,7 +416,11 @@ export struct CategoryManageSheet {
                         .width(36)
                         .height(36)
                         .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
-                      Text(icon).fontSize(17)
+                      AppIcon({
+                        icon: icon,
+                        iconSize: 18,
+                        tintColor: this.selectedIcon === icon ? Color.White : $r('app.color.text_secondary')
+                      })
                     }
                     .onClick(() => {
                       this.selectedIcon = icon;
@@ -472,7 +483,11 @@ export struct CategoryManageSheet {
                           .width(36)
                           .height(36)
                           .fill(cat.color)
-                        Text(cat.icon).fontSize(17)
+                        AppIcon({
+                          icon: cat.icon,
+                          iconSize: 18,
+                          tintColor: Color.White
+                        })
                       }
 
                       Column({ space: 2 }) {
@@ -486,10 +501,10 @@ export struct CategoryManageSheet {
                           if (this.editingCategory !== null && this.editingCategory.id === cat.id) {
                             Text('编辑中')
                               .fontSize(10)
-                              .fontColor($r('app.color.brand_primary'))
+                              .fontColor(this.themePrimary)
                               .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                               .borderRadius(6)
-                              .backgroundColor($r('app.color.brand_primary_soft'))
+                              .backgroundColor(this.themePrimarySoft)
                           }
                         }
 
@@ -509,10 +524,10 @@ export struct CategoryManageSheet {
                       Text('编辑')
                         .fontSize(12)
                         .fontWeight(FontWeight.Medium)
-                        .fontColor($r('app.color.brand_primary'))
+                        .fontColor(this.themePrimary)
                         .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                         .borderRadius(10)
-                        .backgroundColor($r('app.color.brand_primary_soft'))
+                        .backgroundColor(this.themePrimarySoft)
                         .onClick(() => this.startEditCategory(cat))
 
                       Text('删除')
@@ -543,7 +558,7 @@ export struct CategoryManageSheet {
                   }
                 }
               }, (cat: CategoryItem) =>
-                `manage_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.getRecordCount(cat.id)}_${this.editingCategory !== null && this.editingCategory.id === cat.id}_${this.categories.length}`
+                `manage_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.getRecordCount(cat.id)}_${this.editingCategory !== null && this.editingCategory.id === cat.id}_${this.categories.length}_${this.themePrimary}`
               )
             }
             .width('100%')
@@ -577,7 +592,17 @@ export struct CategoryManageSheet {
             Scroll() {
               Column({ space: 12 }) {
                 Row({ space: 8 }) {
-                  Text(this.pendingDeleteCat.icon).fontSize(20)
+                  Stack({ alignContent: Alignment.Center }) {
+                    Circle()
+                      .width(30)
+                      .height(30)
+                      .fill(this.pendingDeleteCat.color)
+                    AppIcon({
+                      icon: this.pendingDeleteCat.icon,
+                      iconSize: 16,
+                      tintColor: Color.White
+                    })
+                  }
                   Text(`删除「${this.pendingDeleteCat.name}」`)
                     .fontSize(17)
                     .fontWeight(FontWeight.Bold)
@@ -587,6 +612,7 @@ export struct CategoryManageSheet {
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
                 .width('100%')
+                .alignItems(VerticalAlign.Center)
 
                 Text(`该分类下关联了 ${this.buildUsageDescription()}。是否将这些记录迁移到其他分类后再删除？`)
                   .fontSize(13)
@@ -608,7 +634,13 @@ export struct CategoryManageSheet {
                         ForEach(rowIndices, (candIdx: number, cIdx: number) => {
                           if (candIdx >= 0 && candIdx < this.getMigrationCandidates().length) {
                             Row({ space: 4 }) {
-                              Text(this.getMigrationCandidates()[candIdx].icon).fontSize(13)
+                              AppIcon({
+                                icon: this.getMigrationCandidates()[candIdx].icon,
+                                iconSize: 14,
+                                tintColor: this.migrateTargetId === this.getMigrationCandidates()[candIdx].id
+                                  ? Color.White
+                                  : this.getMigrationCandidates()[candIdx].color
+                              })
                               Text(this.getMigrationCandidates()[candIdx].name)
                                 .fontSize(12)
                                 .fontWeight(
@@ -672,7 +704,7 @@ export struct CategoryManageSheet {
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Color.White)
-                  .backgroundColor($r('app.color.brand_primary'))
+                  .backgroundColor(this.themePrimary)
                   .enabled(!this.isSubmitting && this.migrateTargetId > 0)
                   .onClick(() => {
                     if (this.pendingDeleteCat !== null && this.migrateTargetId > 0) {

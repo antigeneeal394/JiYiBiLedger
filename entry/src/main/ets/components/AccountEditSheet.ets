@@ -1,7 +1,9 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { ACCOUNT_TYPE_LIST, AccountItem, AccountType, AccountTypeMeta } from '../model/AccountModel';
+import { AppIcon } from './AppIcon';
 
 /**
  * 新建 / 编辑账户半模态组件
@@ -11,10 +13,12 @@ export struct AccountEditSheet {
   @Prop editingAccount: AccountItem | null = null;
   onDismiss: () => void = () => {};
 
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+
   @State nameText: string = '';
   @State accountType: AccountType = AccountType.WECHAT;
   @State balanceText: string = '0';
-  @State selectedIcon: string = '💚';
+  @State selectedIcon: string = 'ic_acc_wechat';
   @State selectedColor: string = '#07C160';
   @State includeInNetWorth: boolean = true;
   @State noteText: string = '';
@@ -27,7 +31,7 @@ export struct AccountEditSheet {
       this.nameText = this.editingAccount.name;
       this.accountType = this.editingAccount.accountType;
       this.balanceText = this.editingAccount.balance.toFixed(2);
-      this.selectedIcon = this.editingAccount.icon;
+      this.selectedIcon = IconRegistry.normalizeKey(this.editingAccount.icon);
       this.selectedColor = this.editingAccount.color;
       this.includeInNetWorth = this.editingAccount.includeInNetWorth;
       this.noteText = this.editingAccount.note;
@@ -35,7 +39,7 @@ export struct AccountEditSheet {
       this.nameText = '';
       this.accountType = AccountType.BANK_CARD;
       this.balanceText = '0';
-      this.selectedIcon = '🏦';
+      this.selectedIcon = 'ic_acc_bank';
       this.selectedColor = '#0F9D7A';
       this.includeInNetWorth = true;
       this.noteText = '';
@@ -45,7 +49,7 @@ export struct AccountEditSheet {
   private selectType(meta: AccountTypeMeta): void {
     this.accountType = meta.type;
     if (this.editingAccount === null) {
-      this.selectedIcon = meta.defaultIcon;
+      this.selectedIcon = IconRegistry.normalizeKey(meta.defaultIcon);
       this.selectedColor = meta.defaultColor;
     }
   }
@@ -150,7 +154,7 @@ export struct AccountEditSheet {
         Text('保存')
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.brand_primary'))
+          .fontColor(this.themePrimary)
           .onClick(() => this.handleSave())
       }
       .width('100%')
@@ -170,8 +174,14 @@ export struct AccountEditSheet {
                   Row({ space: 8 }) {
                     ForEach(rowIndices, (idx: number, colIdx: number) => {
                       if (idx >= 0 && idx < ACCOUNT_TYPE_LIST.length) {
-                        Row({ space: 4 }) {
-                          Text(ACCOUNT_TYPE_LIST[idx].defaultIcon).fontSize(13)
+                        Row({ space: 5 }) {
+                          AppIcon({
+                            icon: ACCOUNT_TYPE_LIST[idx].defaultIcon,
+                            iconSize: 15,
+                            tintColor: this.accountType === ACCOUNT_TYPE_LIST[idx].type
+                              ? Color.White
+                              : ACCOUNT_TYPE_LIST[idx].defaultColor
+                          })
                           Text(ACCOUNT_TYPE_LIST[idx].label)
                             .fontSize(13)
                             .fontColor(
@@ -254,7 +264,7 @@ export struct AccountEditSheet {
           }
           .width('100%')
 
-          // 图标与颜色选择
+          // 矢量图标与颜色选择
           Column({ space: 8 }) {
             Text('图标')
               .fontSize(13)
@@ -268,7 +278,11 @@ export struct AccountEditSheet {
                       .width(38)
                       .height(38)
                       .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
-                    Text(icon).fontSize(18)
+                    AppIcon({
+                      icon: icon,
+                      iconSize: 19,
+                      tintColor: this.selectedIcon === icon ? Color.White : $r('app.color.text_secondary')
+                    })
                   }
                   .onClick(() => {
                     this.selectedIcon = icon;
@@ -328,7 +342,7 @@ export struct AccountEditSheet {
             .alignItems(HorizontalAlign.Start)
 
             Toggle({ type: ToggleType.Switch, isOn: this.includeInNetWorth })
-              .selectedColor($r('app.color.brand_primary'))
+              .selectedColor(this.themePrimary)
               .onChange((isOn: boolean) => {
                 this.includeInNetWorth = isOn;
               })

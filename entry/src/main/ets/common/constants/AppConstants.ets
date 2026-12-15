@@ -24,6 +24,21 @@ export class AppConstants {
   public static readonly KEY_OPEN_CALENDAR_TRIGGER: string = 'openCalendarTrigger';
   public static readonly KEY_OPEN_CALENDAR_DATE: string = 'openCalendarDate';
 
+  // 动态主题配色与外观模式 AppStorage 同步键名
+  public static readonly KEY_SYSTEM_IS_DARK: string = 'systemIsDarkMode';
+  public static readonly KEY_THEME_PALETTE: string = 'themePaletteId';
+  public static readonly KEY_THEME_APPEARANCE: string = 'themeAppearanceMode';
+  public static readonly KEY_THEME_IS_DARK: string = 'themeEffectiveIsDark';
+  public static readonly KEY_THEME_PRIMARY: string = 'themePrimaryColor';
+  public static readonly KEY_THEME_PRIMARY_DARK: string = 'themePrimaryDarkColor';
+  public static readonly KEY_THEME_PRIMARY_SOFT: string = 'themePrimarySoftColor';
+  public static readonly KEY_THEME_PRIMARY_SHADOW: string = 'themePrimaryShadowColor';
+  public static readonly KEY_THEME_GRAD_START: string = 'themeGradStartColor';
+  public static readonly KEY_THEME_GRAD_MID: string = 'themeGradMidColor';
+  public static readonly KEY_THEME_GRAD_END: string = 'themeGradEndColor';
+  public static readonly KEY_THEME_TIME_SLOT_LABEL: string = 'themeTimeSlotLabel';
+  public static readonly KEY_THEME_TIME_SLOT_ICON: string = 'themeTimeSlotIcon';
+
   // 默认配置
   public static readonly DEFAULT_CURRENCY_SYMBOL: string = '¥';
   public static readonly DEFAULT_MONTHLY_BUDGET: number = 3000;
@@ -42,15 +57,19 @@ export class AppConstants {
     '#475569'
   ];
 
-  // 自定义分类可选图标（Emoji 保证全端高分屏清晰渲染）
+  // 自定义分类可选矢量图标（RemixIcon SVG，高分屏矢量清晰并支持动态染色）
   public static readonly CATEGORY_ICONS: string[] = [
-    '🍜', '☕', '🛒', '🚇', '🏠', '👗', '🎬', '💊',
-    '📚', '🎁', '✈️', '🐾', '📱', '⚡', '🏋️', '💄',
-    '💰', '💼', '📈', '🧧', '🏦', '💳', '🧾', '⭐'
+    'ic_cat_food', 'ic_cat_drink', 'ic_cat_shopping', 'ic_cat_transport',
+    'ic_cat_home', 'ic_cat_clothing', 'ic_cat_movie', 'ic_cat_medical',
+    'ic_cat_study', 'ic_cat_gift', 'ic_cat_travel', 'ic_cat_pet',
+    'ic_cat_digital', 'ic_cat_utility', 'ic_cat_fitness', 'ic_cat_beauty',
+    'ic_cat_salary', 'ic_cat_parttime', 'ic_cat_invest', 'ic_cat_bonus',
+    'ic_cat_refund', 'ic_cat_bank', 'ic_cat_card', 'ic_cat_bill', 'ic_cat_star'
   ];
 
-  // 账户可选图标
+  // 账户可选矢量图标（RemixIcon SVG）
   public static readonly ACCOUNT_ICONS: string[] = [
-    '💵', '💚', '💙', '🏦', '💳', '📈', '👛', '🪙'
+    'ic_acc_cash', 'ic_acc_wechat', 'ic_acc_alipay', 'ic_acc_bank',
+    'ic_acc_credit', 'ic_acc_invest', 'ic_acc_wallet', 'ic_acc_coin'
   ];
 }

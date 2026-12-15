@@ -1,6 +1,8 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from '../components/AppIcon';
 import { CategoryTransactionsSheet } from '../components/CategoryTransactionsSheet';
 import { ComparisonBarChartCanvas } from '../components/ComparisonBarChartCanvas';
 import { DonutChartCanvas } from '../components/DonutChartCanvas';
@@ -36,6 +38,8 @@ export struct StatisticsView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   // 主模式：0 月度 / 1 年度 / 2 对比
   @State viewMode: number = VIEW_MODE_MONTH;
@@ -433,9 +437,9 @@ export struct StatisticsView {
       return $r('app.color.bg_input');
     }
     if (isExpenseMetric) {
-      return diff > 0 ? $r('app.color.danger_soft') : $r('app.color.brand_primary_soft');
+      return diff > 0 ? $r('app.color.danger_soft') : this.themePrimarySoft;
     }
-    return diff > 0 ? $r('app.color.brand_primary_soft') : $r('app.color.danger_soft');
+    return diff > 0 ? this.themePrimarySoft : $r('app.color.danger_soft');
   }
 
   private formatSignedCurrency(diff: number): string {
@@ -471,7 +475,7 @@ export struct StatisticsView {
       .fontColor(this.viewMode === mode ? Color.White : $r('app.color.text_secondary'))
       .padding({ left: 11, right: 11, top: 5, bottom: 5 })
       .borderRadius(14)
-      .backgroundColor(this.viewMode === mode ? $r('app.color.brand_primary') : Color.Transparent)
+      .backgroundColor(this.viewMode === mode ? this.themePrimary : Color.Transparent)
       .animation({ duration: 180, curve: Curve.EaseOut })
       .onClick(() => this.switchViewMode(mode))
   }
@@ -608,10 +612,10 @@ export struct StatisticsView {
                 Text('月度对比')
                   .fontSize(12)
                   .fontWeight(!this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
-                  .fontColor(!this.compareIsYearly ? $r('app.color.brand_primary') : $r('app.color.text_secondary'))
+                  .fontColor(!this.compareIsYearly ? this.themePrimary : $r('app.color.text_secondary'))
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(12)
-                  .backgroundColor(!this.compareIsYearly ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input'))
+                  .backgroundColor(!this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
                   .onClick(() => {
                     if (this.compareIsYearly) {
                       this.compareIsYearly = false;
@@ -622,10 +626,10 @@ export struct StatisticsView {
                 Text('年度对比')
                   .fontSize(12)
                   .fontWeight(this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
-                  .fontColor(this.compareIsYearly ? $r('app.color.brand_primary') : $r('app.color.text_secondary'))
+                  .fontColor(this.compareIsYearly ? this.themePrimary : $r('app.color.text_secondary'))
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(12)
-                  .backgroundColor(this.compareIsYearly ? $r('app.color.brand_primary_soft') : $r('app.color.bg_input'))
+                  .backgroundColor(this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
                   .onClick(() => {
                     if (!this.compareIsYearly) {
                       this.compareIsYearly = true;
@@ -666,7 +670,7 @@ export struct StatisticsView {
                     .maxLines(1)
                   Text('▾')
                     .fontSize(10)
-                    .fontColor($r('app.color.brand_primary'))
+                    .fontColor(this.themePrimary)
                 }
                 .height(30)
                 .padding({ left: 8, right: 8 })
@@ -690,10 +694,10 @@ export struct StatisticsView {
                   Text(this.viewMode === VIEW_MODE_YEAR ? '今年' : '本月')
                     .fontSize(11)
                     .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.brand_primary'))
+                    .fontColor(this.themePrimary)
                     .padding({ left: 7, right: 7, top: 5, bottom: 5 })
                     .borderRadius(12)
-                    .backgroundColor($r('app.color.brand_primary_soft'))
+                    .backgroundColor(this.themePrimarySoft)
                     .onClick(() => this.jumpToCurrentPeriod())
                 }
               }
@@ -722,7 +726,7 @@ export struct StatisticsView {
                   Column({ space: 2 }) {
                     Text('本期')
                       .fontSize(10)
-                      .fontColor($r('app.color.brand_primary'))
+                      .fontColor(this.themePrimary)
                     Row({ space: 4 }) {
                       Text(
                         this.compareIsYearly
@@ -734,30 +738,32 @@ export struct StatisticsView {
                         .fontColor($r('app.color.text_primary'))
                       Text('▾')
                         .fontSize(11)
-                        .fontColor($r('app.color.brand_primary'))
+                        .fontColor(this.themePrimary)
                     }
                   }
                   .layoutWeight(1)
                   .padding({ left: 12, right: 12, top: 8, bottom: 8 })
                   .borderRadius(12)
-                  .backgroundColor($r('app.color.brand_primary_soft'))
+                  .backgroundColor(this.themePrimarySoft)
                   .alignItems(HorizontalAlign.Center)
                   .onClick(() => this.openPicker(PICKER_TARGET_CMP_A))
 
                   // VS 交换按钮
-                  Column() {
+                  Column({ space: 1 }) {
                     Text('VS')
-                      .fontSize(11)
+                      .fontSize(10)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(Color.White)
-                    Text('⇄')
-                      .fontSize(10)
-                      .fontColor('#E6F6F1')
+                    AppIcon({
+                      icon: IconRegistry.UI_TRANSFER,
+                      iconSize: 12,
+                      tintColor: '#E4FFFFFF'
+                    })
                   }
                   .width(38)
                   .height(38)
                   .borderRadius(19)
-                  .backgroundColor($r('app.color.brand_primary'))
+                  .backgroundColor(this.themePrimary)
                   .justifyContent(FlexAlign.Center)
                   .alignItems(HorizontalAlign.Center)
                   .onClick(() => this.swapComparePeriods())
@@ -796,7 +802,7 @@ export struct StatisticsView {
                   if (this.compareIsYearly) {
                     Text('今年 vs 去年')
                       .fontSize(11)
-                      .fontColor($r('app.color.brand_primary'))
+                      .fontColor(this.themePrimary)
                       .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                       .borderRadius(10)
                       .backgroundColor($r('app.color.bg_input'))
@@ -812,7 +818,7 @@ export struct StatisticsView {
                   } else {
                     Text('环比（本月 vs 上月）')
                       .fontSize(11)
-                      .fontColor($r('app.color.brand_primary'))
+                      .fontColor(this.themePrimary)
                       .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                       .borderRadius(10)
                       .backgroundColor($r('app.color.bg_input'))
@@ -966,8 +972,18 @@ export struct StatisticsView {
                 .alignItems(VerticalAlign.Center)
 
                 if (this.comparison.categoryComparisons.length === 0) {
-                  Column({ space: 6 }) {
-                    Text('⚖️').fontSize(34)
+                  Column({ space: 8 }) {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Circle()
+                        .width(52)
+                        .height(52)
+                        .fill(this.themePrimarySoft)
+                      AppIcon({
+                        icon: IconRegistry.TAB_STATS_FILL,
+                        iconSize: 26,
+                        tintColor: this.themePrimary
+                      })
+                    }
                     Text('两个周期均暂无该类型账单记录')
                       .fontSize(13)
                       .fontColor($r('app.color.text_tertiary'))
@@ -979,7 +995,18 @@ export struct StatisticsView {
                   ForEach(this.comparison.categoryComparisons, (item: CategoryComparisonItem) => {
                     Column({ space: 6 }) {
                       Row({ space: 8 }) {
-                        Text(item.categoryIcon).fontSize(16)
+                        Stack({ alignContent: Alignment.Center }) {
+                          Circle()
+                            .width(26)
+                            .height(26)
+                            .fill(item.categoryColor)
+                            .opacity(0.16)
+                          AppIcon({
+                            icon: item.categoryIcon,
+                            iconSize: 14,
+                            tintColor: item.categoryColor
+                          })
+                        }
                         Text(item.categoryName)
                           .fontSize(14)
                           .fontWeight(FontWeight.Medium)
@@ -1168,7 +1195,11 @@ export struct StatisticsView {
               // 一键直达当前账期对比条
               Row({ space: 8 }) {
                 Row({ space: 6 }) {
-                  Text('⚖️').fontSize(14)
+                  AppIcon({
+                    icon: IconRegistry.UI_TRANSFER,
+                    iconSize: 15,
+                    tintColor: this.themePrimary
+                  })
                   Text(
                     this.viewMode === VIEW_MODE_YEAR
                       ? `将 ${this.currentYear}年 与 ${this.currentYear - 1}年 做年度对比`
@@ -1187,7 +1218,7 @@ export struct StatisticsView {
                 Text('去对比 ›')
                   .fontSize(12)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor($r('app.color.brand_primary'))
+                  .fontColor(this.themePrimary)
               }
               .width('100%')
               .justifyContent(FlexAlign.SpaceBetween)
@@ -1269,8 +1300,8 @@ export struct StatisticsView {
 
                 TrendBarChartCanvas({
                   points: this.stats.trendPoints,
-                  barColor: this.activeType === TransactionType.EXPENSE ? '#0F9D7A' : '#2563EB',
-                  highlightColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A',
+                  barColor: this.activeType === TransactionType.EXPENSE ? this.themePrimary : '#2563EB',
+                  highlightColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#16A34A',
                   hideAmount: this.hideAmount
                 })
               }
@@ -1297,8 +1328,18 @@ export struct StatisticsView {
                 .alignItems(VerticalAlign.Center)
 
                 if (this.stats.categoryStats.length === 0) {
-                  Column({ space: 6 }) {
-                    Text('📊').fontSize(36)
+                  Column({ space: 8 }) {
+                    Stack({ alignContent: Alignment.Center }) {
+                      Circle()
+                        .width(56)
+                        .height(56)
+                        .fill(this.themePrimarySoft)
+                      AppIcon({
+                        icon: IconRegistry.TAB_STATS_FILL,
+                        iconSize: 28,
+                        tintColor: this.themePrimary
+                      })
+                    }
                     Text('记上一笔后，这里会自动生成分类排行')
                       .fontSize(13)
                       .fontColor($r('app.color.text_tertiary'))
@@ -1316,7 +1357,11 @@ export struct StatisticsView {
                             .height(34)
                             .fill(cat.categoryColor)
                             .opacity(0.16)
-                          Text(cat.categoryIcon).fontSize(16)
+                          AppIcon({
+                            icon: cat.categoryIcon,
+                            iconSize: 18,
+                            tintColor: cat.categoryColor
+                          })
                         }
 
                         Column({ space: 2 }) {

@@ -1,3 +1,5 @@
+import { IconRegistry } from '../../common/utils/IconRegistry';
+
 const widgetStorage: LocalStorage = new LocalStorage();
 
 /**
@@ -15,6 +17,10 @@ struct LedgerWidgetCard {
   @LocalStorageProp('isOverBudget') isOverBudget: boolean = false;
   @LocalStorageProp('recordCount') recordCount: number = 0;
   @LocalStorageProp('updatedTime') updatedTime: string = '';
+  @LocalStorageProp('themePrimary') themePrimary: string = '#0F9D7A';
+  @LocalStorageProp('themeGradStart') themeGradStart: string = '#0A7E62';
+  @LocalStorageProp('themeGradMid') themeGradMid: string = '#0F9D7A';
+  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#14B88A';
   @LocalStorageProp('isWide') isWide: boolean = true;
 
   private openQuickRecord(): void {
@@ -41,14 +47,19 @@ struct LedgerWidgetCard {
     Column({ space: 6 }) {
       // 顶部栏：品牌标识 + 快捷记一笔按钮
       Row() {
-        Row({ space: 4 }) {
-          Text('📒').fontSize(14)
+        Row({ space: 5 }) {
+          Image(IconRegistry.resolveMedia(IconRegistry.TAB_LEDGER_FILL))
+            .width(15)
+            .height(15)
+            .objectFit(ImageFit.Contain)
+            .fillColor('#FFFFFFE6')
           Text(this.monthLabel)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
-            .fontColor('#D1FAE5')
+            .fontColor('#FFFFFFE6')
             .maxLines(1)
         }
+        .alignItems(VerticalAlign.Center)
 
         Button(this.isWide ? '+ 记一笔' : '+ 记')
           .height(24)
@@ -56,7 +67,7 @@ struct LedgerWidgetCard {
           .borderRadius(12)
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
-          .fontColor('#0A7E62')
+          .fontColor(this.themeGradStart)
           .backgroundColor(Color.White)
           .onClick(() => {
             this.openQuickRecord();
@@ -78,7 +89,7 @@ struct LedgerWidgetCard {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(`今日 ${this.todayExpenseText} · 本月 ${this.recordCount} 笔`)
               .fontSize(11)
-              .fontColor('#CCFBF1')
+              .fontColor('#FFFFFFCC')
               .maxLines(1)
           }
           .layoutWeight(1)
@@ -93,7 +104,7 @@ struct LedgerWidgetCard {
             if (this.updatedTime.length > 0) {
               Text(`更新 ${this.updatedTime}`)
                 .fontSize(10)
-                .fontColor('#A7F3D0')
+                .fontColor('#FFFFFFB3')
             }
           }
           .alignItems(HorizontalAlign.End)
@@ -110,11 +121,11 @@ struct LedgerWidgetCard {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`今日 ${this.todayExpenseText}`)
             .fontSize(10)
-            .fontColor('#CCFBF1')
+            .fontColor('#FFFFFFCC')
             .maxLines(1)
           Text(this.budgetRemainingText)
             .fontSize(10)
-            .fontColor(this.isOverBudget ? '#FECACA' : '#E6F6F1')
+            .fontColor(this.isOverBudget ? '#FECACA' : '#FFFFFFE6')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -139,7 +150,7 @@ struct LedgerWidgetCard {
     .justifyContent(FlexAlign.SpaceBetween)
     .linearGradient({
       direction: GradientDirection.RightBottom,
-      colors: [['#0A7E62', 0.0], ['#0F9D7A', 0.55], ['#14B88A', 1.0]]
+      colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
     })
     .onClick(() => {
       this.openLedgerHome();

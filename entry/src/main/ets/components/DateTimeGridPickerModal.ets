@@ -1,4 +1,7 @@
+import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from './AppIcon';
 
 const WEEKDAY_LABELS: string[] = ['日', '一', '二', '三', '四', '五', '六'];
 const MONTH_GRID_ROWS: number[][] = [
@@ -35,6 +38,9 @@ export struct DateTimeGridPickerModal {
   @Prop initialTimestamp: number = Date.now();
   onConfirm: (timestamp: number) => void = () => {};
   onCancel: () => void = () => {};
+
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   @State selectedYear: number = new Date().getFullYear();
   @State selectedMonth: number = new Date().getMonth() + 1;
@@ -204,21 +210,24 @@ export struct DateTimeGridPickerModal {
                 Text('此刻')
                   .fontSize(12)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.brand_primary'))
+                  .fontColor(this.themePrimary)
                   .padding({ left: 10, right: 10, top: 4, bottom: 4 })
                   .borderRadius(12)
-                  .backgroundColor($r('app.color.brand_primary_soft'))
+                  .backgroundColor(this.themePrimarySoft)
                   .onClick(() => this.resetToNow())
 
-                Text('✕')
-                  .fontSize(14)
-                  .fontColor($r('app.color.text_tertiary'))
-                  .width(26)
-                  .height(26)
-                  .textAlign(TextAlign.Center)
-                  .borderRadius(13)
-                  .backgroundColor($r('app.color.bg_input'))
-                  .onClick(() => this.onCancel())
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(26)
+                    .height(26)
+                    .fill($r('app.color.bg_input'))
+                  AppIcon({
+                    icon: IconRegistry.UI_CLOSE,
+                    iconSize: 14,
+                    tintColor: $r('app.color.text_tertiary')
+                  })
+                }
+                .onClick(() => this.onCancel())
               }
               .alignItems(VerticalAlign.Center)
             }
@@ -230,30 +239,36 @@ export struct DateTimeGridPickerModal {
               // 子面板 1：年份步进 + 3×4 月份宫格
               Column({ space: 10 }) {
                 Row() {
-                  Text('‹')
-                    .fontSize(22)
-                    .fontColor($r('app.color.text_primary'))
-                    .width(32)
-                    .height(32)
-                    .textAlign(TextAlign.Center)
-                    .borderRadius(16)
-                    .backgroundColor($r('app.color.bg_input'))
-                    .onClick(() => this.shiftBrowsingYear(-1))
+                  Stack({ alignContent: Alignment.Center }) {
+                    Circle()
+                      .width(32)
+                      .height(32)
+                      .fill($r('app.color.bg_input'))
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_LEFT,
+                      iconSize: 17,
+                      tintColor: $r('app.color.text_primary')
+                    })
+                  }
+                  .onClick(() => this.shiftBrowsingYear(-1))
 
                   Text(`${this.browsingYear}年`)
                     .fontSize(15)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
 
-                  Text('›')
-                    .fontSize(22)
-                    .fontColor($r('app.color.text_primary'))
-                    .width(32)
-                    .height(32)
-                    .textAlign(TextAlign.Center)
-                    .borderRadius(16)
-                    .backgroundColor($r('app.color.bg_input'))
-                    .onClick(() => this.shiftBrowsingYear(1))
+                  Stack({ alignContent: Alignment.Center }) {
+                    Circle()
+                      .width(32)
+                      .height(32)
+                      .fill($r('app.color.bg_input'))
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_RIGHT,
+                      iconSize: 17,
+                      tintColor: $r('app.color.text_primary')
+                    })
+                  }
+                  .onClick(() => this.shiftBrowsingYear(1))
                 }
                 .width('100%')
                 .justifyContent(FlexAlign.SpaceBetween)
@@ -271,21 +286,21 @@ export struct DateTimeGridPickerModal {
                           .fontSize(14)
                           .fontWeight(this.browsingMonth === m ? FontWeight.Bold : FontWeight.Medium)
                           .fontColor(this.browsingMonth === m ? Color.White : $r('app.color.text_primary'))
-                          .backgroundColor(this.browsingMonth === m ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                          .backgroundColor(this.browsingMonth === m ? this.themePrimary : $r('app.color.bg_input'))
                           .onClick(() => {
                             this.browsingMonth = m;
                             this.activePanel = PANEL_CALENDAR;
                           })
-                      }, (m: number) => `dt_m_${this.browsingYear}_${m}_${this.browsingMonth === m}`)
+                      }, (m: number) => `dt_m_${this.browsingYear}_${m}_${this.browsingMonth === m}_${this.themePrimary}`)
                     }
                     .width('100%')
-                  }, (rowMonths: number[], rIdx: number) => `dt_mr_${rIdx}_${this.browsingYear}_${this.browsingMonth}`)
+                  }, (rowMonths: number[], rIdx: number) => `dt_mr_${rIdx}_${this.browsingYear}_${this.browsingMonth}_${this.themePrimary}`)
                 }
                 .width('100%')
 
                 Text('返回日历')
                   .fontSize(12)
-                  .fontColor($r('app.color.brand_primary'))
+                  .fontColor(this.themePrimary)
                   .padding({ top: 2 })
                   .onClick(() => {
                     this.activePanel = PANEL_CALENDAR;
@@ -302,7 +317,7 @@ export struct DateTimeGridPickerModal {
                     .fontColor($r('app.color.text_primary'))
                   Text('返回日历')
                     .fontSize(12)
-                    .fontColor($r('app.color.brand_primary'))
+                    .fontColor(this.themePrimary)
                     .onClick(() => {
                       this.activePanel = PANEL_CALENDAR;
                     })
@@ -321,15 +336,15 @@ export struct DateTimeGridPickerModal {
                         .fontSize(13)
                         .fontWeight(this.selectedHour === hr ? FontWeight.Bold : FontWeight.Medium)
                         .fontColor(this.selectedHour === hr ? Color.White : $r('app.color.text_primary'))
-                        .backgroundColor(this.selectedHour === hr ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                        .backgroundColor(this.selectedHour === hr ? this.themePrimary : $r('app.color.bg_input'))
                         .onClick(() => {
                           this.selectedHour = hr;
                           this.activePanel = PANEL_CALENDAR;
                         })
-                    }, (hr: number) => `dt_h_${hr}_${this.selectedHour === hr}`)
+                    }, (hr: number) => `dt_h_${hr}_${this.selectedHour === hr}_${this.themePrimary}`)
                   }
                   .width('100%')
-                }, (rowHours: number[], rIdx: number) => `dt_hr_${rIdx}_${this.selectedHour}`)
+                }, (rowHours: number[], rIdx: number) => `dt_hr_${rIdx}_${this.selectedHour}_${this.themePrimary}`)
               }
               .width('100%')
             } else if (this.activePanel === PANEL_MINUTE_GRID) {
@@ -342,7 +357,7 @@ export struct DateTimeGridPickerModal {
                     .fontColor($r('app.color.text_primary'))
                   Text('返回日历')
                     .fontSize(12)
-                    .fontColor($r('app.color.brand_primary'))
+                    .fontColor(this.themePrimary)
                     .onClick(() => {
                       this.activePanel = PANEL_CALENDAR;
                     })
@@ -361,15 +376,15 @@ export struct DateTimeGridPickerModal {
                         .fontSize(13)
                         .fontWeight(this.selectedMinute === min ? FontWeight.Bold : FontWeight.Medium)
                         .fontColor(this.selectedMinute === min ? Color.White : $r('app.color.text_primary'))
-                        .backgroundColor(this.selectedMinute === min ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
+                        .backgroundColor(this.selectedMinute === min ? this.themePrimary : $r('app.color.bg_input'))
                         .onClick(() => {
                           this.selectedMinute = min;
                           this.activePanel = PANEL_CALENDAR;
                         })
-                    }, (min: number) => `dt_min_${min}_${this.selectedMinute === min}`)
+                    }, (min: number) => `dt_min_${min}_${this.selectedMinute === min}_${this.themePrimary}`)
                   }
                   .width('100%')
-                }, (rowMins: number[], rIdx: number) => `dt_minr_${rIdx}_${this.selectedMinute}`)
+                }, (rowMins: number[], rIdx: number) => `dt_minr_${rIdx}_${this.selectedMinute}_${this.themePrimary}`)
 
                 // ±1 / ±5 分钟精细点按微调
                 Row({ space: 8 }) {
@@ -420,41 +435,50 @@ export struct DateTimeGridPickerModal {
               Column({ space: 6 }) {
                 // 月份翻页栏（点击中间年月可跳 3×4 月份宫格）
                 Row() {
-                  Text('‹')
-                    .fontSize(20)
-                    .fontColor($r('app.color.text_primary'))
-                    .width(30)
-                    .height(30)
-                    .textAlign(TextAlign.Center)
-                    .borderRadius(15)
-                    .backgroundColor($r('app.color.bg_input'))
-                    .onClick(() => this.shiftBrowsingMonth(-1))
+                  Stack({ alignContent: Alignment.Center }) {
+                    Circle()
+                      .width(30)
+                      .height(30)
+                      .fill($r('app.color.bg_input'))
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_LEFT,
+                      iconSize: 16,
+                      tintColor: $r('app.color.text_primary')
+                    })
+                  }
+                  .onClick(() => this.shiftBrowsingMonth(-1))
 
                   Row({ space: 4 }) {
                     Text(`${this.browsingYear}年${this.browsingMonth}月`)
                       .fontSize(14)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
-                    Text('▾')
-                      .fontSize(11)
-                      .fontColor($r('app.color.brand_primary'))
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_DOWN,
+                      iconSize: 14,
+                      tintColor: this.themePrimary
+                    })
                   }
-                  .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+                  .padding({ left: 12, right: 10, top: 5, bottom: 5 })
                   .borderRadius(14)
                   .backgroundColor($r('app.color.bg_input'))
+                  .alignItems(VerticalAlign.Center)
                   .onClick(() => {
                     this.activePanel = PANEL_MONTH_GRID;
                   })
 
-                  Text('›')
-                    .fontSize(20)
-                    .fontColor($r('app.color.text_primary'))
-                    .width(30)
-                    .height(30)
-                    .textAlign(TextAlign.Center)
-                    .borderRadius(15)
-                    .backgroundColor($r('app.color.bg_input'))
-                    .onClick(() => this.shiftBrowsingMonth(1))
+                  Stack({ alignContent: Alignment.Center }) {
+                    Circle()
+                      .width(30)
+                      .height(30)
+                      .fill($r('app.color.bg_input'))
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_RIGHT,
+                      iconSize: 16,
+                      tintColor: $r('app.color.text_primary')
+                    })
+                  }
+                  .onClick(() => this.shiftBrowsingMonth(1))
                 }
                 .width('100%')
                 .justifyContent(FlexAlign.SpaceBetween)
@@ -486,7 +510,7 @@ export struct DateTimeGridPickerModal {
                               .fontColor(
                                 this.isSelectedDay(day)
                                   ? Color.White
-                                  : (this.isTodayDay(day) ? $r('app.color.brand_primary') : $r('app.color.text_primary'))
+                                  : (this.isTodayDay(day) ? this.themePrimary : $r('app.color.text_primary'))
                               )
                           }
                         }
@@ -495,19 +519,19 @@ export struct DateTimeGridPickerModal {
                         .borderRadius(10)
                         .backgroundColor(
                           this.isSelectedDay(day)
-                            ? $r('app.color.brand_primary')
-                            : (this.isTodayDay(day) ? $r('app.color.brand_primary_soft') : Color.Transparent)
+                            ? this.themePrimary
+                            : (this.isTodayDay(day) ? this.themePrimarySoft : Color.Transparent)
                         )
                         .justifyContent(FlexAlign.Center)
                         .alignItems(HorizontalAlign.Center)
                         .onClick(() => this.selectDay(day))
                       }, (day: number, cIdx: number) =>
-                        `dt_d_${this.browsingYear}_${this.browsingMonth}_${rIdx}_${cIdx}_${day}_${this.isSelectedDay(day)}_${this.isTodayDay(day)}`
+                        `dt_d_${this.browsingYear}_${this.browsingMonth}_${rIdx}_${cIdx}_${day}_${this.isSelectedDay(day)}_${this.isTodayDay(day)}_${this.themePrimary}`
                       )
                     }
                     .width('100%')
                   }, (weekDays: number[], rIdx: number) =>
-                    `dt_dr_${rIdx}_${this.browsingYear}_${this.browsingMonth}_${this.selectedYear}_${this.selectedMonth}_${this.selectedDay}`
+                    `dt_dr_${rIdx}_${this.browsingYear}_${this.browsingMonth}_${this.selectedYear}_${this.selectedMonth}_${this.selectedDay}_${this.themePrimary}`
                   )
                 }
                 .width('100%')
@@ -544,15 +568,17 @@ export struct DateTimeGridPickerModal {
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.text_primary'))
-                  Text('▾')
-                    .fontSize(10)
-                    .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.brand_primary'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_DOWN,
+                    iconSize: 12,
+                    tintColor: this.activePanel === PANEL_HOUR_GRID ? Color.White : this.themePrimary
+                  })
                 }
                 .height(32)
-                .padding({ left: 6, right: 6 })
+                .padding({ left: 6, right: 4 })
                 .borderRadius(8)
                 .backgroundColor(
-                  this.activePanel === PANEL_HOUR_GRID ? $r('app.color.brand_primary') : $r('app.color.brand_primary_soft')
+                  this.activePanel === PANEL_HOUR_GRID ? this.themePrimary : this.themePrimarySoft
                 )
                 .alignItems(VerticalAlign.Center)
                 .onClick(() => {
@@ -595,15 +621,17 @@ export struct DateTimeGridPickerModal {
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.text_primary'))
-                  Text('▾')
-                    .fontSize(10)
-                    .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.brand_primary'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_DOWN,
+                    iconSize: 12,
+                    tintColor: this.activePanel === PANEL_MINUTE_GRID ? Color.White : this.themePrimary
+                  })
                 }
                 .height(32)
-                .padding({ left: 6, right: 6 })
+                .padding({ left: 6, right: 4 })
                 .borderRadius(8)
                 .backgroundColor(
-                  this.activePanel === PANEL_MINUTE_GRID ? $r('app.color.brand_primary') : $r('app.color.brand_primary_soft')
+                  this.activePanel === PANEL_MINUTE_GRID ? this.themePrimary : this.themePrimarySoft
                 )
                 .alignItems(VerticalAlign.Center)
                 .onClick(() => {
@@ -644,7 +672,7 @@ export struct DateTimeGridPickerModal {
                 .fontSize(13)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(Color.White)
-                .backgroundColor($r('app.color.brand_primary'))
+                .backgroundColor(this.themePrimary)
                 .onClick(() => this.confirmSelection())
             }
             .width('100%')

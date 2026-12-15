@@ -2,6 +2,7 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { getTransactionTypeLabel, TransactionItem, TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 
 /**
  * 账单详情半模态组件：展示完整账单字段，支持一键编辑与删除
@@ -14,6 +15,7 @@ export struct TransactionDetailSheet {
   onDelete: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
 
   private getAmountPrefix(): string {
     if (this.transaction.transactionType === TransactionType.EXPENSE) {
@@ -63,11 +65,14 @@ export struct TransactionDetailSheet {
           Column({ space: 10 }) {
             Stack({ alignContent: Alignment.Center }) {
               Circle()
-                .width(56)
-                .height(56)
+                .width(58)
+                .height(58)
                 .fill(this.transaction.categoryColor)
-              Text(this.transaction.categoryIcon)
-                .fontSize(26)
+              AppIcon({
+                icon: this.transaction.categoryIcon,
+                iconSize: 28,
+                tintColor: Color.White
+              })
             }
 
             Text(this.transaction.categoryName)
@@ -135,7 +140,7 @@ export struct TransactionDetailSheet {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(Color.White)
-          .backgroundColor($r('app.color.brand_primary'))
+          .backgroundColor(this.themePrimary)
           .onClick(() => {
             this.onEdit(this.transaction);
           })

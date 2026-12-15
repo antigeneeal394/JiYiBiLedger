@@ -1,4 +1,9 @@
+import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { AppearanceMode, ThemePaletteId } from '../common/theme/ThemeManager';
+import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from '../components/AppIcon';
 import { AppLockOverlay } from '../components/AppLockOverlay';
 import { QuickRecordSheet } from '../components/QuickRecordSheet';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
@@ -8,7 +13,7 @@ import { ProfileView } from '../views/ProfileView';
 import { StatisticsView } from '../views/StatisticsView';
 
 /**
- * 《记一笔账》主页面壳：4 大功能页 + 中央凸起“记一笔”快捷按钮 + 5 款桌面卡片深度跳转 + 隐私应用锁遮罩
+ * 《记一笔账》主页面壳：4 大功能页 + 中央凸起“记一笔”快捷按钮 + 5 款桌面卡片深度跳转 + 动态主题时段巡检 + 隐私应用锁遮罩
  */
 @Entry
 @Component
@@ -18,6 +23,10 @@ struct Index {
   @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_QUICK_RECORD_TRIGGER) @Watch('onQuickRecordTriggerChange') quickRecordTrigger: number = 0;
   @StorageProp(AppConstants.KEY_TARGET_TAB_TRIGGER) @Watch('onTargetTabTriggerChange') targetTabTrigger: number = 0;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#440F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
+  @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
 
   @State currentTabIndex: number = 0;
   @State showQuickRecordSheet: boolean = false;
@@ -32,6 +41,7 @@ struct Index {
   private pendingPresetType: TransactionType = TransactionType.EXPENSE;
   private pendingPresetCategory: string = '';
   private unlockSheetTimer: number = -1;
+  private themeClockTimer: number = -1;
 
   aboutToAppear(): void {
     if (this.targetTabTrigger > this.lastHandledTabTrigger) {
@@ -40,6 +50,7 @@ struct Index {
     if (this.quickRecordTrigger > this.lastHandledTrigger) {
       this.handleQuickRecordTrigger();
     }
+    this.startThemeClockWatcher();
   }
 
   aboutToDisappear(): void {
@@ -47,6 +58,23 @@ struct Index {
       clearTimeout(this.unlockSheetTimer);
       this.unlockSheetTimer = -1;
     }
+    if (this.themeClockTimer >= 0) {
+      clearInterval(this.themeClockTimer);
+      this.themeClockTimer = -1;
+    }
+  }
+
+  private startThemeClockWatcher(): void {
+    if (this.themeClockTimer >= 0) {
+      clearInterval(this.themeClockTimer);
+    }
+    // 每分钟检查一次系统时间，支持“随时间流转配色”与“跟随时间日浅夜深”在前台无缝自动过渡
+    this.themeClockTimer = setInterval(() => {
+      if (this.themePalette === ThemePaletteId.AUTO_TIME || this.themeAppearance === AppearanceMode.AUTO_TIME) {
+        const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+        ThemeRuntimeHelper.refreshForCurrentTime(hostCtx);
+      }
+    }, 60000);
   }
 
   onAppLockedChange(): void {
@@ -150,15 +178,17 @@ struct Index {
   }
 
   @Builder
-  private buildTabButton(index: number, icon: string, activeIcon: string, label: string) {
+  private buildTabButton(index: number, lineIcon: string, fillIcon: string, label: string) {
     Column({ space: 3 }) {
-      Text(this.currentTabIndex === index ? activeIcon : icon)
-        .fontSize(this.currentTabIndex === index ? 21 : 19)
-        .animation({ duration: 160, curve: Curve.EaseOut })
+      AppIcon({
+        icon: this.currentTabIndex === index ? fillIcon : lineIcon,
+        iconSize: this.currentTabIndex === index ? 23 : 21,
+        tintColor: this.currentTabIndex === index ? this.themePrimary : $r('app.color.text_secondary')
+      })
       Text(label)
         .fontSize(11)
         .fontWeight(this.currentTabIndex === index ? FontWeight.Bold : FontWeight.Normal)
-        .fontColor(this.currentTabIndex === index ? $r('app.color.brand_primary') : $r('app.color.text_secondary'))
+        .fontColor(this.currentTabIndex === index ? this.themePrimary : $r('app.color.text_secondary'))
     }
     .layoutWeight(1)
     .height(54)
@@ -228,22 +258,22 @@ struct Index {
           Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
           Row() {
-            this.buildTabButton(0, '📄', '📒', '明细')
-            this.buildTabButton(1, '◔', '📊', '统计')
+            this.buildTabButton(0, IconRegistry.TAB_LEDGER_LINE, IconRegistry.TAB_LEDGER_FILL, '明细')
+            this.buildTabButton(1, IconRegistry.TAB_STATS_LINE, IconRegistry.TAB_STATS_FILL, '统计')
 
-            // 中央快捷“+ 记一笔”按钮
+            // 中央快捷“+ 记一笔”按钮（随主题色与时段动态变色）
             Column() {
               Stack({ alignContent: Alignment.Center }) {
                 Circle()
                   .width(48)
                   .height(48)
-                  .fill($r('app.color.brand_primary'))
-                  .shadow({ radius: 10, color: '#440F9D7A', offsetX: 0, offsetY: 4 })
-                Text('+')
-                  .fontSize(28)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(Color.White)
-                  .margin({ bottom: 2 })
+                  .fill(this.themePrimary)
+                  .shadow({ radius: 12, color: this.themePrimaryShadow, offsetX: 0, offsetY: 4 })
+                AppIcon({
+                  icon: IconRegistry.UI_ADD,
+                  iconSize: 26,
+                  tintColor: Color.White
+                })
               }
               .onClick(() => {
                 this.openQuickRecord(TransactionType.EXPENSE, null, '');
@@ -253,8 +283,8 @@ struct Index {
             .height(54)
             .justifyContent(FlexAlign.Center)
 
-            this.buildTabButton(2, '👛', '💳', '资产')
-            this.buildTabButton(3, '☺', '⚙️', '我的')
+            this.buildTabButton(2, IconRegistry.TAB_ASSETS_LINE, IconRegistry.TAB_ASSETS_FILL, '资产')
+            this.buildTabButton(3, IconRegistry.TAB_PROFILE_LINE, IconRegistry.TAB_PROFILE_FILL, '我的')
           }
           .width('100%')
           .padding({ left: 6, right: 6, bottom: this.getBottomSafeVp() })

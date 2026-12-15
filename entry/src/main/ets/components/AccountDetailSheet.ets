@@ -1,9 +1,11 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { AccountItem, getAccountTypeLabel } from '../model/AccountModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 
 /**
  * 单账户流水详情半模态页：展示账户实时余额、累计流入/流出与全部关联账单
@@ -20,6 +22,8 @@ export struct AccountDetailSheet {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   @State liveAccount: AccountItem = new AccountItem();
   @State transactions: TransactionItem[] = [];
@@ -128,7 +132,17 @@ export struct AccountDetailSheet {
       // 账户概览卡片
       Column({ space: 12 }) {
         Row({ space: 10 }) {
-          Text(this.liveAccount.icon).fontSize(26)
+          Stack({ alignContent: Alignment.Center }) {
+            Circle()
+              .width(42)
+              .height(42)
+              .fill('#28FFFFFF')
+            AppIcon({
+              icon: this.liveAccount.icon,
+              iconSize: 22,
+              tintColor: Color.White
+            })
+          }
           Column({ space: 2 }) {
             Row({ space: 6 }) {
               Text(this.liveAccount.name)
@@ -165,6 +179,7 @@ export struct AccountDetailSheet {
           .alignItems(HorizontalAlign.End)
         }
         .width('100%')
+        .alignItems(VerticalAlign.Center)
 
         Divider().color('#33FFFFFF').strokeWidth(0.5)
 
@@ -213,46 +228,84 @@ export struct AccountDetailSheet {
 
       // 快捷操作栏
       Row({ space: 10 }) {
-        Button('✏️ 编辑账户')
-          .layoutWeight(1)
-          .height(38)
-          .borderRadius(12)
-          .fontSize(13)
-          .fontColor($r('app.color.text_primary'))
-          .backgroundColor($r('app.color.bg_input'))
-          .onClick(() => {
-            const copy: AccountItem = this.liveAccount.clone();
-            this.onEditAccount(copy);
+        Row({ space: 5 }) {
+          AppIcon({
+            icon: IconRegistry.UI_EDIT,
+            iconSize: 15,
+            tintColor: $r('app.color.text_primary')
           })
+          Text('编辑账户')
+            .fontSize(13)
+            .fontColor($r('app.color.text_primary'))
+        }
+        .layoutWeight(1)
+        .height(38)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .borderRadius(12)
+        .backgroundColor($r('app.color.bg_input'))
+        .onClick(() => {
+          const copy: AccountItem = this.liveAccount.clone();
+          this.onEditAccount(copy);
+        })
 
-        Button('🔁 记转账')
-          .layoutWeight(1)
-          .height(38)
-          .borderRadius(12)
-          .fontSize(13)
-          .fontColor($r('app.color.transfer_color'))
-          .backgroundColor($r('app.color.bg_input'))
-          .onClick(() => {
-            this.onRequestTransfer();
+        Row({ space: 5 }) {
+          AppIcon({
+            icon: IconRegistry.UI_TRANSFER,
+            iconSize: 15,
+            tintColor: $r('app.color.transfer_color')
           })
+          Text('记转账')
+            .fontSize(13)
+            .fontColor($r('app.color.transfer_color'))
+        }
+        .layoutWeight(1)
+        .height(38)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .borderRadius(12)
+        .backgroundColor($r('app.color.bg_input'))
+        .onClick(() => {
+          this.onRequestTransfer();
+        })
 
-        Button('+ 记一笔')
-          .layoutWeight(1)
-          .height(38)
-          .borderRadius(12)
-          .fontSize(13)
-          .fontColor(Color.White)
-          .backgroundColor($r('app.color.brand_primary'))
-          .onClick(() => {
-            this.onRequestRecord();
+        Row({ space: 4 }) {
+          AppIcon({
+            icon: IconRegistry.UI_ADD,
+            iconSize: 15,
+            tintColor: Color.White
           })
+          Text('记一笔')
+            .fontSize(13)
+            .fontColor(Color.White)
+        }
+        .layoutWeight(1)
+        .height(38)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(VerticalAlign.Center)
+        .borderRadius(12)
+        .backgroundColor(this.themePrimary)
+        .onClick(() => {
+          this.onRequestRecord();
+        })
       }
       .width('100%')
 
       // 账户流水明细
       if (this.transactions.length === 0) {
-        Column({ space: 8 }) {
-          Text('💳').fontSize(38).margin({ top: 28 })
+        Column({ space: 10 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Circle()
+              .width(58)
+              .height(58)
+              .fill(this.themePrimarySoft)
+            AppIcon({
+              icon: this.liveAccount.icon,
+              iconSize: 28,
+              tintColor: this.themePrimary
+            })
+          }
+          .margin({ top: 28 })
           Text('该账户暂无关联交易流水')
             .fontSize(14)
             .fontColor($r('app.color.text_tertiary'))
@@ -271,7 +324,11 @@ export struct AccountDetailSheet {
                     .height(36)
                     .fill(tx.categoryColor)
                     .opacity(0.16)
-                  Text(tx.categoryIcon).fontSize(17)
+                  AppIcon({
+                    icon: tx.categoryIcon,
+                    iconSize: 18,
+                    tintColor: tx.categoryColor
+                  })
                 }
 
                 Column({ space: 3 }) {

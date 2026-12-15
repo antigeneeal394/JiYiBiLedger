@@ -1,14 +1,18 @@
 import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
 import { BackupFileService } from '../common/utils/BackupFileService';
 import { BackupSnapshot, BackupUtils } from '../common/utils/BackupUtils';
 import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
 import { CsvFileExporter } from '../common/utils/CsvFileExporter';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { AppIcon } from '../components/AppIcon';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
 import { RecurringManageSheet } from '../components/RecurringManageSheet';
+import { ThemeSettingsSheet } from '../components/ThemeSettingsSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
@@ -16,7 +20,7 @@ import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、预算/分类/周期账单管理、生物识别应用锁、JSON 备份恢复、CSV 导入导出与数据维护
+ * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、生物识别应用锁、JSON 备份恢复、CSV 导入导出与数据维护
  */
 @Component
 export struct ProfileView {
@@ -27,12 +31,22 @@ export struct ProfileView {
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_APP_LOCK_ENABLED) @Watch('onAppLockStorageChange') appLockEnabled: boolean = false;
+  @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
+  @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
+  @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_LABEL) timeSlotLabel: string = '晴昼';
+  @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_ICON) timeSlotIcon: string = IconRegistry.UI_SUN;
 
   @State overview: LedgerOverview = new LedgerOverview();
   @State recurringCount: number = 0;
   @State showBudgetSheet: boolean = false;
   @State showCategorySheet: boolean = false;
   @State showRecurringSheet: boolean = false;
+  @State showThemeSheet: boolean = false;
   @State isBusy: boolean = false;
   @State lockSwitchOn: boolean = false;
   @State isTogglingLock: boolean = false;
@@ -333,9 +347,49 @@ export struct ProfileView {
   }
 
   @Builder
-  private buildMenuRow(icon: string, title: string, subtitle: string, trailingText: string, onTap: () => void) {
+  private buildThemeSheetContent() {
+    ThemeSettingsSheet({
+      onDismiss: () => {
+        this.showThemeSheet = false;
+      }
+    })
+  }
+
+  private getThemeTrailingSummary(): string {
+    const pName: string = this.themePalette === ThemePaletteId.AUTO_TIME
+      ? `随时间 · ${this.timeSlotLabel}`
+      : ThemeManager.getPaletteName(this.themePalette);
+    const aName: string = ThemeManager.getAppearanceLabel(this.themeAppearance);
+    return `${pName} / ${aName}`;
+  }
+
+  @Builder
+  private buildMenuIconBadge(icon: string, accentColor: ResourceColor, bgColor: ResourceColor) {
+    Stack({ alignContent: Alignment.Center }) {
+      Row()
+        .width(34)
+        .height(34)
+        .borderRadius(10)
+        .backgroundColor(bgColor)
+      AppIcon({
+        icon: icon,
+        iconSize: 18,
+        tintColor: accentColor
+      })
+    }
+  }
+
+  @Builder
+  private buildMenuRow(
+    icon: string,
+    accentColor: ResourceColor,
+    title: string,
+    subtitle: string,
+    trailingText: string,
+    onTap: () => void
+  ) {
     Row({ space: 12 }) {
-      Text(icon).fontSize(20)
+      this.buildMenuIconBadge(icon, accentColor, $r('app.color.bg_input'))
       Column({ space: 2 }) {
         Text(title)
           .fontSize(15)
@@ -352,28 +406,61 @@ export struct ProfileView {
 
       if (trailingText.length > 0) {
         Text(trailingText)
-          .fontSize(13)
+          .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      Text('›')
-        .fontSize(18)
-        .fontColor($r('app.color.text_tertiary'))
+      AppIcon({
+        icon: IconRegistry.UI_ARROW_RIGHT,
+        iconSize: 18,
+        tintColor: $r('app.color.text_tertiary')
+      })
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 14, bottom: 14 })
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
     .onClick(() => onTap())
   }
 
   build() {
     Column() {
-      // 顶部标题
+      // 顶部标题（独立非滚动持久宿主：挂预算与主题配色半模态，杜绝挂在滚动项内）
       Row() {
         Text('我的账本')
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
+          .bindSheet($$this.showThemeSheet, this.buildThemeSheetContent(), {
+            height: SheetSize.LARGE,
+            showClose: false,
+            dragBar: true,
+            backgroundColor: $r('app.color.bg_card')
+          })
+
+        // 右侧快捷主题入口胶囊（点击直接调整配色与深浅色）
+        Row({ space: 5 }) {
+          AppIcon({
+            icon: this.timeSlotIcon,
+            iconSize: 14,
+            tintColor: this.themePrimary
+          })
+          Text(this.themePalette === ThemePaletteId.AUTO_TIME ? this.timeSlotLabel : ThemeManager.getPaletteName(this.themePalette))
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.themePrimary)
+        }
+        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+        .borderRadius(14)
+        .backgroundColor(this.themePrimarySoft)
+        .alignItems(VerticalAlign.Center)
+        .onClick(() => {
+          this.showThemeSheet = true;
+        })
       }
       .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
       .padding({ left: 16, right: 16, top: this.topSafeVp + 12, bottom: 12 })
       .backgroundColor($r('app.color.bg_card'))
       .zIndex(10)
@@ -386,15 +473,19 @@ export struct ProfileView {
 
       Scroll() {
         Column({ space: 14 }) {
-          // 品牌与记账里程碑卡片
+          // 品牌与记账里程碑卡片（随主题配色与系统时段渐变）
           Column({ space: 16 }) {
             Row({ space: 12 }) {
               Stack({ alignContent: Alignment.Center }) {
                 Circle()
                   .width(50)
                   .height(50)
-                  .fill('#26FFFFFF')
-                Text('📒').fontSize(25)
+                  .fill('#28FFFFFF')
+                AppIcon({
+                  icon: IconRegistry.TAB_LEDGER_FILL,
+                  iconSize: 26,
+                  tintColor: Color.White
+                })
               }
 
               Column({ space: 3 }) {
@@ -404,7 +495,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('HarmonyOS NEXT 本地离线账本 · 数据仅存于本机')
                   .fontSize(12)
-                  .fontColor('#D1FAE5')
+                  .fontColor('#E4FFFFFF')
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
@@ -419,7 +510,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('记账天数')
                   .fontSize(11)
-                  .fontColor('#D1FAE5')
+                  .fontColor('#D8FFFFFF')
               }
               .layoutWeight(1)
 
@@ -430,7 +521,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('累计笔数')
                   .fontSize(11)
-                  .fontColor('#D1FAE5')
+                  .fontColor('#D8FFFFFF')
               }
               .layoutWeight(1)
 
@@ -441,7 +532,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('管理账户')
                   .fontSize(11)
-                  .fontColor('#D1FAE5')
+                  .fontColor('#D8FFFFFF')
               }
               .layoutWeight(1)
 
@@ -452,7 +543,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('收支分类')
                   .fontSize(11)
-                  .fontColor('#D1FAE5')
+                  .fontColor('#D8FFFFFF')
               }
               .layoutWeight(1)
             }
@@ -463,33 +554,45 @@ export struct ProfileView {
           .borderRadius(20)
           .linearGradient({
             direction: GradientDirection.RightBottom,
-            colors: [['#0B8769', 0.0], ['#12B588', 1.0]]
+            colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
           })
 
-          // 账本设置与安全卡片
+          // 外观配色、账本设置与安全卡片
           Column() {
-            this.buildMenuRow('🎯', '月度预算管理', '设置月度总预算与分类专项预算', '', () => {
+            this.buildMenuRow(
+              IconRegistry.UI_PALETTE,
+              this.themePrimary,
+              '外观与主题配色',
+              '自定义主题色板，支持随系统时间与深浅色自动变化',
+              this.getThemeTrailingSummary(),
+              () => {
+                this.showThemeSheet = true;
+              }
+            )
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            this.buildMenuRow(IconRegistry.UI_BUDGET, '#F59E0B', '月度预算管理', '设置月度总预算与分类专项预算', '', () => {
               this.showBudgetSheet = true;
             })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow('🔁', '周期固定账单', '房租、月薪、会员订阅到期自动入账', `${this.recurringCount} 条`, () => {
+            this.buildMenuRow(IconRegistry.UI_RECURRING, '#2563EB', '周期固定账单', '房租、月薪、会员订阅到期自动入账', `${this.recurringCount} 条`, () => {
               this.showRecurringSheet = true;
             })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow('🏷️', '收支分类管理', '自定义支出与收入分类及图标配色', `${this.overview.categoryCount} 项`, () => {
+            this.buildMenuRow(IconRegistry.UI_SETTINGS, '#7C3AED', '收支分类管理', '自定义支出与收入分类及矢量图标配色', `${this.overview.categoryCount} 项`, () => {
               this.showCategorySheet = true;
             })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow('💱', '默认货币符号', '点击循环切换常用币种符号', this.currencySymbol, () => {
+            this.buildMenuRow(IconRegistry.UI_CURRENCY, '#0F9D7A', '默认货币符号', '点击循环切换常用币种符号', this.currencySymbol, () => {
               this.cycleCurrencySymbol();
             })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             Row({ space: 12 }) {
-              Text('🔐').fontSize(20)
+              this.buildMenuIconBadge(IconRegistry.UI_SHIELD, '#0EA5E9', $r('app.color.bg_input'))
               Column({ space: 2 }) {
                 Text('隐私应用锁')
                   .fontSize(15)
@@ -503,17 +606,22 @@ export struct ProfileView {
               .alignItems(HorizontalAlign.Start)
 
               Toggle({ type: ToggleType.Switch, isOn: this.lockSwitchOn })
-                .selectedColor($r('app.color.brand_primary'))
+                .selectedColor(this.themePrimary)
                 .onChange((isOn: boolean) => {
                   this.handleAppLockSwitchChange(isOn);
                 })
             }
             .width('100%')
+            .alignItems(VerticalAlign.Center)
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             Row({ space: 12 }) {
-              Text('🙈').fontSize(20)
+              this.buildMenuIconBadge(
+                this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
+                '#6366F1',
+                $r('app.color.bg_input')
+              )
               Column({ space: 2 }) {
                 Text('金额隐私隐藏模式')
                   .fontSize(15)
@@ -527,7 +635,7 @@ export struct ProfileView {
               .alignItems(HorizontalAlign.Start)
 
               Toggle({ type: ToggleType.Switch, isOn: this.hideAmount })
-                .selectedColor($r('app.color.brand_primary'))
+                .selectedColor(this.themePrimary)
                 .onChange((isOn: boolean) => {
                   PreferencesManager.getInstance().setHideAmount(isOn).then(() => {
                     FormSyncManager.syncAllWidgets();
@@ -535,6 +643,7 @@ export struct ProfileView {
                 })
             }
             .width('100%')
+            .alignItems(VerticalAlign.Center)
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
           }
           .width('100%')
@@ -544,7 +653,8 @@ export struct ProfileView {
           // 数据迁移与备份卡片
           Column() {
             this.buildMenuRow(
-              '💾',
+              IconRegistry.UI_BACKUP,
+              '#0F9D7A',
               '导出全量备份（JSON）',
               '完整备份账户、分类、预算、周期规则与全部账单',
               this.isBusy ? '处理中...' : '',
@@ -552,10 +662,11 @@ export struct ProfileView {
                 this.exportJsonBackup();
               }
             )
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             this.buildMenuRow(
-              '♻️',
+              IconRegistry.UI_RESTORE,
+              '#2563EB',
               '从 JSON 备份恢复',
               '换机或重装后一键完整还原历史账本',
               '',
@@ -563,10 +674,11 @@ export struct ProfileView {
                 this.importJsonBackup();
               }
             )
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             this.buildMenuRow(
-              '📥',
+              IconRegistry.UI_IMPORT,
+              '#7C3AED',
               '导入 CSV 账单（微信 / 支付宝）',
               '自动识别记一笔账、微信与支付宝账单，智能分类并去重',
               '',
@@ -574,10 +686,11 @@ export struct ProfileView {
                 this.importCsvBills();
               }
             )
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             this.buildMenuRow(
-              '📤',
+              IconRegistry.UI_EXPORT,
+              '#0EA5E9',
               '导出账单为 CSV',
               '调用系统文件选择器保存，支持 Excel 直接打开',
               '',
@@ -585,33 +698,52 @@ export struct ProfileView {
                 this.exportAllToCsv();
               }
             )
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow('✨', '生成本月演示账单', '一键写入 12 笔样例数据，快速体验图表与日历', '', () => {
-              this.seedSampleBills();
-            })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 48, right: 16 })
+            this.buildMenuRow(
+              IconRegistry.UI_SPARKLES,
+              '#F59E0B',
+              '生成本月演示账单',
+              '一键写入 12 笔样例数据，快速体验图表与日历',
+              '',
+              () => {
+                this.seedSampleBills();
+              }
+            )
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow('🗑️', '清空全部账单记录', '删除所有明细并自动还原各账户余额', '', () => {
-              this.confirmClearAllBills();
-            })
+            this.buildMenuRow(
+              IconRegistry.UI_TRASH,
+              '#E5484D',
+              '清空全部账单记录',
+              '删除所有明细并自动还原各账户余额',
+              '',
+              () => {
+                this.confirmClearAllBills();
+              }
+            )
           }
           .width('100%')
           .borderRadius(16)
           .backgroundColor($r('app.color.bg_card'))
 
           // 桌面卡片使用提示
-          Row({ space: 8 }) {
-            Text('🧩').fontSize(15)
-            Text('长按桌面《记一笔账》图标 → 服务卡片，提供 5 款卡片：月度预算、高频分类一键记账、净资产账户、月度收支统计与账单热力日历（2×2 / 2×4 / 4×4）。')
+          Row({ space: 10 }) {
+            AppIcon({
+              icon: IconRegistry.UI_WIDGET,
+              iconSize: 18,
+              tintColor: this.themePrimary
+            })
+            Text('长按桌面《记一笔账》图标 → 服务卡片，提供 5 款卡片：月度预算、高频分类一键记账、净资产账户、月度收支统计与账单热力日历（2×2 / 2×4 / 4×4），均随主题色联动。')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .layoutWeight(1)
           }
           .width('100%')
+          .alignItems(VerticalAlign.Top)
           .padding(12)
           .borderRadius(12)
-          .backgroundColor($r('app.color.brand_primary_soft'))
+          .backgroundColor(this.themePrimarySoft)
 
           // 关于信息
           Column({ space: 4 }) {

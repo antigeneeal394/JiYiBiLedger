@@ -1,3 +1,5 @@
+import { IconRegistry } from '../../common/utils/IconRegistry';
+
 const quickWidgetStorage: LocalStorage = new LocalStorage();
 
 /**
@@ -8,6 +10,9 @@ const quickWidgetStorage: LocalStorage = new LocalStorage();
 @Component
 struct QuickRecordWidgetCard {
   @LocalStorageProp('todayExpenseText') todayExpenseText: string = '¥0.00';
+  @LocalStorageProp('themeGradStart') themeGradStart: string = '#0A7E62';
+  @LocalStorageProp('themeGradMid') themeGradMid: string = '#0F9D7A';
+  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#14B88A';
   @LocalStorageProp('isWide') isWide: boolean = true;
 
   private launchQuickCategory(presetType: number, categoryName: string): void {
@@ -23,9 +28,13 @@ struct QuickRecordWidgetCard {
   }
 
   @Builder
-  private buildShortcutTile(icon: string, label: string, presetType: number, categoryName: string) {
-    Column({ space: 3 }) {
-      Text(icon).fontSize(this.isWide ? 18 : 16)
+  private buildShortcutTile(iconKey: string, label: string, presetType: number, categoryName: string) {
+    Column({ space: 4 }) {
+      Image(IconRegistry.resolveMedia(iconKey))
+        .width(this.isWide ? 20 : 18)
+        .height(this.isWide ? 20 : 18)
+        .objectFit(ImageFit.Contain)
+        .fillColor(Color.White)
       Text(label)
         .fontSize(11)
         .fontWeight(FontWeight.Medium)
@@ -47,17 +56,22 @@ struct QuickRecordWidgetCard {
   build() {
     Column({ space: 8 }) {
       Row() {
-        Row({ space: 4 }) {
-          Text('⚡').fontSize(13)
+        Row({ space: 5 }) {
+          Image(IconRegistry.resolveMedia('ic_cat_utility'))
+            .width(14)
+            .height(14)
+            .objectFit(ImageFit.Contain)
+            .fillColor(Color.White)
           Text('快捷记账')
             .fontSize(12)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
         }
+        .alignItems(VerticalAlign.Center)
         if (this.isWide) {
           Text(`今日 ${this.todayExpenseText}`)
             .fontSize(11)
-            .fontColor('#D1FAE5')
+            .fontColor('#FFFFFFCC')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -68,11 +82,11 @@ struct QuickRecordWidgetCard {
 
       if (this.isWide) {
         Row({ space: 6 }) {
-          this.buildShortcutTile('🍜', '餐饮', 0, '餐饮')
-          this.buildShortcutTile('☕', '饮品', 0, '饮品零食')
-          this.buildShortcutTile('🚇', '交通', 0, '交通出行')
-          this.buildShortcutTile('🛒', '购物', 0, '日用购物')
-          this.buildShortcutTile('🔁', '转账', 2, '')
+          this.buildShortcutTile('ic_cat_food', '餐饮', 0, '餐饮')
+          this.buildShortcutTile('ic_cat_drink', '饮品', 0, '饮品零食')
+          this.buildShortcutTile('ic_cat_transport', '交通', 0, '交通出行')
+          this.buildShortcutTile('ic_cat_shopping', '购物', 0, '日用购物')
+          this.buildShortcutTile(IconRegistry.UI_TRANSFER, '转账', 2, '')
         }
         .width('100%')
         .layoutWeight(1)
@@ -80,15 +94,15 @@ struct QuickRecordWidgetCard {
       } else {
         Column({ space: 6 }) {
           Row({ space: 6 }) {
-            this.buildShortcutTile('🍜', '餐饮', 0, '餐饮')
-            this.buildShortcutTile('🚇', '交通', 0, '交通出行')
+            this.buildShortcutTile('ic_cat_food', '餐饮', 0, '餐饮')
+            this.buildShortcutTile('ic_cat_transport', '交通', 0, '交通出行')
           }
           .width('100%')
           .layoutWeight(1)
 
           Row({ space: 6 }) {
-            this.buildShortcutTile('🛒', '购物', 0, '日用购物')
-            this.buildShortcutTile('➕', '记一笔', 0, '')
+            this.buildShortcutTile('ic_cat_shopping', '购物', 0, '日用购物')
+            this.buildShortcutTile(IconRegistry.UI_ADD, '记一笔', 0, '')
           }
           .width('100%')
           .layoutWeight(1)
@@ -102,7 +116,7 @@ struct QuickRecordWidgetCard {
     .padding(12)
     .linearGradient({
       direction: GradientDirection.RightBottom,
-      colors: [['#086A52', 0.0], ['#0F9D7A', 0.6], ['#10B981', 1.0]]
+      colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.6], [this.themeGradEnd, 1.0]]
     })
   }
 }

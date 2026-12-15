@@ -4,7 +4,7 @@
 export class CategoryStatItem {
   public categoryId: number = 0;
   public categoryName: string = '';
-  public categoryIcon: string = '🧾';
+  public categoryIcon: string = 'ic_cat_bill';
   public categoryColor: string = '#0F9D7A';
   public totalAmount: number = 0;
   public ratio: number = 0;
@@ -52,7 +52,7 @@ export class LedgerOverview {
 export class CategoryComparisonItem {
   public categoryId: number = 0;
   public categoryName: string = '';
-  public categoryIcon: string = '🧾';
+  public categoryIcon: string = 'ic_cat_bill';
   public categoryColor: string = '#0F9D7A';
   public currentAmount: number = 0;
   public compareAmount: number = 0;

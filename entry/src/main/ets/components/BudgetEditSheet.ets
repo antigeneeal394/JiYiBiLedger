@@ -6,6 +6,7 @@ import { RdbHelper } from '../data/RdbHelper';
 import { BudgetProgress } from '../model/BudgetModel';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionType } from '../model/TransactionModel';
+import { AppIcon } from './AppIcon';
 
 /**
  * 月度预算配置半模态组件：支持当月总预算与分类预算管理
@@ -17,6 +18,8 @@ export struct BudgetEditSheet {
   onDismiss: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
 
   @State totalBudgetInput: string = '';
   @State totalProgress: BudgetProgress = new BudgetProgress();
@@ -103,7 +106,7 @@ export struct BudgetEditSheet {
         Text('完成')
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.brand_primary'))
+          .fontColor(this.themePrimary)
           .padding({ left: 10, top: 4, bottom: 4 })
           .onClick(() => this.onDismiss())
       }
@@ -146,7 +149,7 @@ export struct BudgetEditSheet {
                 .borderRadius(10)
                 .fontSize(14)
                 .fontColor(Color.White)
-                .backgroundColor($r('app.color.brand_primary'))
+                .backgroundColor(this.themePrimary)
                 .onClick(() => this.saveTotalBudget())
             }
             .width('100%')
@@ -157,14 +160,14 @@ export struct BudgetEditSheet {
                 ForEach(this.quickPresets, (preset: number) => {
                   Text(`${this.currencySymbol}${preset}`)
                     .fontSize(12)
-                    .fontColor($r('app.color.brand_primary'))
+                    .fontColor(this.themePrimary)
                     .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                     .borderRadius(14)
-                    .backgroundColor($r('app.color.brand_primary_soft'))
+                    .backgroundColor(this.themePrimarySoft)
                     .onClick(() => {
                       this.totalBudgetInput = `${preset}`;
                     })
-                }, (preset: number) => `preset_${preset}_${this.currencySymbol}`)
+                }, (preset: number) => `preset_${preset}_${this.currencySymbol}_${this.themePrimary}`)
               }
             }
             .scrollable(ScrollDirection.Horizontal)
@@ -187,8 +190,12 @@ export struct BudgetEditSheet {
             Scroll() {
               Row({ space: 8 }) {
                 ForEach(this.expenseCategories, (cat: CategoryItem) => {
-                  Row({ space: 4 }) {
-                    Text(cat.icon).fontSize(13)
+                  Row({ space: 5 }) {
+                    AppIcon({
+                      icon: cat.icon,
+                      iconSize: 14,
+                      tintColor: this.selectedCategoryId === cat.id ? Color.White : cat.color
+                    })
                     Text(cat.name)
                       .fontSize(12)
                       .fontColor(this.selectedCategoryId === cat.id ? Color.White : $r('app.color.text_primary'))
@@ -198,6 +205,7 @@ export struct BudgetEditSheet {
                   .backgroundColor(
                     this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input')
                   )
+                  .alignItems(VerticalAlign.Center)
                   .onClick(() => {
                     this.selectedCategoryId = cat.id;
                   })
@@ -229,7 +237,7 @@ export struct BudgetEditSheet {
                 .borderRadius(10)
                 .fontSize(14)
                 .fontColor(Color.White)
-                .backgroundColor($r('app.color.brand_primary'))
+                .backgroundColor(this.themePrimary)
                 .onClick(() => this.saveCategoryBudget())
             }
             .width('100%')
@@ -245,13 +253,25 @@ export struct BudgetEditSheet {
                 ForEach(this.categoryBudgets, (bp: BudgetProgress) => {
                   Column({ space: 6 }) {
                     Row() {
-                      Row({ space: 6 }) {
-                        Text(bp.categoryIcon).fontSize(15)
+                      Row({ space: 8 }) {
+                        Stack({ alignContent: Alignment.Center }) {
+                          Circle()
+                            .width(26)
+                            .height(26)
+                            .fill(bp.categoryColor)
+                            .opacity(0.16)
+                          AppIcon({
+                            icon: bp.categoryIcon,
+                            iconSize: 14,
+                            tintColor: bp.categoryColor
+                          })
+                        }
                         Text(bp.categoryName)
                           .fontSize(14)
                           .fontWeight(FontWeight.Medium)
                           .fontColor($r('app.color.text_primary'))
                       }
+                      .alignItems(VerticalAlign.Center)
 
                       Row({ space: 8 }) {
                         Text(

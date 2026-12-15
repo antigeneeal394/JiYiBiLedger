@@ -1,8 +1,10 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { AccountDetailSheet } from '../components/AccountDetailSheet';
 import { AccountEditSheet } from '../components/AccountEditSheet';
+import { AppIcon } from '../components/AppIcon';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
@@ -23,6 +25,12 @@ export struct AssetsView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#440F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
 
   @State accounts: AccountItem[] = [];
   @State summary: AccountSummary = new AccountSummary();
@@ -151,24 +159,37 @@ export struct AssetsView {
           .fontColor($r('app.color.text_primary'))
 
         Row({ space: 10 }) {
-          Text(this.hideAmount ? '🙈' : '👁')
-            .fontSize(16)
-            .padding(6)
-            .onClick(() => {
-              PreferencesManager.getInstance().setHideAmount(!this.hideAmount).then(() => {
-                FormSyncManager.syncAllWidgets();
-              }).catch(() => {});
+          Row() {
+            AppIcon({
+              icon: this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
+              iconSize: 19,
+              tintColor: $r('app.color.text_secondary')
             })
+          }
+          .padding(6)
+          .onClick(() => {
+            PreferencesManager.getInstance().setHideAmount(!this.hideAmount).then(() => {
+              FormSyncManager.syncAllWidgets();
+            }).catch(() => {});
+          })
 
-          Button('+ 新建账户')
-            .height(32)
-            .padding({ left: 12, right: 12 })
-            .borderRadius(16)
-            .fontSize(12)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(Color.White)
-            .backgroundColor($r('app.color.brand_primary'))
-            .onClick(() => this.openCreateAccount())
+          Row({ space: 4 }) {
+            AppIcon({
+              icon: IconRegistry.UI_ADD,
+              iconSize: 15,
+              tintColor: Color.White
+            })
+            Text('新建账户')
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Color.White)
+          }
+          .height(32)
+          .padding({ left: 11, right: 13 })
+          .borderRadius(16)
+          .backgroundColor(this.themePrimary)
+          .alignItems(VerticalAlign.Center)
+          .onClick(() => this.openCreateAccount())
         }
       }
       .width('100%')
@@ -180,13 +201,13 @@ export struct AssetsView {
 
       Scroll() {
         Column({ space: 14 }) {
-          // 净资产主卡片
+          // 净资产主卡片（随主题色与系统时段渐变）
           Column({ space: 16 }) {
             Row() {
               Column({ space: 4 }) {
                 Text('净资产（资产 - 负债）')
                   .fontSize(12)
-                  .fontColor('#CCFBF1')
+                  .fontColor('#D8FFFFFF')
                 Text(FormatUtils.formatCurrency(this.summary.netWorth, this.currencySymbol, this.hideAmount))
                   .fontSize(28)
                   .fontWeight(FontWeight.Bold)
@@ -194,17 +215,25 @@ export struct AssetsView {
               }
               .alignItems(HorizontalAlign.Start)
 
-              Button('🔁 记转账')
-                .height(34)
-                .padding({ left: 14, right: 14 })
-                .borderRadius(17)
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(Color.White)
-                .backgroundColor('#28FFFFFF')
-                .onClick(() => {
-                  this.onRequestTransfer();
+              Row({ space: 5 }) {
+                AppIcon({
+                  icon: IconRegistry.UI_TRANSFER,
+                  iconSize: 14,
+                  tintColor: Color.White
                 })
+                Text('记转账')
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Color.White)
+              }
+              .height(34)
+              .padding({ left: 12, right: 14 })
+              .borderRadius(17)
+              .backgroundColor('#28FFFFFF')
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => {
+                this.onRequestTransfer();
+              })
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
@@ -216,7 +245,7 @@ export struct AssetsView {
               Column({ space: 3 }) {
                 Text('总资产')
                   .fontSize(11)
-                  .fontColor('#CCFBF1')
+                  .fontColor('#D8FFFFFF')
                 Text(FormatUtils.formatCurrency(this.summary.totalAssets, this.currencySymbol, this.hideAmount))
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
@@ -228,7 +257,7 @@ export struct AssetsView {
               Column({ space: 3 }) {
                 Text('总负债')
                   .fontSize(11)
-                  .fontColor('#CCFBF1')
+                  .fontColor('#D8FFFFFF')
                 Text(FormatUtils.formatCurrency(this.summary.totalLiabilities, this.currencySymbol, this.hideAmount))
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
@@ -240,7 +269,7 @@ export struct AssetsView {
               Column({ space: 3 }) {
                 Text('账户数')
                   .fontSize(11)
-                  .fontColor('#CCFBF1')
+                  .fontColor('#D8FFFFFF')
                 Text(`${this.summary.accountCount} 个`)
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
@@ -255,9 +284,9 @@ export struct AssetsView {
           .borderRadius(20)
           .linearGradient({
             direction: GradientDirection.RightBottom,
-            colors: [['#0A7E62', 0.0], ['#0F9D7A', 0.55], ['#14B88A', 1.0]]
+            colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
           })
-          .shadow({ radius: 14, color: '#220F9D7A', offsetX: 0, offsetY: 6 })
+          .shadow({ radius: 14, color: this.themePrimaryShadow, offsetX: 0, offsetY: 6 })
 
           // 账户清单标题
           Row() {
@@ -283,7 +312,11 @@ export struct AssetsView {
                     .height(44)
                     .fill(acc.color)
                     .opacity(0.16)
-                  Text(acc.icon).fontSize(21)
+                  AppIcon({
+                    icon: acc.icon,
+                    iconSize: 22,
+                    tintColor: acc.color
+                  })
                 }
 
                 Column({ space: 4 }) {
@@ -331,9 +364,11 @@ export struct AssetsView {
                   }
                   .alignItems(HorizontalAlign.End)
 
-                  Text('›')
-                    .fontSize(18)
-                    .fontColor($r('app.color.text_tertiary'))
+                  AppIcon({
+                    icon: IconRegistry.UI_ARROW_RIGHT,
+                    iconSize: 18,
+                    tintColor: $r('app.color.text_tertiary')
+                  })
                 }
               }
               .width('100%')
@@ -349,16 +384,21 @@ export struct AssetsView {
 
           // 同步说明提示
           Row({ space: 8 }) {
-            Text('💡').fontSize(14)
+            AppIcon({
+              icon: IconRegistry.UI_SPARKLES,
+              iconSize: 16,
+              tintColor: this.themePrimary
+            })
             Text('记一笔支出、收入或转账时，对应账户余额将通过 SQLite 事务实时自动联动增减。')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .layoutWeight(1)
           }
           .width('100%')
+          .alignItems(VerticalAlign.Center)
           .padding(12)
           .borderRadius(12)
-          .backgroundColor($r('app.color.brand_primary_soft'))
+          .backgroundColor(this.themePrimarySoft)
         }
         .width('100%')
         .padding({ left: 16, right: 16, top: 14, bottom: 24 })

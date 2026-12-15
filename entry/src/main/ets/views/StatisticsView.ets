@@ -1,5 +1,6 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { PeriodPickerHelper } from '../common/utils/PeriodPickerHelper';
 import { CategoryTransactionsSheet } from '../components/CategoryTransactionsSheet';
 import { DonutChartCanvas } from '../components/DonutChartCanvas';
 import { TrendBarChartCanvas } from '../components/TrendBarChartCanvas';
@@ -9,11 +10,12 @@ import { CategoryStatItem, PeriodStatistics } from '../model/StatisticsModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
 
 /**
- * 统计页：月度/年度切换、支出/收入切换、环形占比图、趋势柱状图与可下钻分类排行榜
+ * 统计页：月度/年度切换、任意年月滚轮选择、支出/收入切换、流畅动效图表与可下钻分类排行榜
  */
 @Component
 export struct StatisticsView {
   @Prop topSafeVp: number = 0;
+  @Prop @Watch('onActiveTabChange') isActiveTab: boolean = true;
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
@@ -29,13 +31,28 @@ export struct StatisticsView {
   @State drillCategory: CategoryStatItem = new CategoryStatItem();
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private hasLoadedOnce: boolean = false;
+  private isDirty: boolean = true;
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
-    this.reloadStats();
+    if (this.isActiveTab) {
+      this.reloadStats();
+    }
+  }
+
+  onActiveTabChange(): void {
+    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+      this.reloadStats();
+    }
   }
 
   onDataVersionChange(): void {
-    this.reloadStats();
+    if (this.isActiveTab) {
+      this.reloadStats();
+    } else {
+      this.isDirty = true;
+    }
   }
 
   private openCategoryDetail(cat: CategoryStatItem): void {
@@ -75,12 +92,19 @@ export struct StatisticsView {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    this.stats = await this.repo.getPeriodStatistics(
+    const seq: number = ++this.loadSeq;
+    const nextStats: PeriodStatistics = await this.repo.getPeriodStatistics(
       this.isYearly,
       this.currentYear,
       this.currentMonth,
       this.activeType
     );
+    if (seq !== this.loadSeq) {
+      return;
+    }
+    this.isDirty = false;
+    this.hasLoadedOnce = true;
+    this.stats = nextStats;
   }
 
   private shiftPeriod(delta: number): void {
@@ -99,6 +123,45 @@ export struct StatisticsView {
       this.currentYear = targetYear;
       this.currentMonth = targetMonth;
     }
+    this.reloadStats();
+  }
+
+  private openPeriodPicker(): void {
+    if (this.isYearly) {
+      PeriodPickerHelper.showYearPicker(this.getUIContext(), this.currentYear, (pickedYear: number) => {
+        if (pickedYear !== this.currentYear) {
+          this.currentYear = pickedYear;
+          this.reloadStats();
+        }
+      });
+    } else {
+      PeriodPickerHelper.showYearMonthPicker(
+        this.getUIContext(),
+        this.currentYear,
+        this.currentMonth,
+        (pickedYear: number, pickedMonth: number) => {
+          if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
+            this.currentYear = pickedYear;
+            this.currentMonth = pickedMonth;
+            this.reloadStats();
+          }
+        }
+      );
+    }
+  }
+
+  private isCurrentPeriod(): boolean {
+    const now: Date = new Date();
+    if (this.isYearly) {
+      return this.currentYear === now.getFullYear();
+    }
+    return this.currentYear === now.getFullYear() && this.currentMonth === (now.getMonth() + 1);
+  }
+
+  private jumpToCurrentPeriod(): void {
+    const now: Date = new Date();
+    this.currentYear = now.getFullYear();
+    this.currentMonth = now.getMonth() + 1;
     this.reloadStats();
   }
 
@@ -129,9 +192,14 @@ export struct StatisticsView {
               .padding({ left: 12, right: 12, top: 5, bottom: 5 })
               .borderRadius(14)
               .backgroundColor(!this.isYearly ? $r('app.color.brand_primary') : Color.Transparent)
+              .animation({ duration: 180, curve: Curve.EaseOut })
               .onClick(() => {
-                this.isYearly = false;
-                this.reloadStats();
+                if (this.isYearly) {
+                  this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                    this.isYearly = false;
+                  });
+                  this.reloadStats();
+                }
               })
 
             Text('年度')
@@ -141,9 +209,14 @@ export struct StatisticsView {
               .padding({ left: 12, right: 12, top: 5, bottom: 5 })
               .borderRadius(14)
               .backgroundColor(this.isYearly ? $r('app.color.brand_primary') : Color.Transparent)
+              .animation({ duration: 180, curve: Curve.EaseOut })
               .onClick(() => {
-                this.isYearly = true;
-                this.reloadStats();
+                if (!this.isYearly) {
+                  this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                    this.isYearly = true;
+                  });
+                  this.reloadStats();
+                }
               })
           }
           .padding(3)
@@ -154,25 +227,62 @@ export struct StatisticsView {
         .justifyContent(FlexAlign.SpaceBetween)
 
         Row() {
-          // 周期切换器
-          Row({ space: 10 }) {
-            Text('◀')
-              .fontSize(12)
+          // 周期切换器（左右微调 + 点击年月直接滚轮选择 + 回到当前）
+          Row({ space: 6 }) {
+            Text('‹')
+              .fontSize(22)
+              .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
-              .padding(6)
+              .width(28)
+              .height(30)
+              .textAlign(TextAlign.Center)
+              .borderRadius(15)
+              .backgroundColor($r('app.color.bg_input'))
               .onClick(() => this.shiftPeriod(-1))
 
-            Text(this.stats.periodLabel.length > 0 ? this.stats.periodLabel : `${this.currentYear}年${this.currentMonth}月`)
-              .fontSize(15)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
+            Row({ space: 4 }) {
+              Text(
+                this.isYearly
+                  ? `${this.currentYear}年`
+                  : `${this.currentYear}年${this.currentMonth}月`
+              )
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+              Text('▾')
+                .fontSize(11)
+                .fontColor($r('app.color.brand_primary'))
+            }
+            .height(30)
+            .padding({ left: 10, right: 10 })
+            .borderRadius(15)
+            .backgroundColor($r('app.color.bg_input'))
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => this.openPeriodPicker())
 
-            Text('▶')
-              .fontSize(12)
+            Text('›')
+              .fontSize(22)
+              .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
-              .padding(6)
+              .width(28)
+              .height(30)
+              .textAlign(TextAlign.Center)
+              .borderRadius(15)
+              .backgroundColor($r('app.color.bg_input'))
               .onClick(() => this.shiftPeriod(1))
+
+            if (!this.isCurrentPeriod()) {
+              Text(this.isYearly ? '今年' : '本月')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.brand_primary'))
+                .padding({ left: 8, right: 8, top: 5, bottom: 5 })
+                .borderRadius(12)
+                .backgroundColor($r('app.color.brand_primary_soft'))
+                .onClick(() => this.jumpToCurrentPeriod())
+            }
           }
+          .alignItems(VerticalAlign.Center)
 
           // 支出 / 收入切换
           Row({ space: 6 }) {
@@ -180,28 +290,38 @@ export struct StatisticsView {
               .fontSize(13)
               .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
               .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+              .padding({ left: 13, right: 13, top: 6, bottom: 6 })
               .borderRadius(15)
               .backgroundColor(
                 this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
               )
+              .animation({ duration: 180, curve: Curve.EaseOut })
               .onClick(() => {
-                this.activeType = TransactionType.EXPENSE;
-                this.reloadStats();
+                if (this.activeType !== TransactionType.EXPENSE) {
+                  this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+                    this.activeType = TransactionType.EXPENSE;
+                  });
+                  this.reloadStats();
+                }
               })
 
             Text('收入')
               .fontSize(13)
               .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
               .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+              .padding({ left: 13, right: 13, top: 6, bottom: 6 })
               .borderRadius(15)
               .backgroundColor(
                 this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
               )
+              .animation({ duration: 180, curve: Curve.EaseOut })
               .onClick(() => {
-                this.activeType = TransactionType.INCOME;
-                this.reloadStats();
+                if (this.activeType !== TransactionType.INCOME) {
+                  this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+                    this.activeType = TransactionType.INCOME;
+                  });
+                  this.reloadStats();
+                }
               })
           }
         }
@@ -463,6 +583,7 @@ export struct StatisticsView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .height('100%')

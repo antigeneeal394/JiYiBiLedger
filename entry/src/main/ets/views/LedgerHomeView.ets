@@ -1,27 +1,29 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { FormSyncManager } from '../common/utils/FormSyncManager';
+import { PeriodPickerHelper } from '../common/utils/PeriodPickerHelper';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { LedgerCalendarView } from '../components/LedgerCalendarView';
 import { TransactionDetailSheet } from '../components/TransactionDetailSheet';
-import { LedgerRepository } from '../data/LedgerRepository';
+import { LedgerRepository, MonthHomeSnapshot } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 import { BudgetProgress } from '../model/BudgetModel';
 import { CalendarDayCell } from '../model/RecurringModel';
 import {
   DailyTransactionGroup,
-  TransactionFilter,
   TransactionItem,
   TransactionType
 } from '../model/TransactionModel';
 
 /**
- * 首页：收支明细、月度汇总、预算进度、记账日历与快捷筛选
+ * 首页：收支明细、月度汇总、预算进度、记账日历、年月选择与快捷筛选
  */
 @Component
 export struct LedgerHomeView {
   @Prop topSafeVp: number = 0;
+  @Prop @Watch('onActiveTabChange') isActiveTab: boolean = true;
   onRequestQuickRecord: (type: TransactionType) => void = () => {};
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
@@ -47,63 +49,79 @@ export struct LedgerHomeView {
   @State showBudgetSheet: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private hasLoadedOnce: boolean = false;
+  private isDirty: boolean = true;
+  private searchTimer: number = -1;
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
-    this.reloadData();
+    if (this.isActiveTab) {
+      this.reloadData();
+    }
+  }
+
+  aboutToDisappear(): void {
+    if (this.searchTimer >= 0) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = -1;
+    }
+  }
+
+  onActiveTabChange(): void {
+    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+      this.reloadData();
+    }
   }
 
   onDataVersionChange(): void {
-    this.reloadData();
+    if (this.isActiveTab) {
+      this.reloadData();
+    } else {
+      this.isDirty = true;
+    }
+  }
+
+  private scheduleSearchReload(): void {
+    if (this.searchTimer >= 0) {
+      clearTimeout(this.searchTimer);
+    }
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = -1;
+      this.reloadData();
+    }, 150);
   }
 
   private async reloadData(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
+    const seq: number = ++this.loadSeq;
+    this.isDirty = false;
+    this.hasLoadedOnce = true;
     this.isLoading = true;
     try {
-      // 拉取当月全量数据用于计算顶部月度收支总览
-      const fullFilter: TransactionFilter = new TransactionFilter();
-      fullFilter.year = this.currentYear;
-      fullFilter.month = this.currentMonth;
-      const allMonthTxs: TransactionItem[] = await this.repo.getMonthlyTransactions(fullFilter);
-
-      let exp: number = 0;
-      let inc: number = 0;
-      for (let i: number = 0; i < allMonthTxs.length; i++) {
-        if (allMonthTxs[i].transactionType === TransactionType.EXPENSE) {
-          exp += allMonthTxs[i].amount;
-        } else if (allMonthTxs[i].transactionType === TransactionType.INCOME) {
-          inc += allMonthTxs[i].amount;
-        }
+      const snapshot: MonthHomeSnapshot = await this.repo.getMonthHomeSnapshot(
+        this.currentYear,
+        this.currentMonth,
+        this.selectedTypeFilter,
+        this.searchKeyword,
+        this.isCalendarMode,
+        this.selectedDateKey
+      );
+      if (seq !== this.loadSeq) {
+        return;
       }
-      this.monthlyExpense = FormatUtils.roundCurrency(exp);
-      this.monthlyIncome = FormatUtils.roundCurrency(inc);
-
-      // 按当前筛选条件过滤明细列表
-      const activeFilter: TransactionFilter = new TransactionFilter();
-      activeFilter.year = this.currentYear;
-      activeFilter.month = this.currentMonth;
-      activeFilter.transactionType = this.selectedTypeFilter;
-      activeFilter.keyword = this.searchKeyword;
-      const filtered: TransactionItem[] = await this.repo.getMonthlyTransactions(activeFilter);
-
-      let displayItems: TransactionItem[] = filtered;
-      if (this.isCalendarMode && this.selectedDateKey.length > 0) {
-        const byDate: TransactionItem[] = [];
-        for (let i: number = 0; i < filtered.length; i++) {
-          if (DateUtils.formatDateKey(filtered[i].occurredAt) === this.selectedDateKey) {
-            byDate.push(filtered[i]);
-          }
-        }
-        displayItems = byDate;
+      this.monthlyExpense = snapshot.monthlyExpense;
+      this.monthlyIncome = snapshot.monthlyIncome;
+      this.dailyGroups = snapshot.dailyGroups;
+      if (this.isCalendarMode) {
+        this.calendarCells = snapshot.calendarCells;
       }
-
-      this.dailyGroups = this.repo.groupTransactionsByDay(displayItems);
-      this.calendarCells = await this.repo.getMonthCalendarCells(this.currentYear, this.currentMonth);
-      this.budgetProgress = await this.repo.getMonthlyBudgetProgress(this.currentYear, this.currentMonth);
+      this.budgetProgress = snapshot.budgetProgress;
     } finally {
-      this.isLoading = false;
+      if (seq === this.loadSeq) {
+        this.isLoading = false;
+      }
     }
   }
 
@@ -123,8 +141,39 @@ export struct LedgerHomeView {
     this.reloadData();
   }
 
+  private openMonthPicker(): void {
+    PeriodPickerHelper.showYearMonthPicker(
+      this.getUIContext(),
+      this.currentYear,
+      this.currentMonth,
+      (pickedYear: number, pickedMonth: number) => {
+        if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
+          this.currentYear = pickedYear;
+          this.currentMonth = pickedMonth;
+          this.selectedDateKey = '';
+          this.reloadData();
+        }
+      }
+    );
+  }
+
+  private isCurrentMonth(): boolean {
+    const now: Date = new Date();
+    return this.currentYear === now.getFullYear() && this.currentMonth === (now.getMonth() + 1);
+  }
+
+  private jumpToCurrentMonth(): void {
+    const now: Date = new Date();
+    this.currentYear = now.getFullYear();
+    this.currentMonth = now.getMonth() + 1;
+    this.selectedDateKey = '';
+    this.reloadData();
+  }
+
   private toggleHideAmount(): void {
-    PreferencesManager.getInstance().setHideAmount(!this.hideAmount);
+    PreferencesManager.getInstance().setHideAmount(!this.hideAmount).then(() => {
+      FormSyncManager.syncAllWidgets();
+    }).catch(() => {});
   }
 
   private confirmDeleteTransaction(tx: TransactionItem): void {
@@ -294,27 +343,56 @@ export struct LedgerHomeView {
               .onClick(() => this.toggleHideAmount())
           }
 
-          Row({ space: 10 }) {
-            Text('◀')
-              .fontSize(12)
-              .fontColor('#D1FAE5')
-              .padding(6)
-              .onClick(() => this.shiftMonth(-1))
+          Row({ space: 6 }) {
+            if (!this.isCurrentMonth()) {
+              Text('本月')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Color.White)
+                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                .borderRadius(12)
+                .backgroundColor('#30FFFFFF')
+                .onClick(() => this.jumpToCurrentMonth())
+            }
 
-            Text(DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth))
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Color.White)
+            Row({ space: 4 }) {
+              Text('‹')
+                .fontSize(20)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#E6F6F1')
+                .width(26)
+                .height(28)
+                .textAlign(TextAlign.Center)
+                .onClick(() => this.shiftMonth(-1))
 
-            Text('▶')
-              .fontSize(12)
-              .fontColor('#D1FAE5')
-              .padding(6)
-              .onClick(() => this.shiftMonth(1))
+              Row({ space: 3 }) {
+                Text(DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth))
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Color.White)
+                Text('▾')
+                  .fontSize(11)
+                  .fontColor('#D1FAE5')
+              }
+              .padding({ left: 4, right: 4, top: 4, bottom: 4 })
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => this.openMonthPicker())
+
+              Text('›')
+                .fontSize(20)
+                .fontWeight(FontWeight.Medium)
+                .fontColor('#E6F6F1')
+                .width(26)
+                .height(28)
+                .textAlign(TextAlign.Center)
+                .onClick(() => this.shiftMonth(1))
+            }
+            .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+            .borderRadius(16)
+            .backgroundColor('#24FFFFFF')
+            .alignItems(VerticalAlign.Center)
           }
-          .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-          .borderRadius(16)
-          .backgroundColor('#22FFFFFF')
+          .alignItems(VerticalAlign.Center)
         }
         .width('100%')
         .justifyContent(FlexAlign.SpaceBetween)
@@ -477,7 +555,7 @@ export struct LedgerHomeView {
             .padding({ left: 14, right: 14 })
             .onChange((val: string) => {
               this.searchKeyword = val;
-              this.reloadData();
+              this.scheduleSearchReload();
             })
 
           if (this.searchKeyword.length > 0) {
@@ -509,10 +587,13 @@ export struct LedgerHomeView {
               .padding({ left: 9, right: 9, top: 5, bottom: 5 })
               .borderRadius(12)
               .backgroundColor(!this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
+              .animation({ duration: 180, curve: Curve.EaseOut })
               .onClick(() => {
                 if (this.isCalendarMode) {
-                  this.isCalendarMode = false;
-                  this.selectedDateKey = '';
+                  this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
+                    this.isCalendarMode = false;
+                    this.selectedDateKey = '';
+                  });
                   this.reloadData();
                 }
               })
@@ -524,9 +605,12 @@ export struct LedgerHomeView {
               .padding({ left: 9, right: 9, top: 5, bottom: 5 })
               .borderRadius(12)
               .backgroundColor(this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
+              .animation({ duration: 180, curve: Curve.EaseOut })
               .onClick(() => {
                 if (!this.isCalendarMode) {
-                  this.isCalendarMode = true;
+                  this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
+                    this.isCalendarMode = true;
+                  });
                   this.reloadData();
                 }
               })
@@ -556,6 +640,7 @@ export struct LedgerHomeView {
         }
         .width('100%')
         .padding({ left: 16, right: 16, bottom: 8 })
+        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -10 })))
       }
 
       // 账单明细列表
@@ -679,6 +764,8 @@ export struct LedgerHomeView {
         .layoutWeight(1)
         .padding({ left: 16, right: 16, bottom: 16 })
         .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+        .cachedCount(8)
       }
     }
     .width('100%')

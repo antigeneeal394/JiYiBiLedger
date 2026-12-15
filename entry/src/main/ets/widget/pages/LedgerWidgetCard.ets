@@ -50,10 +50,10 @@ struct LedgerWidgetCard {
             .maxLines(1)
         }
 
-        Button('+ 记一笔')
-          .height(26)
-          .padding({ left: 10, right: 10 })
-          .borderRadius(13)
+        Button(this.isWide ? '+ 记一笔' : '+ 记')
+          .height(24)
+          .padding({ left: this.isWide ? 10 : 8, right: this.isWide ? 10 : 8 })
+          .borderRadius(12)
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
           .fontColor('#0A7E62')

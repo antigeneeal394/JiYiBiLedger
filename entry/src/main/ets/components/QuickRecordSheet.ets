@@ -17,6 +17,7 @@ import { TransactionItem, TransactionType } from '../model/TransactionModel';
 export struct QuickRecordSheet {
   @Prop editingTransaction: TransactionItem | null = null;
   @Prop initialType: TransactionType = TransactionType.EXPENSE;
+  @Prop initialCategoryName: string = '';
   onDismiss: () => void = () => {};
   onSaved: () => void = () => {};
 
@@ -36,6 +37,7 @@ export struct QuickRecordSheet {
   @State isSaving: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private cachedRecentTxs: TransactionItem[] = [];
 
   aboutToAppear(): void {
     this.loadInitialData();
@@ -54,6 +56,7 @@ export struct QuickRecordSheet {
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
     this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
     this.accounts = await this.repo.getAccounts();
+    this.cachedRecentTxs = await this.repo.getRecentTransactions(120);
 
     if (this.editingTransaction !== null) {
       this.currentType = this.editingTransaction.transactionType;
@@ -71,6 +74,7 @@ export struct QuickRecordSheet {
       this.amountExpr = '0';
       this.noteText = '';
       this.occurredAt = Date.now();
+      this.applyInitialCategoryIfMatch();
       this.ensureDefaultCategory();
       const defaultAccId: number = await PreferencesManager.getInstance().getDefaultAccountId();
       if (this.hasAccountId(defaultAccId)) {
@@ -80,15 +84,34 @@ export struct QuickRecordSheet {
       }
       this.ensureTransferAccountsValid();
     }
-    await this.refreshRecentNotes();
+    this.refreshRecentNotesFromCache();
+  }
+
+  private applyInitialCategoryIfMatch(): void {
+    const presetName: string = this.initialCategoryName.trim();
+    if (presetName.length === 0 || this.currentType === TransactionType.TRANSFER) {
+      return;
+    }
+    const list: CategoryItem[] = this.getActiveCategories();
+    for (let i: number = 0; i < list.length; i++) {
+      if (list[i].name === presetName || list[i].name.indexOf(presetName) >= 0) {
+        this.selectedCategoryId = list[i].id;
+        return;
+      }
+    }
+  }
+
+  private refreshRecentNotesFromCache(): void {
+    const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
+    this.recentNotes = this.repo.extractRecentNotesFromList(this.cachedRecentTxs, catId, 8);
   }
 
   private async refreshRecentNotes(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
-    this.recentNotes = await this.repo.getRecentNotes(catId, 8);
+    this.cachedRecentTxs = await this.repo.getRecentTransactions(120);
+    this.refreshRecentNotesFromCache();
   }
 
   private hasAccountId(id: number): boolean {
@@ -146,7 +169,7 @@ export struct QuickRecordSheet {
     } else {
       this.ensureDefaultCategory();
     }
-    this.refreshRecentNotes();
+    this.refreshRecentNotesFromCache();
   }
 
   private getAccentColor(): ResourceColor {
@@ -454,7 +477,7 @@ export struct QuickRecordSheet {
               .alignItems(HorizontalAlign.Center)
               .onClick(() => {
                 this.selectedCategoryId = cat.id;
-                this.refreshRecentNotes();
+                this.refreshRecentNotesFromCache();
               })
             }, (cat: CategoryItem) => `cat_${cat.id}_${this.selectedCategoryId === cat.id}`)
           }

@@ -20,6 +20,69 @@
         "2*2",
         "2*4"
       ]
+    },
+    {
+      "name": "quick_record_widget",
+      "displayName": "$string:widget_quick_name",
+      "description": "$string:widget_quick_desc",
+      "src": "./ets/widget/pages/QuickRecordWidgetCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:10",
+      "updateDuration": 2,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ]
+    },
+    {
+      "name": "assets_widget",
+      "displayName": "$string:widget_assets_name",
+      "description": "$string:widget_assets_desc",
+      "src": "./ets/widget/pages/AssetsWidgetCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:15",
+      "updateDuration": 2,
+      "defaultDimension": "2*4",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ]
+    },
+    {
+      "name": "stats_widget",
+      "displayName": "$string:widget_stats_name",
+      "description": "$string:widget_stats_desc",
+      "src": "./ets/widget/pages/StatsWidgetCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:20",
+      "updateDuration": 2,
+      "defaultDimension": "4*4",
+      "supportDimensions": [
+        "2*4",
+        "4*4"
+      ]
     }
   ]
 }

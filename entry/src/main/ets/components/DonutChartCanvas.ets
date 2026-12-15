@@ -1,28 +1,79 @@
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { CategoryStatItem } from '../model/StatisticsModel';
 
+const ANIM_DURATION_MS: number = 220;
+const FRAME_INTERVAL_MS: number = 16;
+
 /**
- * 分类占比环形图组件（基于 ArkUI Canvas 2D 原生绘制）
+ * 分类占比环形图组件（基于 ArkUI Canvas 2D 原生绘制，合并重绘并带 220ms 缓动展开动画）
  */
 @Component
 export struct DonutChartCanvas {
-  @Prop @Watch('onChartPropsChanged') items: CategoryStatItem[] = [];
-  @Prop @Watch('onChartPropsChanged') totalAmount: number = 0;
-  @Prop @Watch('onChartPropsChanged') centerTitle: string = '总支出';
-  @Prop @Watch('onChartPropsChanged') currencySymbol: string = '¥';
-  @Prop @Watch('onChartPropsChanged') hideAmount: boolean = false;
+  @Prop @Watch('scheduleAnimatedRedraw') items: CategoryStatItem[] = [];
+  @Prop @Watch('scheduleAnimatedRedraw') totalAmount: number = 0;
+  @Prop @Watch('scheduleAnimatedRedraw') centerTitle: string = '总支出';
+  @Prop @Watch('scheduleAnimatedRedraw') currencySymbol: string = '¥';
+  @Prop @Watch('scheduleAnimatedRedraw') hideAmount: boolean = false;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private isCanvasReady: boolean = false;
+  private coalesceTimer: number = -1;
+  private animTimer: number = -1;
 
-  onChartPropsChanged(): void {
-    if (this.isCanvasReady) {
-      this.drawDonut();
+  aboutToDisappear(): void {
+    this.clearTimers();
+  }
+
+  private clearTimers(): void {
+    if (this.coalesceTimer >= 0) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = -1;
+    }
+    if (this.animTimer >= 0) {
+      clearInterval(this.animTimer);
+      this.animTimer = -1;
     }
   }
 
-  private drawDonut(): void {
+  scheduleAnimatedRedraw(): void {
+    if (!this.isCanvasReady) {
+      return;
+    }
+    // 合并同一帧内多个 @Prop 变更，避免重复重绘 4~5 次
+    if (this.coalesceTimer >= 0) {
+      clearTimeout(this.coalesceTimer);
+    }
+    this.coalesceTimer = setTimeout(() => {
+      this.coalesceTimer = -1;
+      this.startSweepAnimation();
+    }, 16);
+  }
+
+  private startSweepAnimation(): void {
+    if (this.animTimer >= 0) {
+      clearInterval(this.animTimer);
+      this.animTimer = -1;
+    }
+    if (this.items.length === 0 || this.totalAmount <= 0) {
+      this.drawDonut(1);
+      return;
+    }
+    const startTime: number = Date.now();
+    this.drawDonut(0.08);
+    this.animTimer = setInterval(() => {
+      const elapsed: number = Date.now() - startTime;
+      const linear: number = Math.min(1, elapsed / ANIM_DURATION_MS);
+      const eased: number = 1 - Math.pow(1 - linear, 3);
+      this.drawDonut(eased);
+      if (linear >= 1) {
+        clearInterval(this.animTimer);
+        this.animTimer = -1;
+      }
+    }, FRAME_INTERVAL_MS);
+  }
+
+  private drawDonut(progress: number): void {
     const w: number = this.ctx.width;
     const h: number = this.ctx.height;
     if (w <= 0 || h <= 0) {
@@ -33,8 +84,8 @@ export struct DonutChartCanvas {
 
     const cx: number = w / 2;
     const cy: number = h / 2;
-    const radius: number = Math.min(w, h) * 0.38;
-    const lineWidth: number = Math.max(16, radius * 0.34);
+    const radius: number = Math.min(w, h) * 0.39;
+    const lineWidth: number = Math.max(14, radius * 0.34);
 
     if (this.items.length === 0 || this.totalAmount <= 0) {
       this.ctx.beginPath();
@@ -45,16 +96,17 @@ export struct DonutChartCanvas {
       return;
     }
 
+    const totalAngle: number = Math.PI * 2 * Math.max(0.02, Math.min(1, progress));
     const gapAngle: number = this.items.length > 1 ? 0.03 : 0;
     let startAngle: number = -Math.PI / 2;
 
     for (let i: number = 0; i < this.items.length; i++) {
       const seg: CategoryStatItem = this.items[i];
-      const rawSweep: number = (seg.totalAmount / this.totalAmount) * Math.PI * 2;
+      const rawSweep: number = (seg.totalAmount / this.totalAmount) * totalAngle;
       if (rawSweep <= 0.005) {
         continue;
       }
-      const sweep: number = Math.max(0.02, rawSweep - gapAngle);
+      const sweep: number = Math.max(0.015, rawSweep - gapAngle * progress);
       const endAngle: number = startAngle + sweep;
 
       this.ctx.beginPath();
@@ -71,28 +123,28 @@ export struct DonutChartCanvas {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Canvas(this.ctx)
-        .width(200)
-        .height(200)
+        .width(156)
+        .height(156)
         .onReady(() => {
           this.isCanvasReady = true;
-          this.drawDonut();
+          this.startSweepAnimation();
         })
 
-      Column({ space: 4 }) {
+      Column({ space: 3 }) {
         Text(this.centerTitle)
-          .fontSize(12)
+          .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
         Text(FormatUtils.formatCurrency(this.totalAmount, this.currencySymbol, this.hideAmount))
-          .fontSize(16)
+          .fontSize(14)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      .width(116)
+      .width(96)
       .alignItems(HorizontalAlign.Center)
     }
-    .width(200)
-    .height(200)
+    .width(156)
+    .height(156)
   }
 }

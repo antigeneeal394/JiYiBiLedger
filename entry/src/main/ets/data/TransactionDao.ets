@@ -73,6 +73,24 @@ export class TransactionDao {
     return list;
   }
 
+  public async queryRecent(limit: number): Promise<TransactionItem[]> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_TRANSACTIONS);
+    predicates.orderByDesc('occurred_at').orderByDesc('id').limitAs(limit);
+
+    const resultSet: relationalStore.ResultSet = await store.query(predicates);
+    const list: TransactionItem[] = [];
+    try {
+      while (resultSet.goToNextRow()) {
+        list.push(this.parseRow(resultSet));
+      }
+    } finally {
+      resultSet.close();
+    }
+    return list;
+  }
+
   /**
    * 原子插入账单并联动调整对应账户余额
    */

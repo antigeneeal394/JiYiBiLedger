@@ -10,13 +10,16 @@ import { RdbHelper } from '../data/RdbHelper';
 
 interface CardRouterPayload {
   targetAction?: string;
+  presetType?: number;
+  presetCategoryName?: string;
+  tabIndex?: number;
 }
 
 const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回系统弹窗误锁
 
 /**
  * 《记一笔账》主入口 UIAbility
- * 负责初始化本地 RDB 与 Preferences、周期账单自动入账、桌面卡片路由、隐私锁生命周期与全屏安全区适配
+ * 负责初始化本地 RDB 与 Preferences、周期账单自动入账、4 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
  */
 export default class EntryAbility extends UIAbility {
   private lastBackgroundAt: number = 0;
@@ -38,6 +41,10 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
     AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER, 0);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TYPE, 0);
+    AppStorage.setOrCreate<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY, '');
+    AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, 0);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
 
     this.handleCardRouterWant(want);
     Logger.info('EntryAbility', `onCreate want=${want.abilityName ?? ''} reason=${launchParam.launchReason}`);
@@ -117,9 +124,21 @@ export default class EntryAbility extends UIAbility {
     }
     try {
       const payload: CardRouterPayload = JSON.parse(rawParams) as CardRouterPayload;
-      if (payload !== null && payload.targetAction === 'quick_record') {
+      if (payload === null) {
+        return;
+      }
+      if (payload.targetAction === 'quick_record') {
+        const pType: number = typeof payload.presetType === 'number' ? payload.presetType : 0;
+        const pCat: string = typeof payload.presetCategoryName === 'string' ? payload.presetCategoryName : '';
+        AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TYPE, pType);
+        AppStorage.setOrCreate<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY, pCat);
         const current: number = AppStorage.get<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER, current + 1);
+      } else if (payload.targetAction === 'open_tab' && typeof payload.tabIndex === 'number') {
+        const safeTab: number = Math.max(0, Math.min(3, Math.floor(payload.tabIndex)));
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, safeTab);
+        const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
       }
     } catch (_err) {
       // 忽略非 JSON 路由参数

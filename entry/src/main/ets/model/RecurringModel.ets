@@ -72,15 +72,49 @@ export class CsvImportResult {
 }
 
 /**
- * 桌面服务卡片数据快照模型
+ * 桌面服务卡片全量数据快照模型（统一供月度预算、快捷记账、资产总览、统计排行 4 类卡片消费）
  */
 export class WidgetSummaryData {
   public monthLabel: string = '';
   public monthExpenseText: string = '¥0.00';
+  public monthIncomeText: string = '¥0.00';
+  public monthBalanceText: string = '¥0.00';
   public todayExpenseText: string = '¥0.00';
   public budgetRemainingText: string = '未设预算';
   public budgetPercent: number = 0;
   public isOverBudget: boolean = false;
   public recordCount: number = 0;
   public updatedTime: string = '';
+
+  // 资产卡片字段
+  public netWorthText: string = '¥0.00';
+  public totalAssetsText: string = '¥0.00';
+  public totalLiabilitiesText: string = '¥0.00';
+  public accountCount: number = 0;
+  public acc1Name: string = '';
+  public acc1Icon: string = '💳';
+  public acc1Balance: string = '';
+  public acc2Name: string = '';
+  public acc2Icon: string = '💳';
+  public acc2Balance: string = '';
+  public acc3Name: string = '';
+  public acc3Icon: string = '💳';
+  public acc3Balance: string = '';
+
+  // 统计 Top 3 消费分类卡片字段
+  public top1Name: string = '';
+  public top1Icon: string = '🍜';
+  public top1Color: string = '#0F9D7A';
+  public top1Amount: string = '';
+  public top1Percent: number = 0;
+  public top2Name: string = '';
+  public top2Icon: string = '🚇';
+  public top2Color: string = '#2563EB';
+  public top2Amount: string = '';
+  public top2Percent: number = 0;
+  public top3Name: string = '';
+  public top3Icon: string = '🛒';
+  public top3Color: string = '#EC4899';
+  public top3Amount: string = '';
+  public top3Percent: number = 0;
 }

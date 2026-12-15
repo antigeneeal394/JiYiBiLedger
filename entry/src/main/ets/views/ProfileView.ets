@@ -5,6 +5,7 @@ import { BackupSnapshot, BackupUtils } from '../common/utils/BackupUtils';
 import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
 import { CsvFileExporter } from '../common/utils/CsvFileExporter';
 import { DateUtils } from '../common/utils/DateUtils';
+import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
 import { RecurringManageSheet } from '../components/RecurringManageSheet';
@@ -20,6 +21,7 @@ import { LedgerOverview } from '../model/StatisticsModel';
 @Component
 export struct ProfileView {
   @Prop topSafeVp: number = 0;
+  @Prop @Watch('onActiveTabChange') isActiveTab: boolean = false;
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
@@ -37,14 +39,28 @@ export struct ProfileView {
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private readonly currencyOptions: string[] = ['¥', '$', '€', '£', 'HK$'];
+  private hasLoadedOnce: boolean = false;
+  private isDirty: boolean = true;
 
   aboutToAppear(): void {
     this.lockSwitchOn = this.appLockEnabled;
-    this.reloadOverview();
+    if (this.isActiveTab) {
+      this.reloadOverview();
+    }
+  }
+
+  onActiveTabChange(): void {
+    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+      this.reloadOverview();
+    }
   }
 
   onDataVersionChange(): void {
-    this.reloadOverview();
+    if (this.isActiveTab) {
+      this.reloadOverview();
+    } else {
+      this.isDirty = true;
+    }
   }
 
   onAppLockStorageChange(): void {
@@ -55,6 +71,8 @@ export struct ProfileView {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
+    this.isDirty = false;
+    this.hasLoadedOnce = true;
     this.overview = await this.repo.getLedgerOverview();
     const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
     this.recurringCount = rules.length;
@@ -65,6 +83,7 @@ export struct ProfileView {
     const nextIdx: number = (idx + 1) % this.currencyOptions.length;
     const nextSymbol: string = this.currencyOptions[nextIdx];
     PreferencesManager.getInstance().setCurrencySymbol(nextSymbol).then(() => {
+      FormSyncManager.syncAllWidgets();
       this.getUIContext().getPromptAction().showToast({
         message: `货币符号已切换为 ${nextSymbol}`,
         duration: 1500
@@ -503,7 +522,9 @@ export struct ProfileView {
               Toggle({ type: ToggleType.Switch, isOn: this.hideAmount })
                 .selectedColor($r('app.color.brand_primary'))
                 .onChange((isOn: boolean) => {
-                  PreferencesManager.getInstance().setHideAmount(isOn);
+                  PreferencesManager.getInstance().setHideAmount(isOn).then(() => {
+                    FormSyncManager.syncAllWidgets();
+                  }).catch(() => {});
                 })
             }
             .width('100%')
@@ -587,7 +608,7 @@ export struct ProfileView {
           // 桌面卡片使用提示
           Row({ space: 8 }) {
             Text('🧩').fontSize(15)
-            Text('长按桌面《记一笔账》图标 → 服务卡片，可添加 2×2 或 2×4 月度支出卡片，一键直达记一笔。')
+            Text('长按桌面《记一笔账》图标 → 服务卡片，提供 4 款卡片：月度预算、高频分类一键记账、净资产账户与月度收支统计（2×2 / 2×4 / 4×4）。')
               .fontSize(12)
               .fontColor($r('app.color.text_secondary'))
               .layoutWeight(1)
@@ -616,6 +637,7 @@ export struct ProfileView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
     }
     .width('100%')
     .height('100%')

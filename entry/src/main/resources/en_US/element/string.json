@@ -43,6 +43,30 @@
     {
       "name": "widget_desc",
       "value": "View monthly & daily expenses, remaining budget, and tap to record instantly"
+    },
+    {
+      "name": "widget_quick_name",
+      "value": "JiYiBiLedger Quick Record"
+    },
+    {
+      "name": "widget_quick_desc",
+      "value": "One-tap desktop shortcuts for Dining, Drinks, Transit, Shopping and Transfer"
+    },
+    {
+      "name": "widget_assets_name",
+      "value": "JiYiBiLedger Net Worth"
+    },
+    {
+      "name": "widget_assets_desc",
+      "value": "Real-time net worth, assets/liabilities and top accounts with privacy sync"
+    },
+    {
+      "name": "widget_stats_name",
+      "value": "JiYiBiLedger Monthly Stats"
+    },
+    {
+      "name": "widget_stats_desc",
+      "value": "Monthly expense, income, balance and top 3 spending categories at a glance"
     }
   ]
 }

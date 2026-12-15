@@ -43,6 +43,30 @@
     {
       "name": "widget_desc",
       "value": "实时展示本月与今日支出、月度预算余量，一键直达快速记账"
+    },
+    {
+      "name": "widget_quick_name",
+      "value": "记一笔账 · 极速分类记账"
+    },
+    {
+      "name": "widget_quick_desc",
+      "value": "桌面直达餐饮、饮品、交通、购物与转账，点击自动选好分类"
+    },
+    {
+      "name": "widget_assets_name",
+      "value": "记一笔账 · 净资产与账户"
+    },
+    {
+      "name": "widget_assets_desc",
+      "value": "实时展示净资产、总资产/负债及核心账户余额，支持隐私掩码"
+    },
+    {
+      "name": "widget_stats_name",
+      "value": "记一笔账 · 月度收支统计"
+    },
+    {
+      "name": "widget_stats_desc",
+      "value": "一屏掌握本月支出、收入、结余与 Top 3 消费分类占比"
     }
   ]
 }

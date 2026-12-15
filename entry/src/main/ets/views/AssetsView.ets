@@ -1,5 +1,6 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { AccountDetailSheet } from '../components/AccountDetailSheet';
 import { AccountEditSheet } from '../components/AccountEditSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
@@ -14,6 +15,7 @@ import { TransactionItem } from '../model/TransactionModel';
 @Component
 export struct AssetsView {
   @Prop topSafeVp: number = 0;
+  @Prop @Watch('onActiveTabChange') isActiveTab: boolean = false;
   onRequestTransfer: () => void = () => {};
   onRequestRecord: () => void = () => {};
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
@@ -30,19 +32,35 @@ export struct AssetsView {
   @State selectedAccount: AccountItem = new AccountItem();
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private hasLoadedOnce: boolean = false;
+  private isDirty: boolean = true;
 
   aboutToAppear(): void {
-    this.reloadAssets();
+    if (this.isActiveTab) {
+      this.reloadAssets();
+    }
+  }
+
+  onActiveTabChange(): void {
+    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+      this.reloadAssets();
+    }
   }
 
   onDataVersionChange(): void {
-    this.reloadAssets();
+    if (this.isActiveTab) {
+      this.reloadAssets();
+    } else {
+      this.isDirty = true;
+    }
   }
 
   private async reloadAssets(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
+    this.isDirty = false;
+    this.hasLoadedOnce = true;
     this.accounts = await this.repo.getAccounts();
     this.summary = await this.repo.getAccountSummary();
   }
@@ -118,7 +136,9 @@ export struct AssetsView {
             .fontSize(16)
             .padding(6)
             .onClick(() => {
-              PreferencesManager.getInstance().setHideAmount(!this.hideAmount);
+              PreferencesManager.getInstance().setHideAmount(!this.hideAmount).then(() => {
+                FormSyncManager.syncAllWidgets();
+              }).catch(() => {});
             })
 
           Button('+ 新建账户')
@@ -325,6 +345,7 @@ export struct AssetsView {
       }
       .layoutWeight(1)
       .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
       .bindSheet($$this.showAccountDetailSheet, this.buildAccountDetailSheetContent(), {
         height: SheetSize.LARGE,
         showClose: false,

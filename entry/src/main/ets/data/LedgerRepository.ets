@@ -52,8 +52,16 @@ interface SampleBillSpec {
   note: string;
 }
 
+export class MonthHomeSnapshot {
+  public monthlyExpense: number = 0;
+  public monthlyIncome: number = 0;
+  public dailyGroups: DailyTransactionGroup[] = [];
+  public calendarCells: CalendarDayCell[] = [];
+  public budgetProgress: BudgetProgress = new BudgetProgress();
+}
+
 /**
- * 账本业务仓库门面：封装全部读写、分组聚合、预算计算、图表统计、周期账单、备份恢复与 CSV 导入导出
+ * 账本业务仓库门面：封装全部读写、缓存加速、单次快照聚合、预算计算、图表统计、周期账单、备份恢复与 CSV 导入导出
  */
 export class LedgerRepository {
   private static instance: LedgerRepository = new LedgerRepository();
@@ -63,6 +71,8 @@ export class LedgerRepository {
   private transactionDao: TransactionDao = new TransactionDao();
   private recurringDao: RecurringDao = new RecurringDao();
   private onDataChangedHook: (() => void) | null = null;
+  private cachedAccounts: AccountItem[] | null = null;
+  private cachedCategories: CategoryItem[] | null = null;
 
   private constructor() {}
 
@@ -74,10 +84,16 @@ export class LedgerRepository {
     this.onDataChangedHook = hook;
   }
 
+  public invalidateMetaCache(): void {
+    this.cachedAccounts = null;
+    this.cachedCategories = null;
+  }
+
   /**
-   * 触发全局数据版本号递增，驱动所有活跃视图响应式刷新，并通知外部同步钩子（如桌面卡片）
+   * 触发全局数据版本号递增，清理元数据缓存并通知外部同步钩子（如桌面卡片）
    */
   public notifyDataChanged(): void {
+    this.invalidateMetaCache();
     const current: number = AppStorage.get<number>(AppConstants.KEY_DATA_VERSION) ?? 0;
     AppStorage.setOrCreate<number>(AppConstants.KEY_DATA_VERSION, current + 1);
     if (this.onDataChangedHook !== null) {
@@ -92,11 +108,42 @@ export class LedgerRepository {
   // ==================== 账户管理 ====================
 
   public async getAccounts(): Promise<AccountItem[]> {
-    return await this.accountDao.getAllAccounts();
+    const raw: AccountItem[] = await this.getAccountsInternal();
+    const result: AccountItem[] = [];
+    for (let i: number = 0; i < raw.length; i++) {
+      result.push(raw[i].clone());
+    }
+    return result;
+  }
+
+  private async getAccountsInternal(): Promise<AccountItem[]> {
+    if (this.cachedAccounts === null) {
+      this.cachedAccounts = await this.accountDao.getAllAccounts();
+    }
+    return this.cachedAccounts;
   }
 
   public async getAccountSummary(): Promise<AccountSummary> {
-    return await this.accountDao.getSummary();
+    const accounts: AccountItem[] = await this.getAccountsInternal();
+    const summary: AccountSummary = new AccountSummary();
+    summary.accountCount = accounts.length;
+    let assets: number = 0;
+    let liabilities: number = 0;
+    for (let i: number = 0; i < accounts.length; i++) {
+      const acc: AccountItem = accounts[i];
+      if (!acc.includeInNetWorth) {
+        continue;
+      }
+      if (acc.balance >= 0) {
+        assets += acc.balance;
+      } else {
+        liabilities += Math.abs(acc.balance);
+      }
+    }
+    summary.totalAssets = FormatUtils.roundCurrency(assets);
+    summary.totalLiabilities = FormatUtils.roundCurrency(liabilities);
+    summary.netWorth = FormatUtils.roundCurrency(assets - liabilities);
+    return summary;
   }
 
   public async saveAccount(account: AccountItem): Promise<number> {
@@ -118,11 +165,30 @@ export class LedgerRepository {
   // ==================== 分类管理 ====================
 
   public async getAllCategories(): Promise<CategoryItem[]> {
-    return await this.categoryDao.getAllCategories();
+    const raw: CategoryItem[] = await this.getCategoriesInternal();
+    const result: CategoryItem[] = [];
+    for (let i: number = 0; i < raw.length; i++) {
+      result.push(raw[i].clone());
+    }
+    return result;
+  }
+
+  private async getCategoriesInternal(): Promise<CategoryItem[]> {
+    if (this.cachedCategories === null) {
+      this.cachedCategories = await this.categoryDao.getAllCategories();
+    }
+    return this.cachedCategories;
   }
 
   public async getCategoriesByType(type: TransactionType): Promise<CategoryItem[]> {
-    return await this.categoryDao.getCategoriesByType(type);
+    const all: CategoryItem[] = await this.getCategoriesInternal();
+    const filtered: CategoryItem[] = [];
+    for (let i: number = 0; i < all.length; i++) {
+      if (all[i].transactionType === type) {
+        filtered.push(all[i].clone());
+      }
+    }
+    return filtered;
   }
 
   public async saveCategory(category: CategoryItem): Promise<number> {
@@ -631,16 +697,121 @@ export class LedgerRepository {
   }
 
   /**
-   * 获取最近常用备注（优先同分类近期备注，不足时补充全局近期备注）
+   * 首页单次快照聚合：仅执行一次当月交易查询，同时产出月收支、筛选明细、月历网格与预算进度
    */
-  public async getRecentNotes(categoryId: number, limit: number = 8): Promise<string[]> {
-    const allTx: TransactionItem[] = await this.transactionDao.getAllTransactions();
+  public async getMonthHomeSnapshot(
+    year: number,
+    month: number,
+    typeFilter: number,
+    keyword: string,
+    includeCalendar: boolean,
+    selectedDateKey: string
+  ): Promise<MonthHomeSnapshot> {
+    const range: TimeRange = DateUtils.getMonthRange(year, month);
+    const rawTxs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    const enriched: TransactionItem[] = await this.enrichTransactions(rawTxs);
+
+    let monthExp: number = 0;
+    let monthInc: number = 0;
+    const expenseByDay: Map<string, number> = new Map<string, number>();
+    const incomeByDay: Map<string, number> = new Map<string, number>();
+    const countByDay: Map<string, number> = new Map<string, number>();
+    const keywordLower: string = keyword.trim().toLowerCase();
+    const displayItems: TransactionItem[] = [];
+
+    for (let i: number = 0; i < enriched.length; i++) {
+      const tx: TransactionItem = enriched[i];
+      const dateKey: string = DateUtils.formatDateKey(tx.occurredAt);
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        monthExp += tx.amount;
+        if (includeCalendar) {
+          expenseByDay.set(dateKey, FormatUtils.roundCurrency((expenseByDay.get(dateKey) ?? 0) + tx.amount));
+        }
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        monthInc += tx.amount;
+        if (includeCalendar) {
+          incomeByDay.set(dateKey, FormatUtils.roundCurrency((incomeByDay.get(dateKey) ?? 0) + tx.amount));
+        }
+      }
+      if (includeCalendar) {
+        countByDay.set(dateKey, (countByDay.get(dateKey) ?? 0) + 1);
+      }
+
+      if (typeFilter >= 0 && tx.transactionType !== typeFilter) {
+        continue;
+      }
+      if (includeCalendar && selectedDateKey.length > 0 && dateKey !== selectedDateKey) {
+        continue;
+      }
+      if (keywordLower.length > 0) {
+        const hitNote: boolean = tx.note.toLowerCase().indexOf(keywordLower) >= 0;
+        const hitCat: boolean = tx.categoryName.toLowerCase().indexOf(keywordLower) >= 0;
+        const hitAcc: boolean = tx.accountName.toLowerCase().indexOf(keywordLower) >= 0;
+        if (!hitNote && !hitCat && !hitAcc) {
+          continue;
+        }
+      }
+      displayItems.push(tx);
+    }
+
+    const snapshot: MonthHomeSnapshot = new MonthHomeSnapshot();
+    snapshot.monthlyExpense = FormatUtils.roundCurrency(monthExp);
+    snapshot.monthlyIncome = FormatUtils.roundCurrency(monthInc);
+    snapshot.dailyGroups = this.groupTransactionsByDay(displayItems);
+    if (includeCalendar) {
+      snapshot.calendarCells = DateUtils.buildMonthCalendarCells(year, month, expenseByDay, incomeByDay, countByDay);
+    }
+    snapshot.budgetProgress = await this.buildMonthlyBudgetProgressFromSpent(year, month, snapshot.monthlyExpense);
+    return snapshot;
+  }
+
+  private async buildMonthlyBudgetProgressFromSpent(
+    year: number,
+    month: number,
+    spent: number
+  ): Promise<BudgetProgress> {
+    const ym: string = DateUtils.formatYearMonth(year, month);
+    const totalBudgetItem: BudgetItem | null = await this.budgetDao.getBudget(ym, 0);
+    let budgetAmount: number = totalBudgetItem !== null ? totalBudgetItem.amount : 0;
+    if (budgetAmount <= 0) {
+      budgetAmount = await this.budgetDao.getLatestTotalBudgetAmount();
+    }
+
+    const progress: BudgetProgress = new BudgetProgress();
+    progress.yearMonth = ym;
+    progress.categoryId = 0;
+    progress.categoryName = '月度总预算';
+    progress.categoryIcon = '🎯';
+    progress.categoryColor = '#0F9D7A';
+    progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
+    progress.spentAmount = FormatUtils.roundCurrency(spent);
+    progress.remainingAmount = FormatUtils.roundCurrency(budgetAmount - spent);
+    progress.usageRatio = budgetAmount > 0 ? spent / budgetAmount : 0;
+    progress.isOverBudget = budgetAmount > 0 && spent > budgetAmount;
+    progress.isWarning = budgetAmount > 0 && progress.usageRatio >= 0.8 && !progress.isOverBudget;
+
+    const remainingDays: number = DateUtils.getRemainingDaysInMonth(year, month);
+    progress.dailyAllowance = remainingDays > 0 && progress.remainingAmount > 0
+      ? FormatUtils.roundCurrency(progress.remainingAmount / remainingDays)
+      : 0;
+    return progress;
+  }
+
+  public async getRecentTransactions(limit: number = 120): Promise<TransactionItem[]> {
+    return await this.transactionDao.queryRecent(limit);
+  }
+
+  public extractRecentNotesFromList(
+    recentTxs: TransactionItem[],
+    categoryId: number,
+    limit: number = 8
+  ): string[] {
     const notes: string[] = [];
     const seen: Set<string> = new Set<string>();
 
     if (categoryId > 0) {
-      for (let i: number = 0; i < allTx.length && notes.length < limit; i++) {
-        const tx: TransactionItem = allTx[i];
+      for (let i: number = 0; i < recentTxs.length && notes.length < limit; i++) {
+        const tx: TransactionItem = recentTxs[i];
         const note: string = tx.note.trim();
         if (tx.categoryId === categoryId && note.length > 0 && !seen.has(note)) {
           seen.add(note);
@@ -649,14 +820,22 @@ export class LedgerRepository {
       }
     }
 
-    for (let i: number = 0; i < allTx.length && notes.length < limit; i++) {
-      const note: string = allTx[i].note.trim();
+    for (let i: number = 0; i < recentTxs.length && notes.length < limit; i++) {
+      const note: string = recentTxs[i].note.trim();
       if (note.length > 0 && !seen.has(note)) {
         seen.add(note);
         notes.push(note);
       }
     }
     return notes;
+  }
+
+  /**
+   * 获取最近常用备注（优先同分类近期备注，不足时补充全局近期备注）
+   */
+  public async getRecentNotes(categoryId: number, limit: number = 8): Promise<string[]> {
+    const recentTx: TransactionItem[] = await this.transactionDao.queryRecent(120);
+    return this.extractRecentNotesFromList(recentTx, categoryId, limit);
   }
 
   // ==================== 周期固定账单 ====================
@@ -1005,12 +1184,18 @@ export class LedgerRepository {
     const year: number = now.getFullYear();
     const month: number = now.getMonth() + 1;
     const todayKey: string = DateUtils.formatDateKey(nowMs);
-    const symbol: string = await PreferencesManager.getInstance().getCurrencySymbol();
+    const prefs: PreferencesManager = PreferencesManager.getInstance();
+    const symbol: string = await prefs.getCurrencySymbol();
+    const hideAmount: boolean = await prefs.getHideAmount();
 
     const range: TimeRange = DateUtils.getMonthRange(year, month);
-    const monthTxs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    const rawMonthTxs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    const monthTxs: TransactionItem[] = await this.enrichTransactions(rawMonthTxs);
+
     let monthExpense: number = 0;
+    let monthIncome: number = 0;
     let todayExpense: number = 0;
+    const catTotals: Map<number, CategoryStatItem> = new Map<number, CategoryStatItem>();
 
     for (let i: number = 0; i < monthTxs.length; i++) {
       const tx: TransactionItem = monthTxs[i];
@@ -1019,14 +1204,33 @@ export class LedgerRepository {
         if (DateUtils.formatDateKey(tx.occurredAt) === todayKey) {
           todayExpense = FormatUtils.roundCurrency(todayExpense + tx.amount);
         }
+        let stat: CategoryStatItem | undefined = catTotals.get(tx.categoryId);
+        if (stat === undefined) {
+          stat = new CategoryStatItem();
+          stat.categoryId = tx.categoryId;
+          stat.categoryName = tx.categoryName;
+          stat.categoryIcon = tx.categoryIcon;
+          stat.categoryColor = tx.categoryColor;
+          catTotals.set(tx.categoryId, stat);
+        }
+        stat.totalAmount = FormatUtils.roundCurrency(stat.totalAmount + tx.amount);
+        stat.count++;
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        monthIncome = FormatUtils.roundCurrency(monthIncome + tx.amount);
       }
     }
 
-    const budgetProgress: BudgetProgress = await this.getMonthlyBudgetProgress(year, month);
+    const budgetProgress: BudgetProgress = await this.buildMonthlyBudgetProgressFromSpent(year, month, monthExpense);
     const data: WidgetSummaryData = new WidgetSummaryData();
     data.monthLabel = `${month}月支出`;
-    data.monthExpenseText = FormatUtils.formatCurrency(monthExpense, symbol, false);
-    data.todayExpenseText = FormatUtils.formatCurrency(todayExpense, symbol, false);
+    data.monthExpenseText = FormatUtils.formatCurrency(monthExpense, symbol, hideAmount);
+    data.monthIncomeText = FormatUtils.formatCurrency(monthIncome, symbol, hideAmount);
+    data.monthBalanceText = FormatUtils.formatCurrency(
+      FormatUtils.roundCurrency(monthIncome - monthExpense),
+      symbol,
+      hideAmount
+    );
+    data.todayExpenseText = FormatUtils.formatCurrency(todayExpense, symbol, hideAmount);
     data.recordCount = monthTxs.length;
     data.updatedTime = DateUtils.formatTimeHm(nowMs);
 
@@ -1034,12 +1238,70 @@ export class LedgerRepository {
       data.budgetPercent = Math.min(100, Math.round(budgetProgress.usageRatio * 100));
       data.isOverBudget = budgetProgress.isOverBudget;
       data.budgetRemainingText = budgetProgress.isOverBudget
-        ? `超支 ${FormatUtils.formatCurrency(Math.abs(budgetProgress.remainingAmount), symbol, false)}`
-        : `剩余 ${FormatUtils.formatCurrency(budgetProgress.remainingAmount, symbol, false)}`;
+        ? `超支 ${FormatUtils.formatCurrency(Math.abs(budgetProgress.remainingAmount), symbol, hideAmount)}`
+        : `剩余 ${FormatUtils.formatCurrency(budgetProgress.remainingAmount, symbol, hideAmount)}`;
     } else {
       data.budgetPercent = 0;
       data.isOverBudget = false;
       data.budgetRemainingText = '未设月度预算';
+    }
+
+    // 资产卡片快照（净资产、总资产、总负债与前 3 个账户）
+    const accSummary: AccountSummary = await this.getAccountSummary();
+    data.netWorthText = FormatUtils.formatCurrency(accSummary.netWorth, symbol, hideAmount);
+    data.totalAssetsText = FormatUtils.formatCurrency(accSummary.totalAssets, symbol, hideAmount);
+    data.totalLiabilitiesText = FormatUtils.formatCurrency(accSummary.totalLiabilities, symbol, hideAmount);
+    data.accountCount = accSummary.accountCount;
+
+    const accounts: AccountItem[] = await this.getAccountsInternal();
+    const sortedAccs: AccountItem[] = [];
+    for (let i: number = 0; i < accounts.length; i++) {
+      sortedAccs.push(accounts[i]);
+    }
+    sortedAccs.sort((a: AccountItem, b: AccountItem) => Math.abs(b.balance) - Math.abs(a.balance));
+    if (sortedAccs.length > 0) {
+      data.acc1Name = sortedAccs[0].name;
+      data.acc1Icon = sortedAccs[0].icon;
+      data.acc1Balance = FormatUtils.formatCurrency(sortedAccs[0].balance, symbol, hideAmount);
+    }
+    if (sortedAccs.length > 1) {
+      data.acc2Name = sortedAccs[1].name;
+      data.acc2Icon = sortedAccs[1].icon;
+      data.acc2Balance = FormatUtils.formatCurrency(sortedAccs[1].balance, symbol, hideAmount);
+    }
+    if (sortedAccs.length > 2) {
+      data.acc3Name = sortedAccs[2].name;
+      data.acc3Icon = sortedAccs[2].icon;
+      data.acc3Balance = FormatUtils.formatCurrency(sortedAccs[2].balance, symbol, hideAmount);
+    }
+
+    // 统计 Top 3 消费分类快照
+    const topCats: CategoryStatItem[] = [];
+    catTotals.forEach((v: CategoryStatItem) => {
+      v.ratio = monthExpense > 0 ? v.totalAmount / monthExpense : 0;
+      topCats.push(v);
+    });
+    topCats.sort((a: CategoryStatItem, b: CategoryStatItem) => b.totalAmount - a.totalAmount);
+    if (topCats.length > 0) {
+      data.top1Name = topCats[0].categoryName;
+      data.top1Icon = topCats[0].categoryIcon;
+      data.top1Color = topCats[0].categoryColor;
+      data.top1Amount = FormatUtils.formatCurrency(topCats[0].totalAmount, symbol, hideAmount);
+      data.top1Percent = Math.round(topCats[0].ratio * 100);
+    }
+    if (topCats.length > 1) {
+      data.top2Name = topCats[1].categoryName;
+      data.top2Icon = topCats[1].categoryIcon;
+      data.top2Color = topCats[1].categoryColor;
+      data.top2Amount = FormatUtils.formatCurrency(topCats[1].totalAmount, symbol, hideAmount);
+      data.top2Percent = Math.round(topCats[1].ratio * 100);
+    }
+    if (topCats.length > 2) {
+      data.top3Name = topCats[2].categoryName;
+      data.top3Icon = topCats[2].categoryIcon;
+      data.top3Color = topCats[2].categoryColor;
+      data.top3Amount = FormatUtils.formatCurrency(topCats[2].totalAmount, symbol, hideAmount);
+      data.top3Percent = Math.round(topCats[2].ratio * 100);
     }
     return data;
   }
@@ -1151,8 +1413,8 @@ export class LedgerRepository {
   }
 
   private async enrichRecurringRules(list: RecurringRuleItem[]): Promise<RecurringRuleItem[]> {
-    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
-    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
+    const categories: CategoryItem[] = await this.getCategoriesInternal();
+    const accounts: AccountItem[] = await this.getAccountsInternal();
 
     const catMap: Map<number, CategoryItem> = new Map<number, CategoryItem>();
     for (let i: number = 0; i < categories.length; i++) {
@@ -1182,8 +1444,8 @@ export class LedgerRepository {
   }
 
   private async enrichTransactions(list: TransactionItem[]): Promise<TransactionItem[]> {
-    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
-    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
+    const categories: CategoryItem[] = await this.getCategoriesInternal();
+    const accounts: AccountItem[] = await this.getAccountsInternal();
 
     const catMap: Map<number, CategoryItem> = new Map<number, CategoryItem>();
     for (let i: number = 0; i < categories.length; i++) {

@@ -1,0 +1,220 @@
+const statsWidgetStorage: LocalStorage = new LocalStorage();
+
+/**
+ * 桌面服务卡片：月度收支结余与 Top 消费分类排行（支持 2×4 与 4×4）
+ * 点击卡片直达 App「统计」页，点击按钮可快速记一笔
+ */
+@Entry(statsWidgetStorage)
+@Component
+struct StatsWidgetCard {
+  @LocalStorageProp('monthLabel') monthLabel: string = '本月收支';
+  @LocalStorageProp('monthExpenseText') monthExpenseText: string = '¥0.00';
+  @LocalStorageProp('monthIncomeText') monthIncomeText: string = '¥0.00';
+  @LocalStorageProp('monthBalanceText') monthBalanceText: string = '¥0.00';
+  @LocalStorageProp('budgetRemainingText') budgetRemainingText: string = '未设预算';
+  @LocalStorageProp('top1Name') top1Name: string = '';
+  @LocalStorageProp('top1Icon') top1Icon: string = '🍜';
+  @LocalStorageProp('top1Color') top1Color: string = '#0F9D7A';
+  @LocalStorageProp('top1Amount') top1Amount: string = '';
+  @LocalStorageProp('top1Percent') top1Percent: number = 0;
+  @LocalStorageProp('top2Name') top2Name: string = '';
+  @LocalStorageProp('top2Icon') top2Icon: string = '🚇';
+  @LocalStorageProp('top2Color') top2Color: string = '#2563EB';
+  @LocalStorageProp('top2Amount') top2Amount: string = '';
+  @LocalStorageProp('top2Percent') top2Percent: number = 0;
+  @LocalStorageProp('top3Name') top3Name: string = '';
+  @LocalStorageProp('top3Icon') top3Icon: string = '🛒';
+  @LocalStorageProp('top3Color') top3Color: string = '#EC4899';
+  @LocalStorageProp('top3Amount') top3Amount: string = '';
+  @LocalStorageProp('top3Percent') top3Percent: number = 0;
+  @LocalStorageProp('isLarge') isLarge: boolean = true;
+
+  private openStatsTab(): void {
+    postCardAction(this, {
+      action: 'router',
+      abilityName: 'EntryAbility',
+      params: {
+        targetAction: 'open_tab',
+        tabIndex: 1
+      }
+    });
+  }
+
+  private openQuickRecord(): void {
+    postCardAction(this, {
+      action: 'router',
+      abilityName: 'EntryAbility',
+      params: {
+        targetAction: 'quick_record',
+        presetType: 0,
+        presetCategoryName: ''
+      }
+    });
+  }
+
+  @Builder
+  private buildTopCategoryBar(icon: string, name: string, color: string, amount: string, percent: number) {
+    Column({ space: 4 }) {
+      Row({ space: 6 }) {
+        Text(icon).fontSize(13)
+        Text(name)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+          .layoutWeight(1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(`${amount} (${percent}%)`)
+          .fontSize(11)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_secondary'))
+      }
+      .width('100%')
+
+      Progress({
+        value: Math.max(2, Math.min(100, percent)),
+        total: 100,
+        type: ProgressType.Linear
+      })
+        .width('100%')
+        .height(5)
+        .color(color)
+        .backgroundColor($r('app.color.divider'))
+    }
+    .width('100%')
+  }
+
+  build() {
+    Column({ space: 10 }) {
+      // 头部
+      Row() {
+        Row({ space: 5 }) {
+          Text('📊').fontSize(14)
+          Text(`${this.monthLabel.replace('支出', '')}收支概览`)
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+        }
+
+        Button('+ 记一笔')
+          .height(24)
+          .padding({ left: 10, right: 10 })
+          .borderRadius(12)
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(Color.White)
+          .backgroundColor($r('app.color.brand_primary'))
+          .onClick(() => this.openQuickRecord())
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+
+      // 三栏核心数据：支出 / 收入 / 结余
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text('支出').fontSize(10).fontColor($r('app.color.text_secondary'))
+          Text(this.monthExpenseText)
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.expense_color'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .borderRadius(10)
+        .backgroundColor($r('app.color.danger_soft'))
+        .alignItems(HorizontalAlign.Start)
+
+        Column({ space: 2 }) {
+          Text('收入').fontSize(10).fontColor($r('app.color.text_secondary'))
+          Text(this.monthIncomeText)
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.income_color'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .borderRadius(10)
+        .backgroundColor($r('app.color.brand_primary_soft'))
+        .alignItems(HorizontalAlign.Start)
+
+        Column({ space: 2 }) {
+          Text('结余').fontSize(10).fontColor($r('app.color.text_secondary'))
+          Text(this.monthBalanceText)
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .borderRadius(10)
+        .backgroundColor($r('app.color.bg_input'))
+        .alignItems(HorizontalAlign.Start)
+      }
+      .width('100%')
+
+      // Top 消费分类（4x4 显示 Top 3 + 进度条；2x4 显示精简一行 Top 2 标签）
+      if (this.isLarge) {
+        Column({ space: 10 }) {
+          Row() {
+            Text('本月消费 Top 3')
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Text(this.budgetRemainingText)
+              .fontSize(11)
+              .fontColor($r('app.color.brand_primary'))
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+
+          if (this.top1Name.length === 0) {
+            Text('本月暂无支出记录，点击右上角记一笔')
+              .fontSize(12)
+              .fontColor($r('app.color.text_tertiary'))
+              .margin({ top: 18 })
+          } else {
+            this.buildTopCategoryBar(this.top1Icon, this.top1Name, this.top1Color, this.top1Amount, this.top1Percent)
+            if (this.top2Name.length > 0) {
+              this.buildTopCategoryBar(this.top2Icon, this.top2Name, this.top2Color, this.top2Amount, this.top2Percent)
+            }
+            if (this.top3Name.length > 0) {
+              this.buildTopCategoryBar(this.top3Icon, this.top3Name, this.top3Color, this.top3Amount, this.top3Percent)
+            }
+          }
+        }
+        .width('100%')
+        .layoutWeight(1)
+      } else if (this.top1Name.length > 0) {
+        Row({ space: 8 }) {
+          Text(`TOP1 ${this.top1Icon}${this.top1Name} ${this.top1Percent}%`)
+            .fontSize(11)
+            .fontColor($r('app.color.text_primary'))
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.top2Name.length > 0) {
+            Text(`TOP2 ${this.top2Icon}${this.top2Name} ${this.top2Percent}%`)
+              .fontSize(11)
+              .fontColor($r('app.color.text_secondary'))
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding(14)
+    .backgroundColor($r('app.color.bg_card'))
+    .onClick(() => this.openStatsTab())
+  }
+}

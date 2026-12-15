@@ -1,27 +1,77 @@
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { TrendPoint } from '../model/StatisticsModel';
 
+const BAR_ANIM_DURATION_MS: number = 220;
+const BAR_FRAME_MS: number = 16;
+
 /**
- * 收支趋势柱状图组件（基于 ArkUI Canvas 2D 原生绘制）
+ * 收支趋势柱状图组件（基于 ArkUI Canvas 2D 原生绘制，合并重绘并带 220ms 柱状生长动画）
  */
 @Component
 export struct TrendBarChartCanvas {
-  @Prop @Watch('onDataChanged') points: TrendPoint[] = [];
-  @Prop @Watch('onDataChanged') barColor: string = '#0F9D7A';
-  @Prop @Watch('onDataChanged') highlightColor: string = '#E5484D';
-  @Prop @Watch('onDataChanged') hideAmount: boolean = false;
+  @Prop @Watch('scheduleAnimatedRedraw') points: TrendPoint[] = [];
+  @Prop @Watch('scheduleAnimatedRedraw') barColor: string = '#0F9D7A';
+  @Prop @Watch('scheduleAnimatedRedraw') highlightColor: string = '#E5484D';
+  @Prop @Watch('scheduleAnimatedRedraw') hideAmount: boolean = false;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private isCanvasReady: boolean = false;
+  private coalesceTimer: number = -1;
+  private animTimer: number = -1;
 
-  onDataChanged(): void {
-    if (this.isCanvasReady) {
-      this.drawBars();
+  aboutToDisappear(): void {
+    this.clearTimers();
+  }
+
+  private clearTimers(): void {
+    if (this.coalesceTimer >= 0) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = -1;
+    }
+    if (this.animTimer >= 0) {
+      clearInterval(this.animTimer);
+      this.animTimer = -1;
     }
   }
 
-  private drawBars(): void {
+  scheduleAnimatedRedraw(): void {
+    if (!this.isCanvasReady) {
+      return;
+    }
+    if (this.coalesceTimer >= 0) {
+      clearTimeout(this.coalesceTimer);
+    }
+    this.coalesceTimer = setTimeout(() => {
+      this.coalesceTimer = -1;
+      this.startGrowAnimation();
+    }, 16);
+  }
+
+  private startGrowAnimation(): void {
+    if (this.animTimer >= 0) {
+      clearInterval(this.animTimer);
+      this.animTimer = -1;
+    }
+    if (this.points.length === 0) {
+      this.drawBars(1);
+      return;
+    }
+    const startTime: number = Date.now();
+    this.drawBars(0.1);
+    this.animTimer = setInterval(() => {
+      const elapsed: number = Date.now() - startTime;
+      const linear: number = Math.min(1, elapsed / BAR_ANIM_DURATION_MS);
+      const eased: number = 1 - Math.pow(1 - linear, 3);
+      this.drawBars(eased);
+      if (linear >= 1) {
+        clearInterval(this.animTimer);
+        this.animTimer = -1;
+      }
+    }, BAR_FRAME_MS);
+  }
+
+  private drawBars(progress: number): void {
     const w: number = this.ctx.width;
     const h: number = this.ctx.height;
     if (w <= 0 || h <= 0) {
@@ -77,11 +127,13 @@ export struct TrendBarChartCanvas {
     const slotW: number = chartW / count;
     const barW: number = Math.max(4, Math.min(18, slotW * 0.56));
     const labelStep: number = count > 20 ? 5 : (count > 12 ? 3 : 1);
+    const clampedProgress: number = Math.max(0.02, Math.min(1, progress));
 
     for (let i: number = 0; i < count; i++) {
       const pt: TrendPoint = this.points[i];
       const cx: number = padLeft + slotW * i + slotW / 2;
-      const barH: number = pt.amount > 0 ? Math.max(3, (pt.amount / axisMax) * chartH) : 0;
+      const fullBarH: number = pt.amount > 0 ? Math.max(3, (pt.amount / axisMax) * chartH) : 0;
+      const barH: number = fullBarH * clampedProgress;
       const bx: number = cx - barW / 2;
       const by: number = padTop + chartH - barH;
 
@@ -98,7 +150,7 @@ export struct TrendBarChartCanvas {
         this.ctx.closePath();
         this.ctx.fill();
 
-        if (pt.isHighlight && !this.hideAmount) {
+        if (pt.isHighlight && !this.hideAmount && clampedProgress > 0.7) {
           this.ctx.fillStyle = this.highlightColor;
           this.ctx.font = '10vp sans-serif';
           this.ctx.textAlign = 'center';
@@ -121,7 +173,7 @@ export struct TrendBarChartCanvas {
       .height(176)
       .onReady(() => {
         this.isCanvasReady = true;
-        this.drawBars();
+        this.startGrowAnimation();
       })
   }
 }

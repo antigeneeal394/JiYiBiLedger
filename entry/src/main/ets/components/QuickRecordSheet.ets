@@ -1,8 +1,10 @@
+import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { CalculatorUtils } from '../common/utils/CalculatorUtils';
 import { DateUtils } from '../common/utils/DateUtils';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
+import { RdbHelper } from '../data/RdbHelper';
 import { AccountItem } from '../model/AccountModel';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
@@ -39,6 +41,15 @@ export struct QuickRecordSheet {
   }
 
   private async loadInitialData(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+      if (hostCtx !== undefined) {
+        await RdbHelper.getInstance().init(hostCtx);
+      } else {
+        return;
+      }
+    }
+
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
     this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
     this.accounts = await this.repo.getAccounts();
@@ -47,10 +58,13 @@ export struct QuickRecordSheet {
       this.currentType = this.editingTransaction.transactionType;
       this.amountExpr = CalculatorUtils.evaluateToString(this.editingTransaction.amount.toFixed(2));
       this.selectedCategoryId = this.editingTransaction.categoryId;
-      this.selectedAccountId = this.editingTransaction.accountId;
+      this.selectedAccountId = this.hasAccountId(this.editingTransaction.accountId)
+        ? this.editingTransaction.accountId
+        : (this.accounts.length > 0 ? this.accounts[0].id : 0);
       this.selectedToAccountId = this.editingTransaction.toAccountId;
       this.noteText = this.editingTransaction.note;
       this.occurredAt = this.editingTransaction.occurredAt;
+      this.ensureTransferAccountsValid();
     } else {
       this.currentType = this.initialType;
       this.amountExpr = '0';
@@ -63,13 +77,7 @@ export struct QuickRecordSheet {
       } else if (this.accounts.length > 0) {
         this.selectedAccountId = this.accounts[0].id;
       }
-      if (this.accounts.length > 1) {
-        this.selectedToAccountId = this.accounts[0].id === this.selectedAccountId
-          ? this.accounts[1].id
-          : this.accounts[0].id;
-      } else if (this.accounts.length > 0) {
-        this.selectedToAccountId = this.accounts[0].id;
-      }
+      this.ensureTransferAccountsValid();
     }
   }
 
@@ -80,6 +88,24 @@ export struct QuickRecordSheet {
       }
     }
     return false;
+  }
+
+  private ensureTransferAccountsValid(): void {
+    if (this.accounts.length === 0) {
+      return;
+    }
+    if (!this.hasAccountId(this.selectedAccountId)) {
+      this.selectedAccountId = this.accounts[0].id;
+    }
+    if (!this.hasAccountId(this.selectedToAccountId) || this.selectedToAccountId === this.selectedAccountId) {
+      for (let i: number = 0; i < this.accounts.length; i++) {
+        if (this.accounts[i].id !== this.selectedAccountId) {
+          this.selectedToAccountId = this.accounts[i].id;
+          return;
+        }
+      }
+      this.selectedToAccountId = this.accounts[0].id;
+    }
   }
 
   private getActiveCategories(): CategoryItem[] {
@@ -104,7 +130,12 @@ export struct QuickRecordSheet {
 
   private switchType(type: TransactionType): void {
     this.currentType = type;
-    this.ensureDefaultCategory();
+    if (type === TransactionType.TRANSFER) {
+      this.selectedCategoryId = 0;
+      this.ensureTransferAccountsValid();
+    } else {
+      this.ensureDefaultCategory();
+    }
   }
 
   private getAccentColor(): ResourceColor {

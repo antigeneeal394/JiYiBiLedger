@@ -2,6 +2,7 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { LedgerRepository } from '../data/LedgerRepository';
+import { RdbHelper } from '../data/RdbHelper';
 import { BudgetProgress } from '../model/BudgetModel';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionType } from '../model/TransactionModel';
@@ -33,6 +34,9 @@ export struct BudgetEditSheet {
   }
 
   private async loadBudgetData(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      return;
+    }
     this.totalProgress = await this.repo.getMonthlyBudgetProgress(this.year, this.month);
     this.totalBudgetInput = this.totalProgress.budgetAmount > 0
       ? this.totalProgress.budgetAmount.toFixed(0)
@@ -147,20 +151,24 @@ export struct BudgetEditSheet {
             }
             .width('100%')
 
-            // 快捷金额预设
-            Row({ space: 8 }) {
-              ForEach(this.quickPresets, (preset: number) => {
-                Text(`${this.currencySymbol}${preset}`)
-                  .fontSize(12)
-                  .fontColor($r('app.color.brand_primary'))
-                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                  .borderRadius(14)
-                  .backgroundColor($r('app.color.brand_primary_soft'))
-                  .onClick(() => {
-                    this.totalBudgetInput = `${preset}`;
-                  })
-              }, (preset: number) => `preset_${preset}`)
+            // 快捷金额预设（支持横向滚动适配窄屏）
+            Scroll() {
+              Row({ space: 8 }) {
+                ForEach(this.quickPresets, (preset: number) => {
+                  Text(`${this.currencySymbol}${preset}`)
+                    .fontSize(12)
+                    .fontColor($r('app.color.brand_primary'))
+                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                    .borderRadius(14)
+                    .backgroundColor($r('app.color.brand_primary_soft'))
+                    .onClick(() => {
+                      this.totalBudgetInput = `${preset}`;
+                    })
+                }, (preset: number) => `preset_${preset}_${this.currencySymbol}`)
+              }
             }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')
@@ -275,7 +283,7 @@ export struct BudgetEditSheet {
                       .backgroundColor($r('app.color.divider'))
                   }
                   .width('100%')
-                }, (bp: BudgetProgress) => `cbp_${bp.categoryId}_${bp.budgetAmount}_${bp.spentAmount}`)
+                }, (bp: BudgetProgress) => `cbp_${bp.categoryId}_${bp.budgetAmount}_${bp.spentAmount}_${this.currencySymbol}`)
               }
               .width('100%')
               .padding({ top: 6 })

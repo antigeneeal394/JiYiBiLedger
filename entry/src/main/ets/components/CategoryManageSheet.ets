@@ -1,5 +1,6 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { LedgerRepository } from '../data/LedgerRepository';
+import { RdbHelper } from '../data/RdbHelper';
 import { CategoryItem } from '../model/CategoryModel';
 import { TransactionType } from '../model/TransactionModel';
 
@@ -23,6 +24,9 @@ export struct CategoryManageSheet {
   }
 
   private async loadCategories(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      return;
+    }
     this.categories = await this.repo.getCategoriesByType(this.activeType);
   }
 
@@ -36,6 +40,12 @@ export struct CategoryManageSheet {
     if (trimmed.length === 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请输入分类名称', duration: 1600 });
       return;
+    }
+    for (let i: number = 0; i < this.categories.length; i++) {
+      if (this.categories[i].name === trimmed) {
+        this.getUIContext().getPromptAction().showToast({ message: `已存在同名分类「${trimmed}」`, duration: 1600 });
+        return;
+      }
     }
     const cat: CategoryItem = new CategoryItem();
     cat.name = trimmed;
@@ -166,26 +176,30 @@ export struct CategoryManageSheet {
             .scrollBar(BarState.Off)
             .width('100%')
 
-            // 颜色选择行
-            Row({ space: 10 }) {
-              ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
-                Stack({ alignContent: Alignment.Center }) {
-                  Circle()
-                    .width(24)
-                    .height(24)
-                    .fill(colorHex)
-                  if (this.selectedColor === colorHex) {
+            // 颜色选择行（支持横向滚动适配窄屏）
+            Scroll() {
+              Row({ space: 10 }) {
+                ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+                  Stack({ alignContent: Alignment.Center }) {
                     Circle()
-                      .width(9)
-                      .height(9)
-                      .fill(Color.White)
+                      .width(24)
+                      .height(24)
+                      .fill(colorHex)
+                    if (this.selectedColor === colorHex) {
+                      Circle()
+                        .width(9)
+                        .height(9)
+                        .fill(Color.White)
+                    }
                   }
-                }
-                .onClick(() => {
-                  this.selectedColor = colorHex;
-                })
-              }, (colorHex: string) => `ccolor_${colorHex}`)
+                  .onClick(() => {
+                    this.selectedColor = colorHex;
+                  })
+                }, (colorHex: string) => `ccolor_${colorHex}`)
+              }
             }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')
@@ -235,7 +249,7 @@ export struct CategoryManageSheet {
                   Divider().color($r('app.color.divider')).strokeWidth(0.5)
                 }
               }
-            }, (cat: CategoryItem) => `manage_cat_${cat.id}`)
+            }, (cat: CategoryItem) => `manage_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}`)
           }
           .width('100%')
           .padding({ left: 14, right: 14, top: 4, bottom: 4 })

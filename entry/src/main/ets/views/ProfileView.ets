@@ -59,8 +59,17 @@ export struct ProfileView {
     if (this.isExporting) {
       return;
     }
+    if (!RdbHelper.getInstance().isReady()) {
+      this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
+      return;
+    }
     this.isExporting = true;
     try {
+      const overview: LedgerOverview = await this.repo.getLedgerOverview();
+      if (overview.totalRecordCount === 0) {
+        this.getUIContext().getPromptAction().showToast({ message: '暂无账单可导出，先记一笔吧', duration: 1800 });
+        return;
+      }
       const csvContent: string = await this.repo.buildExportCsv();
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const dateStr: string = DateUtils.formatDateKey(Date.now()).replace(/-/g, '');

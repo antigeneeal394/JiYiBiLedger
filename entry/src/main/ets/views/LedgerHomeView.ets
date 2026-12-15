@@ -203,7 +203,10 @@ export struct LedgerHomeView {
       },
       onEdit: (tx: TransactionItem) => {
         this.showDetailSheet = false;
-        this.onRequestEditTransaction(tx);
+        const cloned: TransactionItem = tx.clone();
+        setTimeout(() => {
+          this.onRequestEditTransaction(cloned);
+        }, 180);
       },
       onDelete: (tx: TransactionItem) => {
         this.confirmDeleteTransaction(tx);
@@ -580,13 +583,17 @@ export struct LedgerHomeView {
                 }
                 .backgroundColor($r('app.color.bg_card'))
                 .swipeAction({ end: this.buildSwipeDeleteButton(tx) })
-              }, (tx: TransactionItem) => `tx_${tx.id}_${tx.updatedAt}_${tx.amount}`)
+              }, (tx: TransactionItem) =>
+                `tx_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.categoryName}_${tx.categoryIcon}_${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
+              )
             }
             .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 66, endMargin: 14 })
             .borderRadius(16)
             .backgroundColor($r('app.color.bg_card'))
             .clip(true)
-          }, (group: DailyTransactionGroup) => `grp_${group.dateKey}_${group.items.length}_${group.dayExpense}_${group.dayIncome}`)
+          }, (group: DailyTransactionGroup) =>
+            `grp_${group.dateKey}_${group.items.length}_${group.dayExpense}_${group.dayIncome}_${this.hideAmount}_${this.currencySymbol}`
+          )
         }
         .width('100%')
         .layoutWeight(1)

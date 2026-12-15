@@ -166,7 +166,10 @@ struct Index {
       height: SheetSize.LARGE,
       showClose: false,
       dragBar: false,
-      backgroundColor: $r('app.color.bg_card')
+      backgroundColor: $r('app.color.bg_card'),
+      onDisappear: () => {
+        this.editingTransaction = null;
+      }
     })
   }
 }

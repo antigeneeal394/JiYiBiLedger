@@ -214,7 +214,11 @@ export struct StatisticsView {
                 .fontColor($r('app.color.text_primary'))
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(`单笔最高 ${FormatUtils.formatCompact(this.stats.maxSingleAmount)}`)
+              Text(
+                this.hideAmount
+                  ? '单笔最高 ****'
+                  : `单笔最高 ${FormatUtils.formatCompact(this.stats.maxSingleAmount)}`
+              )
                 .fontSize(10)
                 .fontColor($r('app.color.text_tertiary'))
             }
@@ -285,7 +289,9 @@ export struct StatisticsView {
                     }
                     .width('100%')
                     .alignItems(VerticalAlign.Center)
-                  }, (cat: CategoryStatItem) => `leg_${cat.categoryId}_${cat.totalAmount}`)
+                  }, (cat: CategoryStatItem) =>
+                    `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}`
+                  )
                 }
               }
               .layoutWeight(1)
@@ -388,7 +394,9 @@ export struct StatisticsView {
                   .width('100%')
                   .alignItems(VerticalAlign.Center)
                 }
-              }, (cat: CategoryStatItem) => `rank_${cat.categoryId}_${cat.totalAmount}`)
+              }, (cat: CategoryStatItem) =>
+                `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_${cat.categoryName}_${this.hideAmount}_${this.currencySymbol}`
+              )
             }
           }
           .width('100%')

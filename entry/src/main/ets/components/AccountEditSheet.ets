@@ -57,7 +57,13 @@ export struct AccountEditSheet {
       return;
     }
 
-    const parsedBalance: number = FormatUtils.parseAmount(this.balanceText);
+    const cleanedBalance: string = this.balanceText.trim().replace(/,/g, '');
+    if (cleanedBalance.length > 0 && !Number.isFinite(Number(cleanedBalance))) {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入有效的余额数字', duration: 1800 });
+      return;
+    }
+
+    const parsedBalance: number = FormatUtils.parseAmount(cleanedBalance);
     if (this.isSaving) {
       return;
     }
@@ -214,20 +220,24 @@ export struct AccountEditSheet {
               .fontSize(13)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
-            Row({ space: 10 }) {
-              ForEach(AppConstants.ACCOUNT_ICONS, (icon: string) => {
-                Stack({ alignContent: Alignment.Center }) {
-                  Circle()
-                    .width(38)
-                    .height(38)
-                    .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
-                  Text(icon).fontSize(18)
-                }
-                .onClick(() => {
-                  this.selectedIcon = icon;
-                })
-              }, (icon: string) => `aicon_${icon}`)
+            Scroll() {
+              Row({ space: 10 }) {
+                ForEach(AppConstants.ACCOUNT_ICONS, (icon: string) => {
+                  Stack({ alignContent: Alignment.Center }) {
+                    Circle()
+                      .width(38)
+                      .height(38)
+                      .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
+                    Text(icon).fontSize(18)
+                  }
+                  .onClick(() => {
+                    this.selectedIcon = icon;
+                  })
+                }, (icon: string) => `aicon_${icon}`)
+              }
             }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')
@@ -237,25 +247,29 @@ export struct AccountEditSheet {
               .fontSize(13)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
-            Row({ space: 10 }) {
-              ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
-                Stack({ alignContent: Alignment.Center }) {
-                  Circle()
-                    .width(28)
-                    .height(28)
-                    .fill(colorHex)
-                  if (this.selectedColor === colorHex) {
+            Scroll() {
+              Row({ space: 10 }) {
+                ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+                  Stack({ alignContent: Alignment.Center }) {
                     Circle()
-                      .width(10)
-                      .height(10)
-                      .fill(Color.White)
+                      .width(28)
+                      .height(28)
+                      .fill(colorHex)
+                    if (this.selectedColor === colorHex) {
+                      Circle()
+                        .width(10)
+                        .height(10)
+                        .fill(Color.White)
+                    }
                   }
-                }
-                .onClick(() => {
-                  this.selectedColor = colorHex;
-                })
-              }, (colorHex: string) => `acolor_${colorHex}`)
+                  .onClick(() => {
+                    this.selectedColor = colorHex;
+                  })
+                }, (colorHex: string) => `acolor_${colorHex}`)
+              }
             }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')

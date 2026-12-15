@@ -115,6 +115,19 @@ export class LedgerRepository {
   // ==================== 账单明细 ====================
 
   public async saveTransaction(tx: TransactionItem): Promise<number> {
+    if (!Number.isFinite(tx.amount) || tx.amount <= 0) {
+      throw new Error('记账金额必须大于 0');
+    }
+    if (tx.accountId <= 0) {
+      throw new Error('请选择有效的记账账户');
+    }
+    if (tx.transactionType === TransactionType.TRANSFER) {
+      if (tx.toAccountId <= 0 || tx.toAccountId === tx.accountId) {
+        throw new Error('转账的转出与转入账户不能相同');
+      }
+      tx.categoryId = 0;
+    }
+
     let id: number = tx.id;
     if (tx.id > 0) {
       await this.transactionDao.updateWithBalanceSync(tx);

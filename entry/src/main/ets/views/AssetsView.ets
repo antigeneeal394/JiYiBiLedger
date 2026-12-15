@@ -252,7 +252,9 @@ export struct AssetsView {
               .borderRadius(16)
               .backgroundColor($r('app.color.bg_card'))
               .onClick(() => this.openEditAccount(acc))
-            }, (acc: AccountItem) => `acc_card_${acc.id}_${acc.balance}_${acc.name}_${acc.color}`)
+            }, (acc: AccountItem) =>
+              `acc_${acc.id}_${acc.balance}_${acc.name}_${acc.color}_${acc.icon}_${acc.accountType}_${acc.includeInNetWorth}_${acc.note}_${this.hideAmount}_${this.currencySymbol}`
+            )
           }
           .width('100%')
 
@@ -282,7 +284,10 @@ export struct AssetsView {
       height: SheetSize.LARGE,
       showClose: false,
       dragBar: true,
-      backgroundColor: $r('app.color.bg_card')
+      backgroundColor: $r('app.color.bg_card'),
+      onDisappear: () => {
+        this.editingAccount = null;
+      }
     })
   }
 }

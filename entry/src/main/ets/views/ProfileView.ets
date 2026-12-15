@@ -631,6 +631,7 @@ export struct ProfileView {
         .padding({ left: 16, right: 16, top: 14, bottom: 24 })
       }
       .layoutWeight(1)
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring)
       .bindSheet($$this.showRecurringSheet, this.buildRecurringSheetContent(), {

@@ -41,7 +41,8 @@ export struct QuickRecordSheet {
   @State showDateTimePicker: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
-  private cachedRecentTxs: TransactionItem[] = [];
+  private categoryNotesMap: Map<number, string[]> = new Map<number, string[]>();
+  private lastPickedChipNote: string = '';
 
   aboutToAppear(): void {
     this.loadInitialData();
@@ -53,7 +54,7 @@ export struct QuickRecordSheet {
     }
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
     this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-    this.cachedRecentTxs = await this.repo.getRecentTransactions(120);
+    this.categoryNotesMap = await this.repo.getCategoryNotesMap(8);
     this.ensureDefaultCategory();
     this.refreshRecentNotesFromCache();
   }
@@ -71,7 +72,7 @@ export struct QuickRecordSheet {
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
     this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
     this.accounts = await this.repo.getAccounts();
-    this.cachedRecentTxs = await this.repo.getRecentTransactions(120);
+    this.categoryNotesMap = await this.repo.getCategoryNotesMap(8);
 
     if (this.editingTransaction !== null) {
       this.currentType = this.editingTransaction.transactionType;
@@ -82,12 +83,14 @@ export struct QuickRecordSheet {
         : (this.accounts.length > 0 ? this.accounts[0].id : 0);
       this.selectedToAccountId = this.editingTransaction.toAccountId;
       this.noteText = this.editingTransaction.note;
+      this.lastPickedChipNote = '';
       this.occurredAt = this.editingTransaction.occurredAt;
       this.ensureTransferAccountsValid();
     } else {
       this.currentType = this.initialType;
       this.amountExpr = '0';
       this.noteText = '';
+      this.lastPickedChipNote = '';
       this.occurredAt = Date.now();
       this.applyInitialCategoryIfMatch();
       this.ensureDefaultCategory();
@@ -116,16 +119,34 @@ export struct QuickRecordSheet {
     }
   }
 
+  private clearAutoPickedNoteOnCategorySwitch(): void {
+    if (this.editingTransaction === null &&
+      this.lastPickedChipNote.length > 0 &&
+      this.noteText === this.lastPickedChipNote) {
+      this.noteText = '';
+      this.lastPickedChipNote = '';
+    }
+  }
+
   private refreshRecentNotesFromCache(): void {
     const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
-    this.recentNotes = this.repo.extractRecentNotesFromList(this.cachedRecentTxs, catId, 8);
+    const list: string[] | undefined = this.categoryNotesMap.get(catId);
+    if (list === undefined || list.length === 0) {
+      this.recentNotes = [];
+    } else {
+      const copy: string[] = [];
+      for (let i: number = 0; i < list.length; i++) {
+        copy.push(list[i]);
+      }
+      this.recentNotes = copy;
+    }
   }
 
   private async refreshRecentNotes(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    this.cachedRecentTxs = await this.repo.getRecentTransactions(120);
+    this.categoryNotesMap = await this.repo.getCategoryNotesMap(8);
     this.refreshRecentNotesFromCache();
   }
 
@@ -191,6 +212,32 @@ export struct QuickRecordSheet {
     return sig;
   }
 
+  private getAccountGridRows(): number[][] {
+    const cols: number = 3;
+    const rows: number[][] = [];
+    for (let i: number = 0; i < this.accounts.length; i += cols) {
+      const row: number[] = [];
+      for (let c: number = 0; c < cols; c++) {
+        row.push(i + c < this.accounts.length ? i + c : -1);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private getAccountRowKey(prefix: string, selectedId: number, rowIdx: number): string {
+    const start: number = rowIdx * 3;
+    let sig: string = `${prefix}_row_${rowIdx}_${selectedId}_${this.accounts.length}`;
+    for (let c: number = 0; c < 3; c++) {
+      const idx: number = start + c;
+      if (idx < this.accounts.length) {
+        const acc: AccountItem = this.accounts[idx];
+        sig += `|${acc.id}:${acc.name}:${acc.icon}`;
+      }
+    }
+    return sig;
+  }
+
   private ensureDefaultCategory(): void {
     if (this.currentType === TransactionType.TRANSFER) {
       this.selectedCategoryId = 0;
@@ -208,6 +255,7 @@ export struct QuickRecordSheet {
   }
 
   private switchType(type: TransactionType): void {
+    this.clearAutoPickedNoteOnCategorySwitch();
     this.currentType = type;
     if (type === TransactionType.TRANSFER) {
       this.selectedCategoryId = 0;
@@ -285,6 +333,7 @@ export struct QuickRecordSheet {
       if (keepOpen && this.editingTransaction === null) {
         this.amountExpr = '0';
         this.noteText = '';
+        this.lastPickedChipNote = '';
         this.occurredAt = Date.now();
         await this.refreshRecentNotes();
         this.getUIContext().getPromptAction().showToast({
@@ -322,7 +371,7 @@ export struct QuickRecordSheet {
   private buildKeypadButton(label: string, key: string, isOperator: boolean = false) {
     Button(label, { type: ButtonType.Normal })
       .width('100%')
-      .height(46)
+      .height(44)
       .borderRadius(12)
       .fontSize(isOperator ? 20 : 19)
       .fontWeight(FontWeight.Medium)
@@ -372,7 +421,7 @@ export struct QuickRecordSheet {
       .width('100%')
       .justifyContent(FlexAlign.SpaceBetween)
       .alignItems(VerticalAlign.Center)
-      .padding({ left: 16, right: 16, top: 12, bottom: 10 })
+      .padding({ left: 16, right: 16, top: 10, bottom: 8 })
 
       // 金额显示条
       Row() {
@@ -392,106 +441,194 @@ export struct QuickRecordSheet {
           .textAlign(TextAlign.End)
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 8, bottom: 10 })
+      .padding({ left: 20, right: 20, top: 6, bottom: 8 })
       .backgroundColor($r('app.color.bg_card'))
 
       Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
-      // 中部：分类网格（确定性 5 列行布局，杜绝 FlexWrap 高度误算或截断底部入口）或 转账账户选择
+      // 中部：分类网格（确定性 5 列行布局 + 顶对齐均衡间距）或 转账固定卡片式账户选择
       if (this.currentType === TransactionType.TRANSFER) {
-        Column({ space: 14 }) {
-          Column({ space: 8 }) {
-            Text('转出账户')
-              .fontSize(13)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Scroll() {
-              Row({ space: 8 }) {
-                ForEach(this.accounts, (acc: AccountItem) => {
-                  Row({ space: 6 }) {
-                    Text(acc.icon).fontSize(15)
-                    Text(acc.name)
-                      .fontSize(13)
-                      .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
-                  }
-                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                  .borderRadius(12)
-                  .backgroundColor(
-                    this.selectedAccountId === acc.id ? $r('app.color.transfer_color') : $r('app.color.bg_input')
-                  )
-                  .onClick(() => {
-                    this.selectedAccountId = acc.id;
-                  })
-                }, (acc: AccountItem) => `src_${acc.id}_${this.selectedAccountId === acc.id}`)
-              }
-            }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .width('100%')
-          }
+        Scroll() {
+          Column({ space: 12 }) {
+            Column({ space: 8 }) {
+              Text('转出账户')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
 
-          Row() {
-            Text('↓ 资金划转至 ↓')
-              .fontSize(12)
-              .fontColor($r('app.color.transfer_color'))
+              // 固定 3 列卡片式账户选择（无横向滚动）
+              Column({ space: 8 }) {
+                ForEach(this.getAccountGridRows(), (rowIndices: number[], rIdx: number) => {
+                  Row({ space: 8 }) {
+                    ForEach(rowIndices, (accIdx: number, cIdx: number) => {
+                      if (accIdx >= 0 && accIdx < this.accounts.length) {
+                        Row({ space: 5 }) {
+                          Text(this.accounts[accIdx].icon).fontSize(14)
+                          Text(this.accounts[accIdx].name)
+                            .fontSize(12)
+                            .fontWeight(
+                              this.selectedAccountId === this.accounts[accIdx].id
+                                ? FontWeight.Bold
+                                : FontWeight.Medium
+                            )
+                            .fontColor(
+                              this.selectedAccountId === this.accounts[accIdx].id
+                                ? Color.White
+                                : $r('app.color.text_primary')
+                            )
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        }
+                        .layoutWeight(1)
+                        .height(38)
+                        .padding({ left: 8, right: 8 })
+                        .borderRadius(10)
+                        .justifyContent(FlexAlign.Center)
+                        .alignItems(VerticalAlign.Center)
+                        .backgroundColor(
+                          this.selectedAccountId === this.accounts[accIdx].id
+                            ? $r('app.color.transfer_color')
+                            : $r('app.color.bg_input')
+                        )
+                        .border({
+                          width: 1,
+                          color: this.selectedAccountId === this.accounts[accIdx].id
+                            ? $r('app.color.transfer_color')
+                            : $r('app.color.divider')
+                        })
+                        .onClick(() => {
+                          if (accIdx >= 0 && accIdx < this.accounts.length) {
+                            this.selectedAccountId = this.accounts[accIdx].id;
+                          }
+                        })
+                      } else {
+                        Column()
+                          .layoutWeight(1)
+                          .height(38)
+                      }
+                    }, (accIdx: number, cIdx: number) => {
+                      if (accIdx >= 0 && accIdx < this.accounts.length) {
+                        const acc: AccountItem = this.accounts[accIdx];
+                        return `src_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedAccountId === acc.id}`;
+                      }
+                      return `src_empty_${rIdx}_${cIdx}`;
+                    })
+                  }
+                  .width('100%')
+                }, (rowIndices: number[], rIdx: number) => this.getAccountRowKey('src', this.selectedAccountId, rIdx))
+              }
+              .width('100%')
+            }
+            .width('100%')
+
+            Row() {
+              Text('↓ 资金划转至 ↓')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.transfer_color'))
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
+
+            Column({ space: 8 }) {
+              Text('转入账户')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
+
+              // 固定 3 列卡片式账户选择（无横向滚动）
+              Column({ space: 8 }) {
+                ForEach(this.getAccountGridRows(), (rowIndices: number[], rIdx: number) => {
+                  Row({ space: 8 }) {
+                    ForEach(rowIndices, (accIdx: number, cIdx: number) => {
+                      if (accIdx >= 0 && accIdx < this.accounts.length) {
+                        Row({ space: 5 }) {
+                          Text(this.accounts[accIdx].icon).fontSize(14)
+                          Text(this.accounts[accIdx].name)
+                            .fontSize(12)
+                            .fontWeight(
+                              this.selectedToAccountId === this.accounts[accIdx].id
+                                ? FontWeight.Bold
+                                : FontWeight.Medium
+                            )
+                            .fontColor(
+                              this.selectedToAccountId === this.accounts[accIdx].id
+                                ? Color.White
+                                : $r('app.color.text_primary')
+                            )
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        }
+                        .layoutWeight(1)
+                        .height(38)
+                        .padding({ left: 8, right: 8 })
+                        .borderRadius(10)
+                        .justifyContent(FlexAlign.Center)
+                        .alignItems(VerticalAlign.Center)
+                        .backgroundColor(
+                          this.selectedToAccountId === this.accounts[accIdx].id
+                            ? $r('app.color.brand_primary')
+                            : $r('app.color.bg_input')
+                        )
+                        .border({
+                          width: 1,
+                          color: this.selectedToAccountId === this.accounts[accIdx].id
+                            ? $r('app.color.brand_primary')
+                            : $r('app.color.divider')
+                        })
+                        .onClick(() => {
+                          if (accIdx >= 0 && accIdx < this.accounts.length) {
+                            this.selectedToAccountId = this.accounts[accIdx].id;
+                          }
+                        })
+                      } else {
+                        Column()
+                          .layoutWeight(1)
+                          .height(38)
+                      }
+                    }, (accIdx: number, cIdx: number) => {
+                      if (accIdx >= 0 && accIdx < this.accounts.length) {
+                        const acc: AccountItem = this.accounts[accIdx];
+                        return `dst_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedToAccountId === acc.id}`;
+                      }
+                      return `dst_empty_${rIdx}_${cIdx}`;
+                    })
+                  }
+                  .width('100%')
+                }, (rowIndices: number[], rIdx: number) => this.getAccountRowKey('dst', this.selectedToAccountId, rIdx))
+              }
+              .width('100%')
+            }
+            .width('100%')
           }
           .width('100%')
-          .justifyContent(FlexAlign.Center)
-
-          Column({ space: 8 }) {
-            Text('转入账户')
-              .fontSize(13)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
-            Scroll() {
-              Row({ space: 8 }) {
-                ForEach(this.accounts, (acc: AccountItem) => {
-                  Row({ space: 6 }) {
-                    Text(acc.icon).fontSize(15)
-                    Text(acc.name)
-                      .fontSize(13)
-                      .fontColor(this.selectedToAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
-                  }
-                  .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-                  .borderRadius(12)
-                  .backgroundColor(
-                    this.selectedToAccountId === acc.id ? $r('app.color.brand_primary') : $r('app.color.bg_input')
-                  )
-                  .onClick(() => {
-                    this.selectedToAccountId = acc.id;
-                  })
-                }, (acc: AccountItem) => `dst_${acc.id}_${this.selectedToAccountId === acc.id}`)
-              }
-            }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
-            .width('100%')
-          }
+          .padding({ left: 16, right: 16, top: 12, bottom: 10 })
         }
-        .width('100%')
+        .align(Alignment.TopStart)
+        .scrollBar(BarState.Off)
         .layoutWeight(1)
-        .padding({ left: 16, right: 16, top: 14, bottom: 8 })
+        .width('100%')
       } else {
         Scroll() {
-          Column({ space: 2 }) {
+          Column({ space: 6 }) {
             ForEach(this.getCategoryGridRows(), (rowSlots: number[], rIdx: number) => {
-              Row() {
+              Row({ space: 6 }) {
                 ForEach(rowSlots, (slotIdx: number, cIdx: number) => {
                   if (slotIdx >= 0 && slotIdx < this.getActiveCategories().length) {
-                    Column({ space: 6 }) {
+                    Column({ space: 5 }) {
                       Stack({ alignContent: Alignment.Center }) {
                         Circle()
-                          .width(44)
-                          .height(44)
+                          .width(42)
+                          .height(42)
                           .fill(
                             this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
                               ? this.getActiveCategories()[slotIdx].color
                               : $r('app.color.bg_input')
                           )
                         Text(this.getActiveCategories()[slotIdx].icon)
-                          .fontSize(20)
+                          .fontSize(19)
                       }
 
                       Text(this.getActiveCategories()[slotIdx].name)
@@ -510,22 +647,25 @@ export struct QuickRecordSheet {
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
                     }
                     .layoutWeight(1)
-                    .padding({ top: 8, bottom: 8, left: 2, right: 2 })
+                    .padding({ top: 5, bottom: 5, left: 2, right: 2 })
                     .alignItems(HorizontalAlign.Center)
                     .onClick(() => {
                       const cats: CategoryItem[] = this.getActiveCategories();
                       if (slotIdx >= 0 && slotIdx < cats.length) {
-                        this.selectedCategoryId = cats[slotIdx].id;
-                        this.refreshRecentNotesFromCache();
+                        if (this.selectedCategoryId !== cats[slotIdx].id) {
+                          this.clearAutoPickedNoteOnCategorySwitch();
+                          this.selectedCategoryId = cats[slotIdx].id;
+                          this.refreshRecentNotesFromCache();
+                        }
                       }
                     })
                   } else if (slotIdx === this.getActiveCategories().length) {
                     // 快捷入口：直接管理/改名/增删当前类型分类
-                    Column({ space: 6 }) {
+                    Column({ space: 5 }) {
                       Stack({ alignContent: Alignment.Center }) {
                         Circle()
-                          .width(44)
-                          .height(44)
+                          .width(42)
+                          .height(42)
                           .fill($r('app.color.bg_input'))
                         Text('⚙️')
                           .fontSize(18)
@@ -537,7 +677,7 @@ export struct QuickRecordSheet {
                         .maxLines(1)
                     }
                     .layoutWeight(1)
-                    .padding({ top: 8, bottom: 8, left: 2, right: 2 })
+                    .padding({ top: 5, bottom: 5, left: 2, right: 2 })
                     .alignItems(HorizontalAlign.Center)
                     .onClick(() => {
                       this.showDateTimePicker = false;
@@ -560,43 +700,83 @@ export struct QuickRecordSheet {
             }, (rowSlots: number[], rIdx: number) => this.getCategoryRowKey(rIdx))
           }
           .width('100%')
-          .padding({ bottom: 4 })
+          .padding({ left: 14, right: 14, top: 8, bottom: 8 })
         }
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .layoutWeight(1)
-        .padding({ left: 8, right: 8, top: 6, bottom: 4 })
-      }
-
-      // 账户快捷栏（非转账模式下展示）
-      if (this.currentType !== TransactionType.TRANSFER && this.accounts.length > 0) {
-        Scroll() {
-          Row({ space: 8 }) {
-            ForEach(this.accounts, (acc: AccountItem) => {
-              Row({ space: 4 }) {
-                Text(acc.icon).fontSize(13)
-                Text(acc.name)
-                  .fontSize(12)
-                  .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_secondary'))
-              }
-              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              .borderRadius(14)
-              .backgroundColor(
-                this.selectedAccountId === acc.id ? $r('app.color.brand_primary') : $r('app.color.bg_input')
-              )
-              .onClick(() => {
-                this.selectedAccountId = acc.id;
-              })
-            }, (acc: AccountItem) => `quick_acc_${acc.id}_${this.selectedAccountId === acc.id}`)
-          }
-          .padding({ left: 16, right: 16 })
-        }
-        .scrollable(ScrollDirection.Horizontal)
-        .scrollBar(BarState.Off)
         .width('100%')
-        .margin({ bottom: 6 })
       }
 
-      // 合并式日期时间选择（默认当日当时）+ 常用备注联想栏
+      // 资产账户固定卡片式网格（非转账模式下展示，确定性 3 列卡片排布，无横向滚动）
+      if (this.currentType !== TransactionType.TRANSFER && this.accounts.length > 0) {
+        Divider().color($r('app.color.divider')).strokeWidth(0.5)
+
+        Column({ space: 6 }) {
+          ForEach(this.getAccountGridRows(), (rowIndices: number[], rIdx: number) => {
+            Row({ space: 8 }) {
+              ForEach(rowIndices, (accIdx: number, cIdx: number) => {
+                if (accIdx >= 0 && accIdx < this.accounts.length) {
+                  Row({ space: 5 }) {
+                    Text(this.accounts[accIdx].icon).fontSize(14)
+                    Text(this.accounts[accIdx].name)
+                      .fontSize(12)
+                      .fontWeight(
+                        this.selectedAccountId === this.accounts[accIdx].id
+                          ? FontWeight.Bold
+                          : FontWeight.Medium
+                      )
+                      .fontColor(
+                        this.selectedAccountId === this.accounts[accIdx].id
+                          ? Color.White
+                          : $r('app.color.text_primary')
+                      )
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
+                  .layoutWeight(1)
+                  .height(36)
+                  .padding({ left: 8, right: 8 })
+                  .borderRadius(10)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .backgroundColor(
+                    this.selectedAccountId === this.accounts[accIdx].id
+                      ? $r('app.color.brand_primary')
+                      : $r('app.color.bg_input')
+                  )
+                  .border({
+                    width: 1,
+                    color: this.selectedAccountId === this.accounts[accIdx].id
+                      ? $r('app.color.brand_primary')
+                      : $r('app.color.divider')
+                  })
+                  .onClick(() => {
+                    if (accIdx >= 0 && accIdx < this.accounts.length) {
+                      this.selectedAccountId = this.accounts[accIdx].id;
+                    }
+                  })
+                } else {
+                  Column()
+                    .layoutWeight(1)
+                    .height(36)
+                }
+              }, (accIdx: number, cIdx: number) => {
+                if (accIdx >= 0 && accIdx < this.accounts.length) {
+                  const acc: AccountItem = this.accounts[accIdx];
+                  return `quick_acc_${rIdx}_${cIdx}_${acc.id}_${acc.name}_${this.selectedAccountId === acc.id}`;
+                }
+                return `quick_acc_empty_${rIdx}_${cIdx}`;
+              })
+            }
+            .width('100%')
+          }, (rowIndices: number[], rIdx: number) => this.getAccountRowKey('quick', this.selectedAccountId, rIdx))
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+      }
+
+      // 合并式日期时间选择（默认当日当时）+ 严格按当前分类绑定的历史已填备注
       Row({ space: 8 }) {
         Row({ space: 5 }) {
           Text('📅').fontSize(12)
@@ -608,8 +788,9 @@ export struct QuickRecordSheet {
             .fontSize(10)
             .fontColor($r('app.color.brand_primary'))
         }
-        .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-        .borderRadius(12)
+        .height(30)
+        .padding({ left: 10, right: 10 })
+        .borderRadius(10)
         .backgroundColor($r('app.color.bg_input'))
         .alignItems(VerticalAlign.Center)
         .onClick(() => this.openDateTimePicker())
@@ -622,13 +803,19 @@ export struct QuickRecordSheet {
                   .fontSize(11)
                   .fontColor(this.noteText === noteItem ? Color.White : $r('app.color.text_secondary'))
                   .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-                  .borderRadius(11)
+                  .borderRadius(10)
                   .backgroundColor(this.noteText === noteItem ? $r('app.color.brand_primary') : $r('app.color.bg_input'))
                   .maxLines(1)
                   .onClick(() => {
-                    this.noteText = noteItem;
+                    if (this.noteText === noteItem) {
+                      this.noteText = '';
+                      this.lastPickedChipNote = '';
+                    } else {
+                      this.noteText = noteItem;
+                      this.lastPickedChipNote = noteItem;
+                    }
                   })
-              }, (noteItem: string) => `rn_${noteItem}_${this.noteText === noteItem}`)
+              }, (noteItem: string) => `rn_${this.currentType}_${this.selectedCategoryId}_${noteItem}_${this.noteText === noteItem}`)
             }
           }
           .scrollable(ScrollDirection.Horizontal)
@@ -641,9 +828,9 @@ export struct QuickRecordSheet {
       .margin({ bottom: 6 })
       .alignItems(VerticalAlign.Center)
 
-      // 备注输入行
+      // 备注输入行（无固定默认文字，自由输入或点选当前分类历史备注）
       Row({ space: 8 }) {
-        TextInput({ placeholder: '写点备注（或点上方历史常用备注一键填入）', text: this.noteText })
+        TextInput({ placeholder: '添加备注（选填）', text: this.noteText })
           .layoutWeight(1)
           .height(36)
           .fontSize(13)
@@ -655,35 +842,38 @@ export struct QuickRecordSheet {
           .maxLength(40)
           .onChange((val: string) => {
             this.noteText = val;
+            if (val !== this.lastPickedChipNote) {
+              this.lastPickedChipNote = '';
+            }
           })
       }
       .width('100%')
       .padding({ left: 16, right: 16, bottom: 8 })
 
       // 4x4 内置加减计算器键盘
-      Column({ space: 8 }) {
-        Row({ space: 8 }) {
+      Column({ space: 7 }) {
+        Row({ space: 7 }) {
           Column() { this.buildKeypadButton('7', '7') }.layoutWeight(1)
           Column() { this.buildKeypadButton('8', '8') }.layoutWeight(1)
           Column() { this.buildKeypadButton('9', '9') }.layoutWeight(1)
           Column() { this.buildKeypadButton('⌫', 'BACKSPACE', true) }.layoutWeight(1)
         }.width('100%')
 
-        Row({ space: 8 }) {
+        Row({ space: 7 }) {
           Column() { this.buildKeypadButton('4', '4') }.layoutWeight(1)
           Column() { this.buildKeypadButton('5', '5') }.layoutWeight(1)
           Column() { this.buildKeypadButton('6', '6') }.layoutWeight(1)
           Column() { this.buildKeypadButton('+', '+', true) }.layoutWeight(1)
         }.width('100%')
 
-        Row({ space: 8 }) {
+        Row({ space: 7 }) {
           Column() { this.buildKeypadButton('1', '1') }.layoutWeight(1)
           Column() { this.buildKeypadButton('2', '2') }.layoutWeight(1)
           Column() { this.buildKeypadButton('3', '3') }.layoutWeight(1)
           Column() { this.buildKeypadButton('-', '-', true) }.layoutWeight(1)
         }.width('100%')
 
-        Row({ space: 8 }) {
+        Row({ space: 7 }) {
           Column() { this.buildKeypadButton('C', 'AC', true) }.layoutWeight(1)
           Column() { this.buildKeypadButton('0', '0') }.layoutWeight(1)
           Column() { this.buildKeypadButton('.', '.') }.layoutWeight(1)
@@ -695,7 +885,7 @@ export struct QuickRecordSheet {
               { type: ButtonType.Normal }
             )
               .width('100%')
-              .height(46)
+              .height(44)
               .borderRadius(12)
               .fontSize(17)
               .fontWeight(FontWeight.Bold)
@@ -709,7 +899,7 @@ export struct QuickRecordSheet {
         }.width('100%')
       }
       .width('100%')
-      .padding({ left: 12, right: 12, top: 10, bottom: 20 })
+      .padding({ left: 12, right: 12, top: 9, bottom: 18 })
       .backgroundColor($r('app.color.keypad_bg'))
     }
       .width('100%')

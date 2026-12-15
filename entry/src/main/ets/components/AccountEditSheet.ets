@@ -374,6 +374,7 @@ export struct AccountEditSheet {
         .padding({ left: 20, right: 20, bottom: 28 })
       }
       .layoutWeight(1)
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
     }
     .width('100%')

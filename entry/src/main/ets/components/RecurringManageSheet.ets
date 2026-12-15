@@ -427,6 +427,7 @@ export struct RecurringManageSheet {
           .padding({ bottom: 20 })
         }
         .layoutWeight(1)
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
       } else {
         Text('开启后的周期规则会在到期打开 App 时自动入账并同步账户余额，也可随时点击「立即入账」。')
@@ -553,6 +554,7 @@ export struct RecurringManageSheet {
             .padding({ bottom: 16 })
           }
           .layoutWeight(1)
+          .align(Alignment.TopStart)
           .scrollBar(BarState.Off)
         }
       }

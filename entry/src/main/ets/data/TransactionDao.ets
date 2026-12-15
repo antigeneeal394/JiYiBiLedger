@@ -92,6 +92,77 @@ export class TransactionDao {
   }
 
   /**
+   * 按指定分类（或转账 categoryId === 0）查询历史填写过的去重备注，不受总账单笔数截断
+   */
+  public async queryNotesByCategory(categoryId: number, limit: number = 8): Promise<string[]> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const sql: string = categoryId > 0
+      ? `SELECT note FROM ${DatabaseSchema.TABLE_TRANSACTIONS} ` +
+        `WHERE category_id = ? AND TRIM(note) != '' ORDER BY occurred_at DESC, id DESC`
+      : `SELECT note FROM ${DatabaseSchema.TABLE_TRANSACTIONS} ` +
+        `WHERE transaction_type = ? AND TRIM(note) != '' ORDER BY occurred_at DESC, id DESC`;
+    const arg: number = categoryId > 0 ? categoryId : TransactionType.TRANSFER;
+    const resultSet: relationalStore.ResultSet = await store.querySql(sql, [arg]);
+    const notes: string[] = [];
+    const seen: Set<string> = new Set<string>();
+    try {
+      while (notes.length < limit && resultSet.goToNextRow()) {
+        const raw: string = resultSet.getString(0);
+        const trimmed: string = raw.trim();
+        if (trimmed.length > 0 && !seen.has(trimmed)) {
+          seen.add(trimmed);
+          notes.push(trimmed);
+        }
+      }
+    } finally {
+      resultSet.close();
+    }
+    return notes;
+  }
+
+  /**
+   * 单次轻量 SQL 聚合全历史各分类（含转账 key=0）填写过的历史去重备注映射，切换分类 0ms 瞬时读取
+   */
+  public async queryCategoryNotesMap(perCategoryLimit: number = 8): Promise<Map<number, string[]>> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const sql: string =
+      `SELECT category_id, transaction_type, note FROM ${DatabaseSchema.TABLE_TRANSACTIONS} ` +
+      `WHERE TRIM(note) != '' ORDER BY occurred_at DESC, id DESC`;
+    const resultSet: relationalStore.ResultSet = await store.querySql(sql);
+    const noteMap: Map<number, string[]> = new Map<number, string[]>();
+    const seenMap: Map<number, Set<string>> = new Map<number, Set<string>>();
+    try {
+      while (resultSet.goToNextRow()) {
+        const catId: number = resultSet.getLong(0);
+        const txType: number = resultSet.getLong(1);
+        const trimmed: string = resultSet.getString(2).trim();
+        if (trimmed.length === 0) {
+          continue;
+        }
+        const key: number = txType === TransactionType.TRANSFER ? 0 : catId;
+        if (txType !== TransactionType.TRANSFER && key <= 0) {
+          continue;
+        }
+        let list: string[] | undefined = noteMap.get(key);
+        let seen: Set<string> | undefined = seenMap.get(key);
+        if (list === undefined || seen === undefined) {
+          list = [];
+          seen = new Set<string>();
+          noteMap.set(key, list);
+          seenMap.set(key, seen);
+        }
+        if (list.length < perCategoryLimit && !seen.has(trimmed)) {
+          seen.add(trimmed);
+          list.push(trimmed);
+        }
+      }
+    } finally {
+      resultSet.close();
+    }
+    return noteMap;
+  }
+
+  /**
    * 原子插入账单并联动调整对应账户余额
    */
   public async insertWithBalanceSync(tx: TransactionItem): Promise<number> {

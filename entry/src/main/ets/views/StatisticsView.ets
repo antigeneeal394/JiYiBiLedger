@@ -1373,6 +1373,7 @@ export struct StatisticsView {
           }
         }
         .layoutWeight(1)
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }

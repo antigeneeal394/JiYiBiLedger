@@ -539,6 +539,7 @@ export struct CategoryManageSheet {
           .padding({ left: 16, right: 16, bottom: 28 })
         }
         .layoutWeight(1)
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
       }

@@ -110,6 +110,7 @@ export struct TransactionDetailSheet {
         .padding({ bottom: 12 })
       }
       .layoutWeight(1)
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
       .width('100%')
 

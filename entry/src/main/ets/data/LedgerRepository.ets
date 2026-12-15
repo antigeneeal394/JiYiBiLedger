@@ -1057,10 +1057,13 @@ export class LedgerRepository {
     return progress;
   }
 
-  public async getRecentTransactions(limit: number = 120): Promise<TransactionItem[]> {
+  public async getRecentTransactions(limit: number = 300): Promise<TransactionItem[]> {
     return await this.transactionDao.queryRecent(limit);
   }
 
+  /**
+   * 从近期账单中严格按当前分类（或转账类型）提取填写过的历史备注，不混入其他分类备注
+   */
   public extractRecentNotesFromList(
     recentTxs: TransactionItem[],
     categoryId: number,
@@ -1069,19 +1072,15 @@ export class LedgerRepository {
     const notes: string[] = [];
     const seen: Set<string> = new Set<string>();
 
-    if (categoryId > 0) {
-      for (let i: number = 0; i < recentTxs.length && notes.length < limit; i++) {
-        const tx: TransactionItem = recentTxs[i];
-        const note: string = tx.note.trim();
-        if (tx.categoryId === categoryId && note.length > 0 && !seen.has(note)) {
-          seen.add(note);
-          notes.push(note);
-        }
-      }
-    }
-
     for (let i: number = 0; i < recentTxs.length && notes.length < limit; i++) {
-      const note: string = recentTxs[i].note.trim();
+      const tx: TransactionItem = recentTxs[i];
+      const isMatched: boolean = categoryId > 0
+        ? tx.categoryId === categoryId
+        : tx.transactionType === TransactionType.TRANSFER;
+      if (!isMatched) {
+        continue;
+      }
+      const note: string = tx.note.trim();
       if (note.length > 0 && !seen.has(note)) {
         seen.add(note);
         notes.push(note);
@@ -1091,11 +1090,17 @@ export class LedgerRepository {
   }
 
   /**
-   * 获取最近常用备注（优先同分类近期备注，不足时补充全局近期备注）
+   * 获取指定分类（categoryId > 0）或转账（categoryId === 0）全历史填写过的去重备注
    */
   public async getRecentNotes(categoryId: number, limit: number = 8): Promise<string[]> {
-    const recentTx: TransactionItem[] = await this.transactionDao.queryRecent(120);
-    return this.extractRecentNotesFromList(recentTx, categoryId, limit);
+    return await this.transactionDao.queryNotesByCategory(categoryId, limit);
+  }
+
+  /**
+   * 一次查询获取全部分类（含转账 key=0）的历史已填备注映射，供记账页零延迟切换分类使用
+   */
+  public async getCategoryNotesMap(limit: number = 8): Promise<Map<number, string[]>> {
+    return await this.transactionDao.queryCategoryNotesMap(limit);
   }
 
   // ==================== 周期固定账单 ====================

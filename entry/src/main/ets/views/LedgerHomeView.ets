@@ -367,373 +367,384 @@ export struct LedgerHomeView {
 
   build() {
     Column() {
-      // 顶部沉浸式品牌汇总区
-      Column({ space: 14 }) {
-        // 顶部栏：标题 + 月份切换 + 隐私开关
-        Row() {
-          Row({ space: 8 }) {
-            Text(AppConstants.APP_NAME)
-              .fontSize(20)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(Color.White)
-            Text(this.hideAmount ? '🙈' : '👁')
-              .fontSize(15)
-              .padding({ left: 4, right: 4, top: 2, bottom: 2 })
-              .onClick(() => this.toggleHideAmount())
-          }
-
-          Row({ space: 6 }) {
-            if (!this.isCurrentMonth()) {
-              Text('本月')
-                .fontSize(11)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(Color.White)
-                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                .borderRadius(12)
-                .backgroundColor('#30FFFFFF')
-                .onClick(() => this.jumpToCurrentMonth())
-            }
-
-            Row({ space: 4 }) {
-              Text('‹')
-                .fontSize(20)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#E6F6F1')
-                .width(26)
-                .height(28)
-                .textAlign(TextAlign.Center)
-                .onClick(() => this.shiftMonth(-1))
-
-              Row({ space: 3 }) {
-                Text(DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth))
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(Color.White)
-                Text('▾')
-                  .fontSize(11)
-                  .fontColor('#D1FAE5')
-              }
-              .padding({ left: 4, right: 4, top: 4, bottom: 4 })
-              .alignItems(VerticalAlign.Center)
-              .onClick(() => this.openMonthPicker())
-
-              Text('›')
-                .fontSize(20)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#E6F6F1')
-                .width(26)
-                .height(28)
-                .textAlign(TextAlign.Center)
-                .onClick(() => this.shiftMonth(1))
-            }
-            .padding({ left: 4, right: 4, top: 1, bottom: 1 })
-            .borderRadius(16)
-            .backgroundColor('#24FFFFFF')
-            .alignItems(VerticalAlign.Center)
-          }
-          .alignItems(VerticalAlign.Center)
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
-        .alignItems(VerticalAlign.Center)
-
-        // 本月支出主数值
-        Column({ space: 4 }) {
-          Text('本月支出')
-            .fontSize(12)
-            .fontColor('#D1FAE5')
-          Text(FormatUtils.formatCurrency(this.monthlyExpense, this.currencySymbol, this.hideAmount))
-            .fontSize(30)
+      // 固定顶部导航栏：品牌标题、隐私掩码与年月滚轮选择器（滚动时始终吸顶可用，避免下拉露白）
+      Row() {
+        Row({ space: 8 }) {
+          Text(AppConstants.APP_NAME)
+            .fontSize(20)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.hideAmount ? '🙈' : '👁')
+            .fontSize(15)
+            .padding({ left: 4, right: 4, top: 2, bottom: 2 })
+            .onClick(() => this.toggleHideAmount())
         }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
 
-        // 本月收入与结余分栏
-        Row() {
-          Column({ space: 2 }) {
-            Text('本月收入')
+        Row({ space: 6 }) {
+          if (!this.isCurrentMonth()) {
+            Text('本月')
               .fontSize(11)
-              .fontColor('#D1FAE5')
-            Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
-              .fontSize(15)
               .fontWeight(FontWeight.Medium)
               .fontColor(Color.White)
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .borderRadius(12)
+              .backgroundColor('#30FFFFFF')
+              .onClick(() => this.jumpToCurrentMonth())
           }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
 
-          Column({ space: 2 }) {
-            Text('本月结余')
-              .fontSize(11)
-              .fontColor('#D1FAE5')
-            Text(
-              FormatUtils.formatCurrency(
-                FormatUtils.roundCurrency(this.monthlyIncome - this.monthlyExpense),
-                this.currencySymbol,
-                this.hideAmount
-              )
-            )
-              .fontSize(15)
+          Row({ space: 4 }) {
+            Text('‹')
+              .fontSize(20)
               .fontWeight(FontWeight.Medium)
-              .fontColor(Color.White)
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
-        }
-        .width('100%')
-      }
-      .width('100%')
-      .padding({ left: 20, right: 20, top: this.topSafeVp + 12, bottom: 20 })
-      .linearGradient({
-        direction: GradientDirection.RightBottom,
-        colors: [['#0B8769', 0.0], ['#12B588', 1.0]]
-      })
-      .borderRadius({ bottomLeft: 24, bottomRight: 24 })
+              .fontColor('#E6F6F1')
+              .width(26)
+              .height(28)
+              .textAlign(TextAlign.Center)
+              .onClick(() => this.shiftMonth(-1))
 
-      // 预算进度卡片（点击配置）
-      Column() {
-        Column({ space: 8 }) {
-          Row() {
-            Row({ space: 6 }) {
-              Text('🎯').fontSize(15)
-              Text('月度预算')
+            Row({ space: 3 }) {
+              Text(DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth))
                 .fontSize(14)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.text_primary'))
-            }
-
-            if (this.budgetProgress.budgetAmount > 0) {
-              Text(
-                this.budgetProgress.isOverBudget
-                  ? `已超支 ${FormatUtils.formatCurrency(Math.abs(this.budgetProgress.remainingAmount), this.currencySymbol, this.hideAmount)}`
-                  : `剩余 ${FormatUtils.formatCurrency(this.budgetProgress.remainingAmount, this.currencySymbol, this.hideAmount)}`
-              )
-                .fontSize(13)
                 .fontWeight(FontWeight.Medium)
-                .fontColor(
-                  this.budgetProgress.isOverBudget
-                    ? $r('app.color.expense_color')
-                    : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : $r('app.color.brand_primary'))
-                )
-            } else {
-              Text('未设置 · 点击配置 ›')
-                .fontSize(12)
-                .fontColor($r('app.color.brand_primary'))
-            }
-          }
-          .width('100%')
-          .justifyContent(FlexAlign.SpaceBetween)
-
-          if (this.budgetProgress.budgetAmount > 0) {
-            Progress({
-              value: Math.min(100, Math.round(this.budgetProgress.usageRatio * 100)),
-              total: 100,
-              type: ProgressType.Linear
-            })
-              .width('100%')
-              .height(7)
-              .color(
-                this.budgetProgress.isOverBudget
-                  ? $r('app.color.expense_color')
-                  : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : $r('app.color.brand_primary'))
-              )
-              .backgroundColor($r('app.color.divider'))
-
-            Row() {
-              Text(
-                `预算 ${FormatUtils.formatCurrency(this.budgetProgress.budgetAmount, this.currencySymbol, this.hideAmount)} · ` +
-                `已用 ${FormatUtils.formatPercent(this.budgetProgress.usageRatio)}`
-              )
+                .fontColor(Color.White)
+              Text('▾')
                 .fontSize(11)
-                .fontColor($r('app.color.text_secondary'))
-
-              if (this.budgetProgress.dailyAllowance > 0) {
-                Text(`日均可用 ${FormatUtils.formatCurrency(this.budgetProgress.dailyAllowance, this.currencySymbol, this.hideAmount)}`)
-                  .fontSize(11)
-                  .fontColor($r('app.color.text_secondary'))
-              }
+                .fontColor('#D1FAE5')
             }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceBetween)
+            .padding({ left: 4, right: 4, top: 4, bottom: 4 })
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => this.openMonthPicker())
+
+            Text('›')
+              .fontSize(20)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#E6F6F1')
+              .width(26)
+              .height(28)
+              .textAlign(TextAlign.Center)
+              .onClick(() => this.shiftMonth(1))
           }
+          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+          .borderRadius(16)
+          .backgroundColor('#24FFFFFF')
+          .alignItems(VerticalAlign.Center)
         }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-        .borderRadius(16)
-        .backgroundColor($r('app.color.bg_card'))
-        .shadow({ radius: 12, color: '#14000000', offsetX: 0, offsetY: 4 })
-        .onClick(() => {
-          this.showBudgetSheet = true;
-        })
-        .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
-          height: SheetSize.LARGE,
-          showClose: false,
-          dragBar: true,
-          backgroundColor: $r('app.color.bg_card')
-        })
-      }
-      .width('100%')
-      .padding({ left: 16, right: 16 })
-      .margin({ top: -10 })
-
-      // 搜索与类型筛选栏
-      Column({ space: 8 }) {
-        Row({ space: 8 }) {
-          TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
-            .layoutWeight(1)
-            .height(36)
-            .fontSize(13)
-            .borderRadius(18)
-            .backgroundColor($r('app.color.bg_card'))
-            .fontColor($r('app.color.text_primary'))
-            .placeholderColor($r('app.color.text_tertiary'))
-            .padding({ left: 14, right: 14 })
-            .onChange((val: string) => {
-              this.searchKeyword = val;
-              this.scheduleSearchReload();
-            })
-
-          if (this.searchKeyword.length > 0) {
-            Text('清空')
-              .fontSize(12)
-              .fontColor($r('app.color.brand_primary'))
-              .padding({ left: 4, right: 4 })
-              .onClick(() => {
-                this.searchKeyword = '';
-                this.reloadData();
-              })
-          }
-        }
-        .width('100%')
-
-        Row() {
-          Row({ space: 6 }) {
-            this.buildFilterChip('全部', -1)
-            this.buildFilterChip('支出', TransactionType.EXPENSE)
-            this.buildFilterChip('收入', TransactionType.INCOME)
-            this.buildFilterChip('转账', TransactionType.TRANSFER)
-          }
-
-          Row({ space: 2 }) {
-            Text('列表')
-              .fontSize(11)
-              .fontWeight(!this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(!this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-              .borderRadius(12)
-              .backgroundColor(!this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .onClick(() => {
-                if (this.isCalendarMode) {
-                  this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
-                    this.isCalendarMode = false;
-                    this.selectedDateKey = '';
-                  });
-                  this.reloadData();
-                }
-              })
-
-            Text('日历')
-              .fontSize(11)
-              .fontWeight(this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
-              .fontColor(this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
-              .padding({ left: 9, right: 9, top: 5, bottom: 5 })
-              .borderRadius(12)
-              .backgroundColor(this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .onClick(() => {
-                if (!this.isCalendarMode) {
-                  this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
-                    this.isCalendarMode = true;
-                  });
-                  this.reloadData();
-                }
-              })
-          }
-          .padding(2)
-          .borderRadius(14)
-          .backgroundColor($r('app.color.bg_card'))
-        }
-        .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 8 })
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 20, right: 20, top: this.topSafeVp + 8, bottom: 10 })
+      .backgroundColor('#0B8769')
+      .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
+        height: SheetSize.LARGE,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
 
-      if (this.isCalendarMode) {
-        Column() {
-          LedgerCalendarView({
-            cells: this.calendarCells,
-            selectedDateKey: this.selectedDateKey,
-            hideAmount: this.hideAmount,
-            onSelectDate: (dateKey: string) => {
-              this.selectedDateKey = dateKey;
-              this.reloadData();
+      // 统一可滚动主列表：汇总区 + 预算卡 + 搜索筛选 + 日历卡片 + 账单分组，杜绝日历遮挡或挤压底部账单
+      List({ space: 10 }) {
+        // 头部汇总区 + 预算卡 + 搜索与类型筛选栏
+        ListItem() {
+          Column() {
+            // 无缝衔接的月度收支汇总区
+            Column({ space: 12 }) {
+              Column({ space: 4 }) {
+                Text('本月支出')
+                  .fontSize(12)
+                  .fontColor('#D1FAE5')
+                Text(FormatUtils.formatCurrency(this.monthlyExpense, this.currencySymbol, this.hideAmount))
+                  .fontSize(30)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .width('100%')
+              .alignItems(HorizontalAlign.Start)
+
+              Row() {
+                Column({ space: 2 }) {
+                  Text('本月收入')
+                    .fontSize(11)
+                    .fontColor('#D1FAE5')
+                  Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Color.White)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                Column({ space: 2 }) {
+                  Text('本月结余')
+                    .fontSize(11)
+                    .fontColor('#D1FAE5')
+                  Text(
+                    FormatUtils.formatCurrency(
+                      FormatUtils.roundCurrency(this.monthlyIncome - this.monthlyExpense),
+                      this.currencySymbol,
+                      this.hideAmount
+                    )
+                  )
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(Color.White)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+              }
+              .width('100%')
             }
-          })
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 8 })
-        .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -10 })))
-      }
+            .width('100%')
+            .padding({ left: 20, right: 20, top: 4, bottom: 20 })
+            .linearGradient({
+              direction: GradientDirection.Bottom,
+              colors: [['#0B8769', 0.0], ['#12B588', 1.0]]
+            })
+            .borderRadius({ bottomLeft: 24, bottomRight: 24 })
 
-      // 账单明细列表
-      if (this.dailyGroups.length === 0) {
-        Column({ space: 12 }) {
-          Text('📒')
-            .fontSize(48)
-            .margin({ top: this.isCalendarMode ? 12 : 36 })
-          Text(
-            this.selectedDateKey.length > 0
-              ? `${this.selectedDateKey} 当日暂无账单`
-              : (this.searchKeyword.length > 0 || this.selectedTypeFilter >= 0
-                ? '没有符合筛选条件的账单'
-                : '本月暂无记账记录')
-          )
-            .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.text_secondary'))
-          Text('每一笔微小消费，都是掌控生活的开始')
-            .fontSize(12)
-            .fontColor($r('app.color.text_tertiary'))
+            // 预算进度卡片（点击配置）
+            Column() {
+              Column({ space: 8 }) {
+                Row() {
+                  Row({ space: 6 }) {
+                    Text('🎯').fontSize(15)
+                    Text('月度预算')
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.text_primary'))
+                  }
 
-          Row({ space: 12 }) {
-            Button('记第一笔账')
-              .height(38)
-              .padding({ left: 18, right: 18 })
-              .borderRadius(19)
-              .fontSize(13)
-              .fontColor(Color.White)
-              .backgroundColor($r('app.color.brand_primary'))
+                  if (this.budgetProgress.budgetAmount > 0) {
+                    Text(
+                      this.budgetProgress.isOverBudget
+                        ? `已超支 ${FormatUtils.formatCurrency(Math.abs(this.budgetProgress.remainingAmount), this.currencySymbol, this.hideAmount)}`
+                        : `剩余 ${FormatUtils.formatCurrency(this.budgetProgress.remainingAmount, this.currencySymbol, this.hideAmount)}`
+                    )
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(
+                        this.budgetProgress.isOverBudget
+                          ? $r('app.color.expense_color')
+                          : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : $r('app.color.brand_primary'))
+                      )
+                  } else {
+                    Text('未设置 · 点击配置 ›')
+                      .fontSize(12)
+                      .fontColor($r('app.color.brand_primary'))
+                  }
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+
+                if (this.budgetProgress.budgetAmount > 0) {
+                  Progress({
+                    value: Math.min(100, Math.round(this.budgetProgress.usageRatio * 100)),
+                    total: 100,
+                    type: ProgressType.Linear
+                  })
+                    .width('100%')
+                    .height(7)
+                    .color(
+                      this.budgetProgress.isOverBudget
+                        ? $r('app.color.expense_color')
+                        : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : $r('app.color.brand_primary'))
+                    )
+                    .backgroundColor($r('app.color.divider'))
+
+                  Row() {
+                    Text(
+                      `预算 ${FormatUtils.formatCurrency(this.budgetProgress.budgetAmount, this.currencySymbol, this.hideAmount)} · ` +
+                      `已用 ${FormatUtils.formatPercent(this.budgetProgress.usageRatio)}`
+                    )
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_secondary'))
+
+                    if (this.budgetProgress.dailyAllowance > 0) {
+                      Text(`日均可用 ${FormatUtils.formatCurrency(this.budgetProgress.dailyAllowance, this.currencySymbol, this.hideAmount)}`)
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_secondary'))
+                    }
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.SpaceBetween)
+                }
+              }
+              .width('100%')
+              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+              .shadow({ radius: 12, color: '#14000000', offsetX: 0, offsetY: 4 })
               .onClick(() => {
-                this.onRequestQuickRecord(TransactionType.EXPENSE);
+                this.showBudgetSheet = true;
               })
-
-            if (this.searchKeyword.length === 0 && this.selectedTypeFilter < 0 && this.selectedDateKey.length === 0) {
-              Button('体验演示账单')
-                .height(38)
-                .padding({ left: 16, right: 16 })
-                .borderRadius(19)
-                .fontSize(13)
-                .fontColor($r('app.color.brand_primary'))
-                .backgroundColor($r('app.color.brand_primary_soft'))
-                .onClick(() => {
-                  this.seedDemoData();
-                })
             }
+            .width('100%')
+            .padding({ left: 16, right: 16 })
+            .margin({ top: -10 })
+
+            // 搜索与类型筛选栏
+            Column({ space: 8 }) {
+              Row({ space: 8 }) {
+                TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
+                  .layoutWeight(1)
+                  .height(36)
+                  .fontSize(13)
+                  .borderRadius(18)
+                  .backgroundColor($r('app.color.bg_card'))
+                  .fontColor($r('app.color.text_primary'))
+                  .placeholderColor($r('app.color.text_tertiary'))
+                  .padding({ left: 14, right: 14 })
+                  .onChange((val: string) => {
+                    this.searchKeyword = val;
+                    this.scheduleSearchReload();
+                  })
+
+                if (this.searchKeyword.length > 0) {
+                  Text('清空')
+                    .fontSize(12)
+                    .fontColor($r('app.color.brand_primary'))
+                    .padding({ left: 4, right: 4 })
+                    .onClick(() => {
+                      this.searchKeyword = '';
+                      this.reloadData();
+                    })
+                }
+              }
+              .width('100%')
+
+              Row() {
+                Row({ space: 6 }) {
+                  this.buildFilterChip('全部', -1)
+                  this.buildFilterChip('支出', TransactionType.EXPENSE)
+                  this.buildFilterChip('收入', TransactionType.INCOME)
+                  this.buildFilterChip('转账', TransactionType.TRANSFER)
+                }
+
+                Row({ space: 2 }) {
+                  Text('列表')
+                    .fontSize(11)
+                    .fontWeight(!this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
+                    .fontColor(!this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
+                    .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+                    .borderRadius(12)
+                    .backgroundColor(!this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
+                    .animation({ duration: 180, curve: Curve.EaseOut })
+                    .onClick(() => {
+                      if (this.isCalendarMode) {
+                        this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                          this.isCalendarMode = false;
+                          this.selectedDateKey = '';
+                        });
+                        this.reloadData();
+                      }
+                    })
+
+                  Text('日历')
+                    .fontSize(11)
+                    .fontWeight(this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
+                    .fontColor(this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
+                    .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+                    .borderRadius(12)
+                    .backgroundColor(this.isCalendarMode ? $r('app.color.brand_primary') : Color.Transparent)
+                    .animation({ duration: 180, curve: Curve.EaseOut })
+                    .onClick(() => {
+                      if (!this.isCalendarMode) {
+                        this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                          this.isCalendarMode = true;
+                        });
+                        this.reloadData();
+                      }
+                    })
+                }
+                .padding(2)
+                .borderRadius(14)
+                .backgroundColor($r('app.color.bg_card'))
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 12, bottom: 2 })
           }
-          .margin({ top: 8 })
+          .width('100%')
         }
-        .width('100%')
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Center)
-      } else {
-        List({ space: 12 }) {
+
+        // 日历视图项（随主列表平滑滚动，与下方账单自然排布零重叠）
+        if (this.isCalendarMode) {
+          ListItem() {
+            Column() {
+              LedgerCalendarView({
+                cells: this.calendarCells,
+                selectedDateKey: this.selectedDateKey,
+                hideAmount: this.hideAmount,
+                onSelectDate: (dateKey: string) => {
+                  this.selectedDateKey = dateKey;
+                  this.reloadData();
+                }
+              })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16 })
+          }
+        }
+
+        // 账单明细空状态或按日分组列表
+        if (this.dailyGroups.length === 0) {
+          ListItem() {
+            Column({ space: 12 }) {
+              Text('📒')
+                .fontSize(44)
+                .margin({ top: this.isCalendarMode ? 12 : 32 })
+              Text(
+                this.selectedDateKey.length > 0
+                  ? `${this.selectedDateKey} 当日暂无账单`
+                  : (this.searchKeyword.length > 0 || this.selectedTypeFilter >= 0
+                    ? '没有符合筛选条件的账单'
+                    : '本月暂无记账记录')
+              )
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_secondary'))
+              Text('每一笔微小消费，都是掌控生活的开始')
+                .fontSize(12)
+                .fontColor($r('app.color.text_tertiary'))
+
+              Row({ space: 12 }) {
+                Button('记第一笔账')
+                  .height(38)
+                  .padding({ left: 18, right: 18 })
+                  .borderRadius(19)
+                  .fontSize(13)
+                  .fontColor(Color.White)
+                  .backgroundColor($r('app.color.brand_primary'))
+                  .onClick(() => {
+                    this.onRequestQuickRecord(TransactionType.EXPENSE);
+                  })
+
+                if (this.searchKeyword.length === 0 && this.selectedTypeFilter < 0 && this.selectedDateKey.length === 0) {
+                  Button('体验演示账单')
+                    .height(38)
+                    .padding({ left: 16, right: 16 })
+                    .borderRadius(19)
+                    .fontSize(13)
+                    .fontColor($r('app.color.brand_primary'))
+                    .backgroundColor($r('app.color.brand_primary_soft'))
+                    .onClick(() => {
+                      this.seedDemoData();
+                    })
+                }
+              }
+              .margin({ top: 8 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, bottom: 28 })
+            .alignItems(HorizontalAlign.Center)
+          }
+        } else {
           ForEach(this.dailyGroups, (group: DailyTransactionGroup) => {
             ListItemGroup({ header: this.buildDayGroupHeader(group) }) {
               ForEach(group.items, (tx: TransactionItem) => {
@@ -791,6 +802,7 @@ export struct LedgerHomeView {
                 `tx_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.categoryName}_${tx.categoryIcon}_${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
               )
             }
+            .margin({ left: 16, right: 16 })
             .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 66, endMargin: 14 })
             .borderRadius(16)
             .backgroundColor($r('app.color.bg_card'))
@@ -799,13 +811,16 @@ export struct LedgerHomeView {
             `grp_${group.dateKey}_${group.items.length}_${group.dayExpense}_${group.dayIncome}_${this.hideAmount}_${this.currencySymbol}`
           )
         }
-        .width('100%')
-        .layoutWeight(1)
-        .padding({ left: 16, right: 16, bottom: 16 })
-        .scrollBar(BarState.Off)
-        .edgeEffect(EdgeEffect.Spring)
-        .cachedCount(8)
+
+        // 底部留白，确保最后一条账单完整露出不被导航栏遮挡
+        ListItem()
+          .height(14)
       }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+      .cachedCount(8)
     }
     .width('100%')
     .height('100%')

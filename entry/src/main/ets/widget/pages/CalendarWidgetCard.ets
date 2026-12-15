@@ -364,7 +364,17 @@ struct CalendarWidgetCard {
             }
             .width('100%')
             .layoutWeight(1)
-          }, (rowIdx: number) => `cal_r_${rowIdx}_${this.getEffectiveMonthCells().length}`)
+          }, (rowIdx: number) => {
+            const cells: string[] = this.getEffectiveMonthCells();
+            let rowSig: string = `cal_r_${rowIdx}`;
+            for (let c: number = 0; c < 7; c++) {
+              const i: number = rowIdx * 7 + c;
+              if (i < cells.length) {
+                rowSig += `;${cells[i]}`;
+              }
+            }
+            return rowSig;
+          })
         }
         .width('100%')
         .layoutWeight(1)

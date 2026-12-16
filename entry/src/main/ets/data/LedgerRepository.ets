@@ -67,6 +67,7 @@ export class MonthHomeSnapshot {
   public dailyGroups: DailyTransactionGroup[] = [];
   public calendarCells: CalendarDayCell[] = [];
   public budgetProgress: BudgetProgress = new BudgetProgress();
+  public categoryBudgets: BudgetProgress[] = [];
 }
 
 /**
@@ -959,7 +960,7 @@ export class LedgerRepository {
   }
 
   /**
-   * 首页单次快照聚合：仅执行一次当月交易查询，同时产出月收支、筛选明细、月历网格与预算进度
+   * 首页单次快照聚合：仅执行一次当月交易查询与一次当月预算查询，同时产出月收支、筛选明细、月历网格、月度总预算与分类分支预算进度
    */
   public async getMonthHomeSnapshot(
     year: number,
@@ -975,6 +976,7 @@ export class LedgerRepository {
 
     let monthExp: number = 0;
     let monthInc: number = 0;
+    const spentByCategory: Map<number, number> = new Map<number, number>();
     const expenseByDay: Map<string, number> = new Map<string, number>();
     const incomeByDay: Map<string, number> = new Map<string, number>();
     const countByDay: Map<string, number> = new Map<string, number>();
@@ -986,6 +988,8 @@ export class LedgerRepository {
       const dateKey: string = DateUtils.formatDateKey(tx.occurredAt);
       if (tx.transactionType === TransactionType.EXPENSE) {
         monthExp += tx.amount;
+        const prevCatSpent: number = spentByCategory.get(tx.categoryId) ?? 0;
+        spentByCategory.set(tx.categoryId, FormatUtils.roundCurrency(prevCatSpent + tx.amount));
         if (includeCalendar) {
           expenseByDay.set(dateKey, FormatUtils.roundCurrency((expenseByDay.get(dateKey) ?? 0) + tx.amount));
         }
@@ -1023,8 +1027,108 @@ export class LedgerRepository {
     if (includeCalendar) {
       snapshot.calendarCells = DateUtils.buildMonthCalendarCells(year, month, expenseByDay, incomeByDay, countByDay);
     }
-    snapshot.budgetProgress = await this.buildMonthlyBudgetProgressFromSpent(year, month, snapshot.monthlyExpense);
+    await this.populateSnapshotBudgets(snapshot, year, month, spentByCategory);
     return snapshot;
+  }
+
+  private async populateSnapshotBudgets(
+    snapshot: MonthHomeSnapshot,
+    year: number,
+    month: number,
+    spentByCategory: Map<number, number>
+  ): Promise<void> {
+    const ym: string = DateUtils.formatYearMonth(year, month);
+    const monthBudgets: BudgetItem[] = await this.budgetDao.getBudgetsForMonth(ym);
+    let totalBudgetAmount: number = 0;
+    const categoryBudgetItems: BudgetItem[] = [];
+    for (let i: number = 0; i < monthBudgets.length; i++) {
+      const b: BudgetItem = monthBudgets[i];
+      if (b.categoryId === 0) {
+        totalBudgetAmount = b.amount;
+      } else if (b.categoryId > 0) {
+        categoryBudgetItems.push(b);
+      }
+    }
+    if (totalBudgetAmount <= 0) {
+      totalBudgetAmount = await this.budgetDao.getLatestTotalBudgetAmount();
+    }
+
+    const remainingDays: number = DateUtils.getRemainingDaysInMonth(year, month);
+    snapshot.budgetProgress = this.createTotalBudgetProgress(
+      ym,
+      totalBudgetAmount,
+      snapshot.monthlyExpense,
+      remainingDays
+    );
+
+    if (categoryBudgetItems.length === 0) {
+      snapshot.categoryBudgets = [];
+      return;
+    }
+
+    const allCats: CategoryItem[] = await this.getCategoriesInternal();
+    const catMap: Map<number, CategoryItem> = new Map<number, CategoryItem>();
+    for (let i: number = 0; i < allCats.length; i++) {
+      catMap.set(allCats[i].id, allCats[i]);
+    }
+
+    const branchList: BudgetProgress[] = [];
+    for (let i: number = 0; i < categoryBudgetItems.length; i++) {
+      const b: BudgetItem = categoryBudgetItems[i];
+      const cat: CategoryItem | undefined = catMap.get(b.categoryId);
+      const spent: number = spentByCategory.get(b.categoryId) ?? 0;
+      const item: BudgetProgress = new BudgetProgress();
+      item.yearMonth = ym;
+      item.categoryId = b.categoryId;
+      item.categoryName = cat !== undefined ? cat.name : '已删除分类';
+      item.categoryIcon = cat !== undefined ? cat.icon : 'ic_cat_bill';
+      item.categoryColor = cat !== undefined ? cat.color : '#64748B';
+      item.budgetAmount = FormatUtils.roundCurrency(b.amount);
+      item.spentAmount = FormatUtils.roundCurrency(spent);
+      item.remainingAmount = FormatUtils.roundCurrency(b.amount - spent);
+      item.usageRatio = b.amount > 0 ? spent / b.amount : 0;
+      item.isOverBudget = b.amount > 0 && spent > b.amount;
+      item.isWarning = b.amount > 0 && item.usageRatio >= 0.8 && !item.isOverBudget;
+      item.dailyAllowance = remainingDays > 0 && item.remainingAmount > 0
+        ? FormatUtils.roundCurrency(item.remainingAmount / remainingDays)
+        : 0;
+      branchList.push(item);
+    }
+
+    branchList.sort((a: BudgetProgress, b: BudgetProgress) => {
+      if (b.usageRatio !== a.usageRatio) {
+        return b.usageRatio - a.usageRatio;
+      }
+      if (b.spentAmount !== a.spentAmount) {
+        return b.spentAmount - a.spentAmount;
+      }
+      return a.categoryId - b.categoryId;
+    });
+    snapshot.categoryBudgets = branchList;
+  }
+
+  private createTotalBudgetProgress(
+    ym: string,
+    budgetAmount: number,
+    spent: number,
+    remainingDays: number
+  ): BudgetProgress {
+    const progress: BudgetProgress = new BudgetProgress();
+    progress.yearMonth = ym;
+    progress.categoryId = 0;
+    progress.categoryName = '月度总预算';
+    progress.categoryIcon = 'ic_ui_budget';
+    progress.categoryColor = '#12B896';
+    progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
+    progress.spentAmount = FormatUtils.roundCurrency(spent);
+    progress.remainingAmount = FormatUtils.roundCurrency(budgetAmount - spent);
+    progress.usageRatio = budgetAmount > 0 ? spent / budgetAmount : 0;
+    progress.isOverBudget = budgetAmount > 0 && spent > budgetAmount;
+    progress.isWarning = budgetAmount > 0 && progress.usageRatio >= 0.8 && !progress.isOverBudget;
+    progress.dailyAllowance = remainingDays > 0 && progress.remainingAmount > 0
+      ? FormatUtils.roundCurrency(progress.remainingAmount / remainingDays)
+      : 0;
+    return progress;
   }
 
   private async buildMonthlyBudgetProgressFromSpent(
@@ -1038,25 +1142,8 @@ export class LedgerRepository {
     if (budgetAmount <= 0) {
       budgetAmount = await this.budgetDao.getLatestTotalBudgetAmount();
     }
-
-    const progress: BudgetProgress = new BudgetProgress();
-    progress.yearMonth = ym;
-    progress.categoryId = 0;
-    progress.categoryName = '月度总预算';
-    progress.categoryIcon = 'ic_ui_budget';
-    progress.categoryColor = '#12B896';
-    progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
-    progress.spentAmount = FormatUtils.roundCurrency(spent);
-    progress.remainingAmount = FormatUtils.roundCurrency(budgetAmount - spent);
-    progress.usageRatio = budgetAmount > 0 ? spent / budgetAmount : 0;
-    progress.isOverBudget = budgetAmount > 0 && spent > budgetAmount;
-    progress.isWarning = budgetAmount > 0 && progress.usageRatio >= 0.8 && !progress.isOverBudget;
-
     const remainingDays: number = DateUtils.getRemainingDaysInMonth(year, month);
-    progress.dailyAllowance = remainingDays > 0 && progress.remainingAmount > 0
-      ? FormatUtils.roundCurrency(progress.remainingAmount / remainingDays)
-      : 0;
-    return progress;
+    return this.createTotalBudgetProgress(ym, budgetAmount, spent, remainingDays);
   }
 
   public async getRecentTransactions(limit: number = 300): Promise<TransactionItem[]> {

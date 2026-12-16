@@ -50,6 +50,8 @@ export struct LedgerHomeView {
   @State monthlyIncome: number = 0;
   @State dailyGroups: DailyTransactionGroup[] = [];
   @State budgetProgress: BudgetProgress = new BudgetProgress();
+  @State categoryBudgets: BudgetProgress[] = [];
+  @State isCategoryBudgetsExpanded: boolean = true;
   @State isLoading: boolean = false;
 
   @State showDetailSheet: boolean = false;
@@ -173,6 +175,7 @@ export struct LedgerHomeView {
         this.calendarCells = snapshot.calendarCells;
       }
       this.budgetProgress = snapshot.budgetProgress;
+      this.categoryBudgets = snapshot.categoryBudgets;
     } finally {
       if (seq === this.loadSeq) {
         this.isLoading = false;
@@ -288,6 +291,28 @@ export struct LedgerHomeView {
         `${tx.toAccountId}:${tx.toAccountName}:${tx.occurredAt}:${tx.note}`;
     }
     return sig;
+  }
+
+  private toggleCategoryBudgetsExpanded(): void {
+    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+      this.isCategoryBudgetsExpanded = !this.isCategoryBudgetsExpanded;
+    });
+  }
+
+  private getOverBudgetBranchCount(): number {
+    let count: number = 0;
+    for (let i: number = 0; i < this.categoryBudgets.length; i++) {
+      if (this.categoryBudgets[i].isOverBudget) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private buildCategoryBudgetKey(bp: BudgetProgress): string {
+    return `home_cb_${bp.yearMonth}_${bp.categoryId}_${bp.categoryName}_${bp.categoryIcon}_${bp.categoryColor}_` +
+      `${bp.budgetAmount}_${bp.spentAmount}_${bp.remainingAmount}_${bp.usageRatio}_${bp.isOverBudget}_` +
+      `${bp.isWarning}_${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`;
   }
 
   @Builder
@@ -574,86 +599,296 @@ export struct LedgerHomeView {
             .borderRadius({ bottomLeft: 28, bottomRight: 28 })
             .zIndex(1)
 
-            // 预算进度卡片（显式 zIndex(2) 稳居汇总区之上）
+            // 预算进度卡片（显式 zIndex(2) 稳居汇总区之上；下方内置可展开/收缩的各项分类分支预算）
             Column() {
-              Column({ space: 8 }) {
-                Row() {
-                  Row({ space: 6 }) {
-                    AppIcon({
-                      icon: IconRegistry.UI_BUDGET,
-                      iconSize: 16,
-                      tintColor: this.themePrimary
-                    })
-                    Text('月度预算')
-                      .fontSize(14)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor($r('app.color.text_primary'))
-                  }
-                  .alignItems(VerticalAlign.Center)
-
-                  if (this.budgetProgress.budgetAmount > 0) {
-                    Text(
-                      this.budgetProgress.isOverBudget
-                        ? `已超支 ${FormatUtils.formatCurrency(Math.abs(this.budgetProgress.remainingAmount), this.currencySymbol, this.hideAmount)}`
-                        : `剩余 ${FormatUtils.formatCurrency(this.budgetProgress.remainingAmount, this.currencySymbol, this.hideAmount)}`
-                    )
-                      .fontSize(13)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(
-                        this.budgetProgress.isOverBudget
-                          ? $r('app.color.expense_color')
-                          : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
-                      )
-                  } else {
-                    Text('未设置 · 点击配置 ›')
-                      .fontSize(12)
-                      .fontColor(this.themePrimary)
-                  }
-                }
-                .width('100%')
-                .justifyContent(FlexAlign.SpaceBetween)
-
-                if (this.budgetProgress.budgetAmount > 0) {
-                  Progress({
-                    value: Math.min(100, Math.round(this.budgetProgress.usageRatio * 100)),
-                    total: 100,
-                    type: ProgressType.Linear
-                  })
-                    .width('100%')
-                    .height(7)
-                    .color(
-                      this.budgetProgress.isOverBudget
-                        ? $r('app.color.expense_color')
-                        : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
-                    )
-                    .backgroundColor($r('app.color.divider'))
-
+              Column() {
+                // 上半区：月度总预算（点击打开预算配置半模态）
+                Column({ space: 8 }) {
                   Row() {
-                    Text(
-                      `预算 ${FormatUtils.formatCurrency(this.budgetProgress.budgetAmount, this.currencySymbol, this.hideAmount)} · ` +
-                      `已用 ${FormatUtils.formatPercent(this.budgetProgress.usageRatio)}`
-                    )
-                      .fontSize(11)
-                      .fontColor($r('app.color.text_secondary'))
+                    Row({ space: 6 }) {
+                      AppIcon({
+                        icon: IconRegistry.UI_BUDGET,
+                        iconSize: 16,
+                        tintColor: this.themePrimary
+                      })
+                      Text('月度预算')
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor($r('app.color.text_primary'))
+                    }
+                    .alignItems(VerticalAlign.Center)
 
-                    if (this.budgetProgress.dailyAllowance > 0) {
-                      Text(`日均可用 ${FormatUtils.formatCurrency(this.budgetProgress.dailyAllowance, this.currencySymbol, this.hideAmount)}`)
-                        .fontSize(11)
-                        .fontColor($r('app.color.text_secondary'))
+                    if (this.budgetProgress.budgetAmount > 0) {
+                      Text(
+                        this.budgetProgress.isOverBudget
+                          ? `已超支 ${FormatUtils.formatCurrency(Math.abs(this.budgetProgress.remainingAmount), this.currencySymbol, this.hideAmount)}`
+                          : `剩余 ${FormatUtils.formatCurrency(this.budgetProgress.remainingAmount, this.currencySymbol, this.hideAmount)}`
+                      )
+                        .fontSize(13)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(
+                          this.budgetProgress.isOverBudget
+                            ? $r('app.color.expense_color')
+                            : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
+                        )
+                    } else {
+                      Text('未设置 · 点击配置 ›')
+                        .fontSize(12)
+                        .fontColor(this.themePrimary)
                     }
                   }
                   .width('100%')
                   .justifyContent(FlexAlign.SpaceBetween)
+
+                  if (this.budgetProgress.budgetAmount > 0) {
+                    Progress({
+                      value: Math.min(100, Math.round(this.budgetProgress.usageRatio * 100)),
+                      total: 100,
+                      type: ProgressType.Linear
+                    })
+                      .width('100%')
+                      .height(7)
+                      .color(
+                        this.budgetProgress.isOverBudget
+                          ? $r('app.color.expense_color')
+                          : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
+                      )
+                      .backgroundColor($r('app.color.divider'))
+
+                    Row() {
+                      Text(
+                        `预算 ${FormatUtils.formatCurrency(this.budgetProgress.budgetAmount, this.currencySymbol, this.hideAmount)} · ` +
+                        `已用 ${FormatUtils.formatPercent(this.budgetProgress.usageRatio)}`
+                      )
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_secondary'))
+
+                      if (this.budgetProgress.dailyAllowance > 0) {
+                        Text(`日均可用 ${FormatUtils.formatCurrency(this.budgetProgress.dailyAllowance, this.currencySymbol, this.hideAmount)}`)
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_secondary'))
+                      }
+                    }
+                    .width('100%')
+                    .justifyContent(FlexAlign.SpaceBetween)
+                  }
+                }
+                .width('100%')
+                .padding({ left: 16, right: 16, top: 13, bottom: 11 })
+                .onClick(() => {
+                  this.showBudgetSheet = true;
+                })
+
+                Divider()
+                  .color($r('app.color.divider'))
+                  .strokeWidth(0.5)
+                  .margin({ left: 16, right: 16 })
+
+                // 下半区标题行：分支预算摘要 + 展开/收起按钮（独立点击区，不冒泡触发预算编辑弹窗）
+                Row() {
+                  Row({ space: 6 }) {
+                    Text('分支预算')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_secondary'))
+
+                    if (this.categoryBudgets.length > 0) {
+                      Text(`${this.categoryBudgets.length} 项`)
+                        .fontSize(10)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor($r('app.color.text_secondary'))
+                        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                        .borderRadius(8)
+                        .backgroundColor($r('app.color.bg_input'))
+
+                      if (this.getOverBudgetBranchCount() > 0) {
+                        Text(`${this.getOverBudgetBranchCount()} 项超支`)
+                          .fontSize(10)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor($r('app.color.expense_color'))
+                          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                          .borderRadius(8)
+                          .backgroundColor('#1AF25C69')
+                      }
+                    } else {
+                      Text('未设置')
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_tertiary'))
+                    }
+                  }
+                  .alignItems(VerticalAlign.Center)
+
+                  Row({ space: 3 }) {
+                    Text(this.isCategoryBudgetsExpanded ? '收起' : '展开')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.themePrimary)
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_DOWN,
+                      iconSize: 13,
+                      tintColor: this.themePrimary
+                    })
+                      .rotate({ angle: this.isCategoryBudgetsExpanded ? 180 : 0 })
+                  }
+                  .padding({ left: 9, right: 7, top: 4, bottom: 4 })
+                  .borderRadius(12)
+                  .backgroundColor(this.themePrimarySoft)
+                  .alignItems(VerticalAlign.Center)
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+                .padding({
+                  left: 16,
+                  right: 16,
+                  top: 9,
+                  bottom: this.isCategoryBudgetsExpanded ? 8 : 11
+                })
+                .onClick(() => {
+                  this.toggleCategoryBudgetsExpanded();
+                })
+
+                // 可展开/收缩的各项分类分支预算详情列表
+                if (this.isCategoryBudgetsExpanded) {
+                  if (this.categoryBudgets.length === 0) {
+                    Column() {
+                      Row({ space: 8 }) {
+                        Text('暂未设置分类分支预算，可按餐饮、购物等分类单独控费')
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_tertiary'))
+                          .layoutWeight(1)
+                        Text('去设置 ›')
+                          .fontSize(11)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.themePrimary)
+                          .padding({ left: 6, right: 2, top: 2, bottom: 2 })
+                      }
+                      .width('100%')
+                      .padding({ left: 12, right: 10, top: 9, bottom: 9 })
+                      .borderRadius(12)
+                      .backgroundColor($r('app.color.bg_input'))
+                      .alignItems(VerticalAlign.Center)
+                      .onClick(() => {
+                        this.showBudgetSheet = true;
+                      })
+                    }
+                    .width('100%')
+                    .padding({ left: 16, right: 16, bottom: 12 })
+                  } else {
+                    Column({ space: 10 }) {
+                      ForEach(this.categoryBudgets, (bp: BudgetProgress) => {
+                        Column({ space: 5 }) {
+                          Row({ space: 8 }) {
+                            Row({ space: 7 }) {
+                              Stack({ alignContent: Alignment.Center }) {
+                                Circle()
+                                  .width(22)
+                                  .height(22)
+                                  .fill(bp.categoryColor)
+                                  .opacity(0.16)
+                                AppIcon({
+                                  icon: bp.categoryIcon,
+                                  iconSize: 13,
+                                  tintColor: bp.categoryColor
+                                })
+                              }
+                              Text(bp.categoryName)
+                                .fontSize(13)
+                                .fontWeight(FontWeight.Medium)
+                                .fontColor($r('app.color.text_primary'))
+                                .maxLines(1)
+                                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                                .layoutWeight(1)
+                            }
+                            .layoutWeight(1)
+                            .alignItems(VerticalAlign.Center)
+
+                            Text(
+                              bp.isOverBudget
+                                ? `超支 ${FormatUtils.formatCurrency(Math.abs(bp.remainingAmount), this.currencySymbol, this.hideAmount)}`
+                                : `剩余 ${FormatUtils.formatCurrency(bp.remainingAmount, this.currencySymbol, this.hideAmount)}`
+                            )
+                              .fontSize(12)
+                              .fontWeight(FontWeight.Medium)
+                              .fontColor(
+                                bp.isOverBudget
+                                  ? $r('app.color.expense_color')
+                                  : (bp.isWarning ? $r('app.color.warning_color') : this.themePrimary)
+                              )
+                          }
+                          .width('100%')
+                          .justifyContent(FlexAlign.SpaceBetween)
+                          .alignItems(VerticalAlign.Center)
+
+                          Progress({
+                            value: Math.min(100, Math.round(bp.usageRatio * 100)),
+                            total: 100,
+                            type: ProgressType.Linear
+                          })
+                            .width('100%')
+                            .height(5)
+                            .color(
+                              bp.isOverBudget
+                                ? $r('app.color.expense_color')
+                                : (bp.isWarning ? $r('app.color.warning_color') : bp.categoryColor)
+                            )
+                            .backgroundColor($r('app.color.divider'))
+
+                          Row({ space: 8 }) {
+                            Text(
+                              `已用 ${FormatUtils.formatCurrency(bp.spentAmount, this.currencySymbol, this.hideAmount)} / ` +
+                              `预算 ${FormatUtils.formatCurrency(bp.budgetAmount, this.currencySymbol, this.hideAmount)}`
+                            )
+                              .fontSize(11)
+                              .fontColor($r('app.color.text_tertiary'))
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .layoutWeight(1)
+
+                            Text(FormatUtils.formatPercent(bp.usageRatio))
+                              .fontSize(11)
+                              .fontWeight(bp.isOverBudget || bp.isWarning ? FontWeight.Medium : FontWeight.Normal)
+                              .fontColor(
+                                bp.isOverBudget
+                                  ? $r('app.color.expense_color')
+                                  : (bp.isWarning ? $r('app.color.warning_color') : $r('app.color.text_tertiary'))
+                              )
+                          }
+                          .width('100%')
+                          .justifyContent(FlexAlign.SpaceBetween)
+                          .alignItems(VerticalAlign.Center)
+                        }
+                        .width('100%')
+                        .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+                        .borderRadius(12)
+                        .backgroundColor($r('app.color.bg_input'))
+                        .onClick(() => {
+                          this.showBudgetSheet = true;
+                        })
+                      }, (bp: BudgetProgress) => this.buildCategoryBudgetKey(bp))
+
+                      Row() {
+                        Text('管理 / 新增分支预算 ›')
+                          .fontSize(11)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.themePrimary)
+                      }
+                      .width('100%')
+                      .justifyContent(FlexAlign.End)
+                      .padding({ top: 2 })
+                      .onClick(() => {
+                        this.showBudgetSheet = true;
+                      })
+                    }
+                    .width('100%')
+                    .padding({ left: 16, right: 16, bottom: 12 })
+                  }
                 }
               }
               .width('100%')
-              .padding({ left: 16, right: 16, top: 13, bottom: 13 })
               .borderRadius(20)
               .backgroundColor($r('app.color.bg_card'))
               .shadow({ radius: 14, color: '#1610B290', offsetX: 0, offsetY: 4 })
-              .onClick(() => {
-                this.showBudgetSheet = true;
-              })
             }
             .width('100%')
             .padding({ left: 16, right: 16 })

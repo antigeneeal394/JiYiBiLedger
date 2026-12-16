@@ -576,7 +576,9 @@ export struct RecurringManageSheet {
                 .borderRadius(14)
                 .backgroundColor($r('app.color.bg_input'))
               }, (rule: RecurringRuleItem) =>
-                `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.amount}_${rule.title}_${this.currencySymbol}_${this.themePrimary}`
+                `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.transactionType}_${rule.amount}_${rule.title}_` +
+                `${rule.frequency}_${rule.dayOfPeriod}_${rule.categoryName}_${rule.categoryIcon}_${rule.categoryColor}_` +
+                `${rule.accountName}_${this.currencySymbol}_${this.themePrimary}`
               )
             }
             .width('100%')

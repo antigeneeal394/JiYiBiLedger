@@ -272,6 +272,24 @@ export struct LedgerHomeView {
     return $r('app.color.transfer_color');
   }
 
+  private buildTransactionRowKey(tx: TransactionItem): string {
+    return `tx_${tx.id}_${tx.updatedAt}_${tx.transactionType}_${tx.amount}_${tx.categoryId}_` +
+      `${tx.categoryName}_${tx.categoryIcon}_${tx.categoryColor}_${tx.accountId}_${tx.accountName}_` +
+      `${tx.toAccountId}_${tx.toAccountName}_${tx.occurredAt}_${tx.note}_${this.hideAmount}_${this.currencySymbol}`;
+  }
+
+  private buildDayGroupKey(group: DailyTransactionGroup): string {
+    let sig: string = `grp_${group.dateKey}_${group.dateLabel}_${group.items.length}_` +
+      `${group.dayExpense}_${group.dayIncome}_${this.hideAmount}_${this.currencySymbol}`;
+    for (let i: number = 0; i < group.items.length; i++) {
+      const tx: TransactionItem = group.items[i];
+      sig += `|${tx.id}:${tx.updatedAt}:${tx.transactionType}:${tx.amount}:${tx.categoryId}:` +
+        `${tx.categoryName}:${tx.categoryIcon}:${tx.categoryColor}:${tx.accountId}:${tx.accountName}:` +
+        `${tx.toAccountId}:${tx.toAccountName}:${tx.occurredAt}:${tx.note}`;
+    }
+    return sig;
+  }
+
   @Builder
   private buildFilterChip(label: string, filterVal: number) {
     Text(label)
@@ -903,18 +921,14 @@ export struct LedgerHomeView {
                 }
                 .backgroundColor($r('app.color.bg_card'))
                 .swipeAction({ end: this.buildSwipeDeleteButton(tx) })
-              }, (tx: TransactionItem) =>
-                `tx_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.categoryName}_${tx.categoryIcon}_${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
-              )
+              }, (tx: TransactionItem) => this.buildTransactionRowKey(tx))
             }
             .margin({ left: 16, right: 16 })
             .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 66, endMargin: 14 })
             .borderRadius(16)
             .backgroundColor($r('app.color.bg_card'))
             .clip(true)
-          }, (group: DailyTransactionGroup) =>
-            `grp_${group.dateKey}_${group.items.length}_${group.dayExpense}_${group.dayIncome}_${this.hideAmount}_${this.currencySymbol}`
-          )
+          }, (group: DailyTransactionGroup) => this.buildDayGroupKey(group))
         }
 
         // 底部留白，确保最后一条账单完整露出不被导航栏遮挡

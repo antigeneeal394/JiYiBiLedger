@@ -258,12 +258,12 @@ export struct QuickRecordSheet {
 
   private getAccountRowKey(prefix: string, selectedId: number, rowIdx: number): string {
     const start: number = rowIdx * 3;
-    let sig: string = `${prefix}_row_${rowIdx}_${selectedId}_${this.accounts.length}`;
+    let sig: string = `${prefix}_row_${rowIdx}_${selectedId}_${this.accounts.length}_${this.themePrimary}`;
     for (let c: number = 0; c < 3; c++) {
       const idx: number = start + c;
       if (idx < this.accounts.length) {
         const acc: AccountItem = this.accounts[idx];
-        sig += `|${acc.id}:${acc.name}:${acc.icon}`;
+        sig += `|${acc.id}:${acc.name}:${acc.icon}:${acc.color}`;
       }
     }
     return sig;

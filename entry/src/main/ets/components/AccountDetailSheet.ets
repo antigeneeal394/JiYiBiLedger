@@ -376,7 +376,9 @@ export struct AccountDetailSheet {
             .backgroundColor($r('app.color.bg_card'))
             .swipeAction({ end: this.buildSwipeDelete(tx) })
           }, (tx: TransactionItem) =>
-            `acc_tx_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.note}_${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
+            `acc_tx_${tx.id}_${tx.updatedAt}_${tx.transactionType}_${tx.amount}_${tx.categoryId}_` +
+            `${tx.categoryName}_${tx.categoryIcon}_${tx.categoryColor}_${tx.occurredAt}_${tx.note}_` +
+            `${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
           )
         }
         .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 46 })

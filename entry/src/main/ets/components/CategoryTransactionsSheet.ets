@@ -243,7 +243,8 @@ export struct CategoryTransactionsSheet {
             .backgroundColor($r('app.color.bg_card'))
             .swipeAction({ end: this.buildSwipeDelete(tx) })
           }, (tx: TransactionItem) =>
-            `cat_tx_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.note}_${tx.accountName}_${this.hideAmount}_${this.currencySymbol}`
+            `cat_tx_${tx.id}_${tx.updatedAt}_${tx.transactionType}_${tx.amount}_${tx.categoryId}_` +
+            `${tx.categoryName}_${tx.occurredAt}_${tx.note}_${tx.accountName}_${this.hideAmount}_${this.currencySymbol}`
           )
         }
         .divider({ strokeWidth: 0.5, color: $r('app.color.divider') })

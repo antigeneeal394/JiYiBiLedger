@@ -305,7 +305,9 @@ export struct BudgetEditSheet {
                       .backgroundColor($r('app.color.divider'))
                   }
                   .width('100%')
-                }, (bp: BudgetProgress) => `cbp_${bp.categoryId}_${bp.budgetAmount}_${bp.spentAmount}_${this.currencySymbol}`)
+                }, (bp: BudgetProgress) =>
+                  `cbp_${bp.categoryId}_${bp.categoryName}_${bp.categoryIcon}_${bp.categoryColor}_${bp.budgetAmount}_${bp.spentAmount}_${this.currencySymbol}`
+                )
               }
               .width('100%')
               .padding({ top: 6 })

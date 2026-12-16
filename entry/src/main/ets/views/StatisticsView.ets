@@ -1137,7 +1137,10 @@ export struct StatisticsView {
                     .padding({ top: 6, bottom: 6 })
                     .onClick(() => this.openCompareCategoryDetail(item))
                   }, (item: CategoryComparisonItem) =>
-                    `cmp_cat_${item.categoryId}_${item.currentAmount}_${item.compareAmount}_${item.categoryName}_${this.comparison.currentLabel}_${this.comparison.compareLabel}_${this.hideAmount}_${this.currencySymbol}`
+                    `cmp_cat_${item.categoryId}_${item.currentAmount}_${item.compareAmount}_${item.diffAmount}_` +
+                    `${item.categoryName}_${item.categoryIcon}_${item.categoryColor}_${this.activeType}_` +
+                    `${this.getMaxCategoryCompareAmount()}_${this.comparison.currentLabel}_${this.comparison.compareLabel}_` +
+                    `${this.hideAmount}_${this.currencySymbol}`
                   )
                 }
               }
@@ -1300,7 +1303,7 @@ export struct StatisticsView {
                         .alignItems(VerticalAlign.Center)
                         .onClick(() => this.openCategoryDetail(cat))
                       }, (cat: CategoryStatItem) =>
-                        `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}`
+                        `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}_${cat.categoryColor}`
                       )
                     }
                   }
@@ -1435,7 +1438,8 @@ export struct StatisticsView {
                     .padding({ top: 4, bottom: 4 })
                     .onClick(() => this.openCategoryDetail(cat))
                   }, (cat: CategoryStatItem) =>
-                    `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_${cat.categoryName}_${this.hideAmount}_${this.currencySymbol}`
+                    `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_` +
+                    `${cat.categoryName}_${cat.categoryIcon}_${cat.categoryColor}_${this.hideAmount}_${this.currencySymbol}`
                   )
                 }
               }

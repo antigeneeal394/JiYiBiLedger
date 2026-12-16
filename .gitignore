@@ -29,6 +29,25 @@ entry/oh-package-lock.json5
 .test/
 coverage/
 
+# Signing keys, certificates, profiles & AGC secrets (NEVER commit!)
+*.p12
+*.csr
+*.cer
+*.p7b
+*.jks
+*.keystore
+*.pem
+*.key
+sign-config.json5
+**/sign-config.json5
+agconnect-services.json
+**/agconnect-services.json
+material/
+
+# DevEco local analysis / plugin directories
+.codeartsdoer/
+appanalyzer/
+
 # OS files
 .DS_Store
 Thumbs.db

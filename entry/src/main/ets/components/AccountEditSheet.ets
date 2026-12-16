@@ -67,6 +67,20 @@ export struct AccountEditSheet {
     return rows;
   }
 
+  private getAccountIconGridRows(): number[][] {
+    const cols: number = 4;
+    const total: number = AppConstants.ACCOUNT_ICONS.length;
+    const rows: number[][] = [];
+    for (let i: number = 0; i < total; i += cols) {
+      const row: number[] = [];
+      for (let c: number = 0; c < cols; c++) {
+        row.push(i + c < total ? i + c : -1);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
   private async handleSave(): Promise<void> {
     const trimmedName: string = this.nameText.trim();
     if (trimmedName.length === 0) {
@@ -264,34 +278,57 @@ export struct AccountEditSheet {
           }
           .width('100%')
 
-          // 矢量图标与颜色选择
+          // 矢量图标与颜色全量展示（确定性 4×2 图标网格 + 10 色等分平铺，无需横向滚动）
           Column({ space: 8 }) {
             Text('图标')
               .fontSize(13)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
-            Scroll() {
-              Row({ space: 10 }) {
-                ForEach(AppConstants.ACCOUNT_ICONS, (icon: string) => {
-                  Stack({ alignContent: Alignment.Center }) {
-                    Circle()
-                      .width(38)
-                      .height(38)
-                      .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
-                    AppIcon({
-                      icon: icon,
-                      iconSize: 19,
-                      tintColor: this.selectedIcon === icon ? Color.White : $r('app.color.text_secondary')
-                    })
-                  }
-                  .onClick(() => {
-                    this.selectedIcon = icon;
+            Column({ space: 10 }) {
+              ForEach(this.getAccountIconGridRows(), (rowIndices: number[], rIdx: number) => {
+                Row() {
+                  ForEach(rowIndices, (iconIdx: number, cIdx: number) => {
+                    if (iconIdx >= 0 && iconIdx < AppConstants.ACCOUNT_ICONS.length) {
+                      Column() {
+                        Stack({ alignContent: Alignment.Center }) {
+                          Circle()
+                            .width(42)
+                            .height(42)
+                            .fill(
+                              this.selectedIcon === AppConstants.ACCOUNT_ICONS[iconIdx]
+                                ? this.selectedColor
+                                : $r('app.color.bg_input')
+                            )
+                          AppIcon({
+                            icon: AppConstants.ACCOUNT_ICONS[iconIdx],
+                            iconSize: 20,
+                            tintColor: this.selectedIcon === AppConstants.ACCOUNT_ICONS[iconIdx]
+                              ? Color.White
+                              : $r('app.color.text_secondary')
+                          })
+                        }
+                      }
+                      .layoutWeight(1)
+                      .alignItems(HorizontalAlign.Center)
+                      .onClick(() => {
+                        this.selectedIcon = AppConstants.ACCOUNT_ICONS[iconIdx];
+                      })
+                    } else {
+                      Column()
+                        .layoutWeight(1)
+                        .height(42)
+                    }
+                  }, (iconIdx: number, cIdx: number) => {
+                    if (iconIdx >= 0 && iconIdx < AppConstants.ACCOUNT_ICONS.length) {
+                      const icon: string = AppConstants.ACCOUNT_ICONS[iconIdx];
+                      return `aicon_${rIdx}_${cIdx}_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`;
+                    }
+                    return `aicon_empty_${rIdx}_${cIdx}`;
                   })
-                }, (icon: string) => `aicon_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`)
-              }
+                }
+                .width('100%')
+              }, (_row: number[], rIdx: number) => `aicon_row_${rIdx}_${this.selectedIcon}_${this.selectedColor}`)
             }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')
@@ -301,29 +338,30 @@ export struct AccountEditSheet {
               .fontSize(13)
               .fontColor($r('app.color.text_secondary'))
               .width('100%')
-            Scroll() {
-              Row({ space: 10 }) {
-                ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+            Row() {
+              ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+                Column() {
                   Stack({ alignContent: Alignment.Center }) {
                     Circle()
-                      .width(28)
-                      .height(28)
+                      .width(26)
+                      .height(26)
                       .fill(colorHex)
                     if (this.selectedColor === colorHex) {
                       Circle()
-                        .width(10)
-                        .height(10)
+                        .width(9)
+                        .height(9)
                         .fill(Color.White)
                     }
                   }
-                  .onClick(() => {
-                    this.selectedColor = colorHex;
-                  })
-                }, (colorHex: string) => `acolor_${colorHex}_${this.selectedColor === colorHex}`)
-              }
+                }
+                .layoutWeight(1)
+                .alignItems(HorizontalAlign.Center)
+                .padding({ top: 3, bottom: 3 })
+                .onClick(() => {
+                  this.selectedColor = colorHex;
+                })
+              }, (colorHex: string) => `acolor_${colorHex}_${this.selectedColor === colorHex}`)
             }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')

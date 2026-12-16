@@ -97,6 +97,20 @@ export struct CategoryManageSheet {
     return this.txCountMap.get(categoryId) ?? 0;
   }
 
+  private getCategoryIconGridRows(): number[][] {
+    const cols: number = 5;
+    const total: number = AppConstants.CATEGORY_ICONS.length;
+    const rows: number[][] = [];
+    for (let i: number = 0; i < total; i += cols) {
+      const row: number[] = [];
+      for (let c: number = 0; c < cols; c++) {
+        row.push(i + c < total ? i + c : -1);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
   private getMigrationCandidates(): CategoryItem[] {
     const deletingId: number = this.pendingDeleteCat !== null ? this.pendingDeleteCat.id : -1;
     const list: CategoryItem[] = [];
@@ -407,35 +421,59 @@ export struct CategoryManageSheet {
               }
               .width('100%')
 
-              // 矢量图标选择行
-              Scroll() {
-                Row({ space: 8 }) {
-                  ForEach(AppConstants.CATEGORY_ICONS, (icon: string) => {
-                    Stack({ alignContent: Alignment.Center }) {
-                      Circle()
-                        .width(36)
-                        .height(36)
-                        .fill(this.selectedIcon === icon ? this.selectedColor : $r('app.color.bg_input'))
-                      AppIcon({
-                        icon: icon,
-                        iconSize: 18,
-                        tintColor: this.selectedIcon === icon ? Color.White : $r('app.color.text_secondary')
-                      })
-                    }
-                    .onClick(() => {
-                      this.selectedIcon = icon;
+              // 矢量图标全量网格（确定性 5×5 展开全部 25 枚图标，无需横向滚动）
+              Column({ space: 8 }) {
+                ForEach(this.getCategoryIconGridRows(), (rowIndices: number[], rIdx: number) => {
+                  Row() {
+                    ForEach(rowIndices, (iconIdx: number, cIdx: number) => {
+                      if (iconIdx >= 0 && iconIdx < AppConstants.CATEGORY_ICONS.length) {
+                        Column() {
+                          Stack({ alignContent: Alignment.Center }) {
+                            Circle()
+                              .width(38)
+                              .height(38)
+                              .fill(
+                                this.selectedIcon === AppConstants.CATEGORY_ICONS[iconIdx]
+                                  ? this.selectedColor
+                                  : $r('app.color.bg_input')
+                              )
+                            AppIcon({
+                              icon: AppConstants.CATEGORY_ICONS[iconIdx],
+                              iconSize: 19,
+                              tintColor: this.selectedIcon === AppConstants.CATEGORY_ICONS[iconIdx]
+                                ? Color.White
+                                : $r('app.color.text_secondary')
+                            })
+                          }
+                        }
+                        .layoutWeight(1)
+                        .alignItems(HorizontalAlign.Center)
+                        .onClick(() => {
+                          this.selectedIcon = AppConstants.CATEGORY_ICONS[iconIdx];
+                        })
+                      } else {
+                        Column()
+                          .layoutWeight(1)
+                          .height(38)
+                      }
+                    }, (iconIdx: number, cIdx: number) => {
+                      if (iconIdx >= 0 && iconIdx < AppConstants.CATEGORY_ICONS.length) {
+                        const icon: string = AppConstants.CATEGORY_ICONS[iconIdx];
+                        return `cicon_${rIdx}_${cIdx}_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`;
+                      }
+                      return `cicon_empty_${rIdx}_${cIdx}`;
                     })
-                  }, (icon: string) => `cicon_${icon}_${this.selectedIcon === icon}_${this.selectedColor}`)
-                }
+                  }
+                  .width('100%')
+                }, (_row: number[], rIdx: number) => `cicon_row_${rIdx}_${this.selectedIcon}_${this.selectedColor}`)
               }
-              .scrollable(ScrollDirection.Horizontal)
-              .scrollBar(BarState.Off)
               .width('100%')
+              .padding({ top: 2, bottom: 2 })
 
-              // 颜色选择行
-              Scroll() {
-                Row({ space: 10 }) {
-                  ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+              // 颜色全量展示行（10 色等分平铺，无需横向滚动）
+              Row() {
+                ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
+                  Column() {
                     Stack({ alignContent: Alignment.Center }) {
                       Circle()
                         .width(24)
@@ -448,14 +486,15 @@ export struct CategoryManageSheet {
                           .fill(Color.White)
                       }
                     }
-                    .onClick(() => {
-                      this.selectedColor = colorHex;
-                    })
-                  }, (colorHex: string) => `ccolor_${colorHex}_${this.selectedColor === colorHex}`)
-                }
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Center)
+                  .padding({ top: 3, bottom: 3 })
+                  .onClick(() => {
+                    this.selectedColor = colorHex;
+                  })
+                }, (colorHex: string) => `ccolor_${colorHex}_${this.selectedColor === colorHex}`)
               }
-              .scrollable(ScrollDirection.Horizontal)
-              .scrollBar(BarState.Off)
               .width('100%')
             }
             .width('100%')

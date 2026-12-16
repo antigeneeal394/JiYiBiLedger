@@ -14,6 +14,7 @@ export class AppConstants {
   public static readonly KEY_HIDE_AMOUNT: string = 'hideAmountEnabled';
   public static readonly KEY_CURRENCY_SYMBOL: string = 'currencySymbol';
   public static readonly KEY_EXCHANGE_RATES_JSON: string = 'customExchangeRatesJson';
+  public static readonly KEY_LAST_BACKUP_AT: string = 'lastBackupAtMs';
   public static readonly KEY_DB_READY: string = 'rdbInitialized';
   public static readonly KEY_APP_LOCK_ENABLED: string = 'appLockEnabled';
   public static readonly KEY_APP_LOCKED: string = 'appLocked';

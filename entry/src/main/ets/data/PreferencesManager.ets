@@ -12,6 +12,7 @@ const PREFS_NAME: string = 'jiyibi_ledger_prefs';
 const KEY_HIDE_AMOUNT: string = 'hide_amount';
 const KEY_CURRENCY_SYMBOL: string = 'currency_symbol';
 const KEY_EXCHANGE_RATES_PREF: string = 'custom_exchange_rates_json';
+const KEY_LAST_BACKUP_AT_PREF: string = 'last_backup_at_ms';
 const KEY_DEFAULT_ACCOUNT_ID: string = 'default_account_id';
 const KEY_DEMO_SEEDED: string = 'demo_seeded';
 const KEY_APP_LOCK_PREF: string = 'app_lock_enabled';
@@ -55,6 +56,7 @@ export class PreferencesManager {
       const hideAmount: boolean = await this.getHideAmount();
       const currencySymbol: string = await this.getCurrencySymbol();
       const exchangeRatesJson: string = await this.getCustomExchangeRatesJson();
+      const lastBackupAt: number = await this.getLastBackupAt();
       const appLockEnabled: boolean = await this.getAppLockEnabled();
       const themePalette: string = await this.getThemePalette();
       const appearanceMode: string = await this.getAppearanceMode();
@@ -64,6 +66,7 @@ export class PreferencesManager {
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, hideAmount);
       AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
       AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, exchangeRatesJson);
+      AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, lastBackupAt);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
       ThemeRuntimeHelper.applyTheme(context, themePalette, appearanceMode, systemIsDark);
       Logger.info('PreferencesManager', 'Preferences initialized');
@@ -667,5 +670,23 @@ export class PreferencesManager {
     this.exchangeRateQueue = task.catch(() => {});
     await task;
     return '';
+  }
+
+  public async getLastBackupAt(): Promise<number> {
+    if (this.pref === null) {
+      return 0;
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_LAST_BACKUP_AT_PREF, 0);
+    return typeof val === 'number' && val > 0 ? val : 0;
+  }
+
+  public async setLastBackupAt(timestampMs: number): Promise<void> {
+    const safeTs: number = timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
+    AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, safeTs);
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_LAST_BACKUP_AT_PREF, safeTs);
+    await this.pref.flush();
   }
 }

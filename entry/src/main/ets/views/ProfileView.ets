@@ -12,6 +12,7 @@ import { AppIcon } from '../components/AppIcon';
 import { AppUpdateModal } from '../components/AppUpdateModal';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
+import { CloudBackupGuideModal } from '../components/CloudBackupGuideModal';
 import {
   CurrencyOptionMeta,
   CurrencyPickerModal,
@@ -33,7 +34,7 @@ import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、货币符号选择、生物识别应用锁、JSON 备份恢复、CSV 导入导出、检查更新、问题反馈与隐私合规
+ * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、币种与汇率、生物识别应用锁、华为云备份与多端同步、JSON/CSV 备份导出、检查更新、问题反馈与隐私合规
  */
 @Component
 export struct ProfileView {
@@ -43,6 +44,7 @@ export struct ProfileView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_LAST_BACKUP_AT) lastBackupAt: number = 0;
   @StorageProp(AppConstants.KEY_APP_LOCK_ENABLED) @Watch('onAppLockStorageChange') appLockEnabled: boolean = false;
   @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
@@ -64,6 +66,7 @@ export struct ProfileView {
   @State showFeedbackSheet: boolean = false;
   @State showCurrencyModal: boolean = false;
   @State showUpdateModal: boolean = false;
+  @State showCloudBackupModal: boolean = false;
   @State privacyInitialTab: number = PRIVACY_TAB_POLICY;
   @State isBusy: boolean = false;
   @State lockSwitchOn: boolean = false;
@@ -94,6 +97,9 @@ export struct ProfileView {
     }
     if (!this.isActiveTab && this.showUpdateModal) {
       this.showUpdateModal = false;
+    }
+    if (!this.isActiveTab && this.showCloudBackupModal) {
+      this.showCloudBackupModal = false;
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadOverview();
@@ -220,7 +226,14 @@ export struct ProfileView {
     }
   }
 
-  private async exportJsonBackup(): Promise<void> {
+  private getCloudBackupTrailingText(): string {
+    if (this.lastBackupAt > 0) {
+      return `已备份 ${DateUtils.formatShortDate(this.lastBackupAt).slice(5)}`;
+    }
+    return '已就绪';
+  }
+
+  private async exportJsonBackup(customFileName?: string): Promise<void> {
     if (this.isBusy) {
       return;
     }
@@ -233,10 +246,13 @@ export struct ProfileView {
       const jsonContent: string = await this.repo.exportBackupJson();
       const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const dateStr: string = DateUtils.formatDateKey(Date.now()).replace(/-/g, '');
-      const fileName: string = `记一笔账_全量备份_${dateStr}.json`;
+      const fileName: string = customFileName !== undefined && customFileName.length > 0
+        ? customFileName
+        : `记一笔账_全量备份_${dateStr}.json`;
       const saved: boolean = await BackupFileService.saveJsonBackup(context, fileName, jsonContent);
       if (saved) {
-        this.getUIContext().getPromptAction().showToast({ message: `已保存全量备份 ${fileName}`, duration: 2000 });
+        await PreferencesManager.getInstance().setLastBackupAt(Date.now());
+        this.getUIContext().getPromptAction().showToast({ message: `已保存备份 ${fileName}`, duration: 2000 });
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '导出备份失败';
@@ -640,6 +656,7 @@ export struct ProfileView {
               trailingText: getCurrencyDisplayText(this.currencySymbol),
               onTap: () => {
                 this.showUpdateModal = false;
+                this.showCloudBackupModal = false;
                 this.showCurrencyModal = true;
               }
             })
@@ -725,6 +742,20 @@ export struct ProfileView {
           // 数据迁移与备份卡片
           Column() {
             ProfileMenuRow({
+              icon: IconRegistry.UI_CLOUD,
+              accentColor: '#3B9EFF',
+              title: '华为云备份与多端同步',
+              subtitle: '系统云备份、手机克隆自动迁移与华为云盘跨设备同步',
+              trailingText: this.getCloudBackupTrailingText(),
+              onTap: () => {
+                this.showCurrencyModal = false;
+                this.showUpdateModal = false;
+                this.showCloudBackupModal = true;
+              }
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            ProfileMenuRow({
               icon: IconRegistry.UI_BACKUP,
               accentColor: '#12B896',
               title: '导出全量备份（JSON）',
@@ -809,6 +840,7 @@ export struct ProfileView {
               trailingText: `v${AppConstants.APP_VERSION}`,
               onTap: () => {
                 this.showCurrencyModal = false;
+                this.showCloudBackupModal = false;
                 this.showUpdateModal = true;
               }
             })
@@ -929,6 +961,24 @@ export struct ProfileView {
         AppUpdateModal({
           onCancel: () => {
             this.showUpdateModal = false;
+          }
+        })
+          .zIndex(100)
+      }
+
+      // 华为云备份与华为云盘多端同步居中弹窗（零联网权限，zIndex(100) 顶层居中）
+      if (this.showCloudBackupModal) {
+        CloudBackupGuideModal({
+          isBusy: this.isBusy,
+          onBackupToCloudDrive: () => {
+            this.exportJsonBackup('记一笔账_云盘同步.json');
+          },
+          onRestoreFromCloudDrive: () => {
+            this.showCloudBackupModal = false;
+            this.importJsonBackup();
+          },
+          onCancel: () => {
+            this.showCloudBackupModal = false;
           }
         })
           .zIndex(100)

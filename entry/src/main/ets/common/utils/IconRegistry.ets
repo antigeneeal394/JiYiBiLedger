@@ -49,6 +49,7 @@ export class IconRegistry {
   public static readonly UI_ARROW_DOWN: string = 'ic_ui_arrow_down';
   public static readonly UI_UPDATE: string = 'ic_ui_update';
   public static readonly UI_FEEDBACK: string = 'ic_ui_feedback';
+  public static readonly UI_CLOUD: string = 'ic_ui_cloud';
 
   /**
    * 将任意图标键名或历史 Emoji 字符串规范化为合法的 media 资源键名
@@ -201,6 +202,7 @@ export class IconRegistry {
       case 'ic_ui_arrow_down': return $r('app.media.ic_ui_arrow_down');
       case 'ic_ui_update': return $r('app.media.ic_ui_update');
       case 'ic_ui_feedback': return $r('app.media.ic_ui_feedback');
+      case 'ic_ui_cloud': return $r('app.media.ic_ui_cloud');
       default: return $r('app.media.ic_cat_bill');
     }
   }

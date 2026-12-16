@@ -6,6 +6,7 @@ import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/Th
 import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
+import { AppBootstrapHelper } from '../data/AppBootstrapHelper';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
@@ -22,7 +23,7 @@ const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回
 
 /**
  * 《记一笔账》主入口 UIAbility
- * 负责初始化本地 RDB 与 Preferences、动态主题配色与系统深浅色联动、周期账单自动入账、5 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
+ * 负责隐私合规门控冷启动、初始化本地 RDB 与 Preferences、动态主题配色与系统深浅色联动、周期账单自动入账、5 款桌面卡片深度路由、隐私锁生命周期与全屏安全区适配
  */
 export default class EntryAbility extends UIAbility {
   private lastBackgroundAt: number = 0;
@@ -48,6 +49,8 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
     AppStorage.setOrCreate<number>(AppConstants.KEY_OPEN_CALENDAR_TRIGGER, 0);
     AppStorage.setOrCreate<string>(AppConstants.KEY_OPEN_CALENDAR_DATE, '');
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_AGREED, false);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, initialSystemDark);
     ThemeManager.publishToAppStorage(
       ThemeManager.resolve(ThemePaletteId.EMERALD, AppearanceMode.SYSTEM, initialSystemDark)
@@ -119,6 +122,11 @@ export default class EntryAbility extends UIAbility {
     }
     ThemeRuntimeHelper.refreshForCurrentTime(this.context);
 
+    const privacyAgreed: boolean = AppStorage.get<boolean>(AppConstants.KEY_PRIVACY_AGREED) ?? false;
+    if (!privacyAgreed) {
+      return;
+    }
+
     const suppress: boolean = AppStorage.get<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK) ?? false;
     if (suppress) {
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
@@ -188,18 +196,16 @@ export default class EntryAbility extends UIAbility {
     PreferencesManager.getInstance()
       .init(this.context)
       .then(async () => {
+        const privacyAgreed: boolean = await PreferencesManager.getInstance().getPrivacyAgreed();
+        if (!privacyAgreed) {
+          Logger.info('EntryAbility', 'Waiting for user privacy policy consent before initializing RDB');
+          return;
+        }
         const lockEnabled: boolean = await PreferencesManager.getInstance().getAppLockEnabled();
         if (lockEnabled) {
           AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, true);
         }
-        await RdbHelper.getInstance().init(this.context);
-        LedgerRepository.getInstance().setOnDataChangedHook(() => {
-          FormSyncManager.syncAllWidgets();
-        });
-        await LedgerRepository.getInstance().processDueRecurringRules(Date.now());
-        const curVersion: number = AppStorage.get<number>(AppConstants.KEY_DATA_VERSION) ?? 0;
-        AppStorage.setOrCreate<number>(AppConstants.KEY_DATA_VERSION, curVersion + 1);
-        await FormSyncManager.syncAllWidgets();
+        await AppBootstrapHelper.ensureBusinessStorageReady(this.context);
       })
       .catch((err: Error) => {
         Logger.error('EntryAbility', `Storage init error: ${err.message}`);

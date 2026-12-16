@@ -5,7 +5,9 @@ import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from '../components/AppIcon';
 import { AppLockOverlay } from '../components/AppLockOverlay';
+import { PrivacyConsentModal } from '../components/PrivacyConsentModal';
 import { QuickRecordSheet } from '../components/QuickRecordSheet';
+import { AppBootstrapHelper } from '../data/AppBootstrapHelper';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
 import { AssetsView } from '../views/AssetsView';
 import { LedgerHomeView } from '../views/LedgerHomeView';
@@ -13,13 +15,15 @@ import { ProfileView } from '../views/ProfileView';
 import { StatisticsView } from '../views/StatisticsView';
 
 /**
- * 《记一笔账》主页面壳：4 大功能页 + 中央凸起“记一笔”快捷按钮 + 5 款桌面卡片深度跳转 + 动态主题时段巡检 + 隐私应用锁遮罩
+ * 《记一笔账》主页面壳：首次启动隐私协议门控 + 4 大功能页 + 中央凸起“记一笔”快捷按钮 + 5 款桌面卡片深度跳转 + 动态主题时段巡检 + 隐私应用锁遮罩
  */
 @Entry
 @Component
 struct Index {
   @StorageProp(AppConstants.KEY_TOP_AVOID_PX) topAvoidPx: number = 0;
   @StorageProp(AppConstants.KEY_BOTTOM_AVOID_PX) bottomAvoidPx: number = 0;
+  @StorageProp(AppConstants.KEY_PRIVACY_AGREED) privacyAgreed: boolean = false;
+  @StorageProp(AppConstants.KEY_PRIVACY_LOADED) privacyLoaded: boolean = false;
   @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_QUICK_RECORD_TRIGGER) @Watch('onQuickRecordTriggerChange') quickRecordTrigger: number = 0;
   @StorageProp(AppConstants.KEY_TARGET_TAB_TRIGGER) @Watch('onTargetTabTriggerChange') targetTabTrigger: number = 0;
@@ -116,13 +120,49 @@ struct Index {
       : TransactionType.EXPENSE;
     const presetCat: string = AppStorage.get<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY) ?? '';
 
-    if (this.isAppLocked) {
+    if (this.isAppLocked || !this.privacyAgreed) {
       this.pendingWidgetQuickRecord = true;
       this.pendingPresetType = presetType;
       this.pendingPresetCategory = presetCat;
       return;
     }
     this.openQuickRecord(presetType, null, presetCat);
+  }
+
+  private schedulePendingQuickRecord(): void {
+    if (!this.pendingWidgetQuickRecord) {
+      return;
+    }
+    this.pendingWidgetQuickRecord = false;
+    const pType: TransactionType = this.pendingPresetType;
+    const pCat: string = this.pendingPresetCategory;
+    if (this.unlockSheetTimer >= 0) {
+      clearTimeout(this.unlockSheetTimer);
+    }
+    this.unlockSheetTimer = setTimeout(() => {
+      this.unlockSheetTimer = -1;
+      this.openQuickRecord(pType, null, pCat);
+    }, 160);
+  }
+
+  private handleAcceptPrivacy(): void {
+    const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+    if (hostCtx === undefined) {
+      return;
+    }
+    AppBootstrapHelper.acceptPrivacyAndInit(hostCtx).then(() => {
+      if (!this.isAppLocked) {
+        this.schedulePendingQuickRecord();
+      }
+    }).catch(() => {});
+  }
+
+  private handleDeclinePrivacy(): void {
+    const ctx: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (ctx !== undefined) {
+      ctx.terminateSelf().catch(() => {});
+    }
   }
 
   private getTopSafeVp(): number {
@@ -308,24 +348,25 @@ struct Index {
         }
       })
 
-      if (this.isAppLocked) {
+      if (this.isAppLocked && this.privacyAgreed) {
         AppLockOverlay({
           onUnlocked: () => {
-            if (this.pendingWidgetQuickRecord) {
-              this.pendingWidgetQuickRecord = false;
-              const pType: TransactionType = this.pendingPresetType;
-              const pCat: string = this.pendingPresetCategory;
-              if (this.unlockSheetTimer >= 0) {
-                clearTimeout(this.unlockSheetTimer);
-              }
-              this.unlockSheetTimer = setTimeout(() => {
-                this.unlockSheetTimer = -1;
-                this.openQuickRecord(pType, null, pCat);
-              }, 160);
-            }
+            this.schedulePendingQuickRecord();
           }
         })
           .zIndex(999)
+      }
+
+      if (this.privacyLoaded && !this.privacyAgreed) {
+        PrivacyConsentModal({
+          onAgree: () => {
+            this.handleAcceptPrivacy();
+          },
+          onDecline: () => {
+            this.handleDeclinePrivacy();
+          }
+        })
+          .zIndex(1000)
       }
     }
     .width('100%')

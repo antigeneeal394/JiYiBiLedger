@@ -11,6 +11,11 @@ import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from '../components/AppIcon';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
+import {
+  PRIVACY_TAB_ABOUT,
+  PRIVACY_TAB_POLICY,
+  PrivacyPolicySheet
+} from '../components/PrivacyPolicySheet';
 import { RecurringManageSheet } from '../components/RecurringManageSheet';
 import { ThemeSettingsSheet } from '../components/ThemeSettingsSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
@@ -20,7 +25,7 @@ import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、生物识别应用锁、JSON 备份恢复、CSV 导入导出与数据维护
+ * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、生物识别应用锁、JSON 备份恢复、CSV 导入导出、隐私合规与关于
  */
 @Component
 export struct ProfileView {
@@ -47,6 +52,8 @@ export struct ProfileView {
   @State showCategorySheet: boolean = false;
   @State showRecurringSheet: boolean = false;
   @State showThemeSheet: boolean = false;
+  @State showPrivacySheet: boolean = false;
+  @State privacyInitialTab: number = PRIVACY_TAB_POLICY;
   @State isBusy: boolean = false;
   @State lockSwitchOn: boolean = false;
   @State isTogglingLock: boolean = false;
@@ -355,6 +362,21 @@ export struct ProfileView {
     })
   }
 
+  @Builder
+  private buildPrivacySheetContent() {
+    PrivacyPolicySheet({
+      initialTab: this.privacyInitialTab,
+      onDismiss: () => {
+        this.showPrivacySheet = false;
+      }
+    })
+  }
+
+  private openPrivacySheet(tab: number): void {
+    this.privacyInitialTab = tab;
+    this.showPrivacySheet = true;
+  }
+
   private getThemeTrailingSummary(): string {
     const pName: string = this.themePalette === ThemePaletteId.AUTO_TIME
       ? `随时间 · ${this.timeSlotLabel}`
@@ -425,7 +447,7 @@ export struct ProfileView {
 
   build() {
     Column() {
-      // 顶部标题（独立非滚动持久宿主：挂预算与主题配色半模态，杜绝挂在滚动项内）
+      // 顶部标题（独立非滚动持久宿主：挂主题配色、隐私合规与预算半模态，杜绝挂在滚动项内）
       Row() {
         Text('我的账本')
           .fontSize(20)
@@ -438,7 +460,7 @@ export struct ProfileView {
             backgroundColor: $r('app.color.bg_card')
           })
 
-        // 右侧快捷主题入口胶囊（点击直接调整配色与深浅色）
+        // 右侧快捷主题入口胶囊（非滚动持久宿主，挂载隐私合规半模态）
         Row({ space: 5 }) {
           AppIcon({
             icon: this.timeSlotIcon,
@@ -456,6 +478,12 @@ export struct ProfileView {
         .alignItems(VerticalAlign.Center)
         .onClick(() => {
           this.showThemeSheet = true;
+        })
+        .bindSheet($$this.showPrivacySheet, this.buildPrivacySheetContent(), {
+          height: SheetSize.LARGE,
+          showClose: false,
+          dragBar: true,
+          backgroundColor: $r('app.color.bg_card')
         })
       }
       .width('100%')
@@ -720,6 +748,35 @@ export struct ProfileView {
               '',
               () => {
                 this.confirmClearAllBills();
+              }
+            )
+          }
+          .width('100%')
+          .borderRadius(16)
+          .backgroundColor($r('app.color.bg_card'))
+
+          // 隐私合规与关于卡片（满足华为应用市场正式上架常驻查阅与撤回同意要求）
+          Column() {
+            this.buildMenuRow(
+              IconRegistry.UI_SHIELD,
+              this.themePrimary,
+              '隐私政策与用户协议',
+              '纯本地离线存储承诺 · 支持随时查阅全文与撤回同意',
+              '',
+              () => {
+                this.openPrivacySheet(PRIVACY_TAB_POLICY);
+              }
+            )
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            this.buildMenuRow(
+              IconRegistry.UI_LIST,
+              '#64748B',
+              '权限清单与关于应用',
+              '透明权限用途说明、开源致谢与版本合规信息',
+              `v${AppConstants.APP_VERSION}`,
+              () => {
+                this.openPrivacySheet(PRIVACY_TAB_ABOUT);
               }
             )
           }

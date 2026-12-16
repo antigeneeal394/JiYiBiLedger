@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《记一笔账》隐私政策与用户服务协议</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #4b5563;
+      --subtle: #6b7280;
+      --primary: #0f9d7a;
+      --primary-soft: #e6f6f1;
+      --border: #e5e7eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1419;
+        --card: #182026;
+        --text: #f3f4f6;
+        --muted: #cbd5e1;
+        --subtle: #94a3b8;
+        --primary: #14b88a;
+        --primary-soft: #12352c;
+        --border: #26313a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.75;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .hero {
+      background: linear-gradient(135deg, #0a7e62 0%, #0f9d7a 55%, #14b88a 100%);
+      color: #ffffff;
+      border-radius: 20px;
+      padding: 28px 24px;
+      margin-bottom: 20px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+    .hero p {
+      margin: 4px 0;
+      font-size: 14px;
+      opacity: 0.92;
+    }
+    .badge {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      color: var(--primary);
+    }
+    h3 {
+      margin: 16px 0 6px;
+      font-size: 15px;
+      color: var(--text);
+    }
+    p, li {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    ul {
+      padding-left: 20px;
+      margin: 8px 0;
+    }
+    .callout {
+      background: var(--primary-soft);
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin: 12px 0;
+      font-size: 13px;
+      color: var(--text);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+    }
+    th {
+      color: var(--text);
+      font-weight: 600;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--subtle);
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <h1>《记一笔账》隐私政策与用户服务协议</h1>
+      <p>应用包名：<code>com.jiyibi.ledger</code> · 适用平台：HarmonyOS NEXT</p>
+      <p>生效与更新日期：2026年12月16日</p>
+      <span class="badge">纯本地离线账本 · 无联网权限 · 零第三方 SDK</span>
+    </header>
+
+    <section class="card">
+      <h2>《记一笔账》隐私政策</h2>
+      <div class="callout">
+        <strong>核心隐私承诺：</strong>《记一笔账》是一款纯本地离线个人记账应用。本应用未申请 <code>ohos.permission.INTERNET</code> 联网权限，不设云端账号，不会收集、上传、共享或出售您的任何个人及账务数据。
+      </div>
+
+      <h3>一、引言</h3>
+      <p>我们严格遵守《中华人民共和国个人信息保护法》《中华人民共和国网络安全法》及华为应用市场（AppGallery）HarmonyOS 应用隐私合规规范，通过本政策清晰说明本应用如何处理您的本地数据与系统权限。</p>
+
+      <h3>二、数据存储与处理方式</h3>
+      <ul>
+        <li><strong>全部账本数据仅存本机沙箱：</strong>您记录的收支明细、账户与余额、收支分类、月度/分类预算、周期固定账单、分类历史备注均使用 HarmonyOS 系统 RelationalStore（SQLite）和 Preferences 存储在设备私有沙箱中，不会离开您的设备。</li>
+        <li><strong>外观与偏好设置：</strong>主题配色方案、外观深浅色模式、货币符号和金额隐私掩码设置仅保存在本机沙箱，用于界面呈现与桌面服务卡片同步。</li>
+        <li><strong>零设备标识与敏感信息采集：</strong>本应用不收集 IMEI、OAID、MAC 地址、通讯录、地理位置、相机、麦克风、相册或剪贴板数据。</li>
+      </ul>
+
+      <h3>三、系统权限调用清单</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>系统权限名称</th>
+            <th>权限标识</th>
+            <th>使用目的与触发时机</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>生物特征识别权限</td>
+            <td><code>ohos.permission.ACCESS_BIOMETRIC</code></td>
+            <td>仅在您主动开启「隐私应用锁」或进入解锁界面时，通过系统 <code>@kit.UserAuthenticationKit</code> 完成本机指纹、人脸或锁屏密码核验。应用无法读取或保存任何生物特征原始数据；若不开启该功能，永不调用。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>四、文件导入与导出说明</h3>
+      <p>当您主动点击「导出全量备份（JSON）」「从 JSON 备份恢复」「导入 CSV 账单」或「导出账单为 CSV」时，应用仅调起 HarmonyOS 系统文件选择器（DocumentViewPicker），只读写您亲自选定或确认保存的单个文件，不扫描设备其他目录。</p>
+
+      <h3>五、第三方 SDK 接入情况</h3>
+      <p>本应用未接入任何第三方商业统计、广告投放、消息推送或崩溃收集 SDK。内置矢量图标源自开源项目 RemixIcon（Apache-2.0 协议），均随安装包本地离线打包。</p>
+
+      <h3>六、您的权利（查阅、导出、删除与撤回同意）</h3>
+      <ul>
+        <li><strong>查阅与复制：</strong>您可随时在应用内查阅所有账单，并通过 JSON 全量备份或 CSV 导出随时带走全部个人数据。</li>
+        <li><strong>更正与删除：</strong>您可随时编辑、删除单笔账单，或在「我的 → 清空全部账单记录」中一键清空历史流水；卸载应用将由系统彻底移除沙箱内全部本地数据。</li>
+        <li><strong>撤回隐私政策同意：</strong>您可随时在应用内「我的 → 隐私政策与用户协议 → 权限与关于」中点击「撤回隐私政策同意并退出」，撤回后下次启动需重新确认同意（不会删除已保存的本地账单）。</li>
+      </ul>
+
+      <h3>七、未成年人保护与联系方式</h3>
+      <p>本应用不向 14 周岁以下儿童主动收集任何个人信息。如您对本隐私政策有任何疑问、建议或投诉，请通过以下渠道联系开发者：</p>
+      <ul>
+        <li>开发者：记一笔账开发者团队</li>
+        <li>反馈与支持：<a href="https://github.com/antigeneeal394/JiYiBiLedger/issues" style="color: var(--primary);">https://github.com/antigeneeal394/JiYiBiLedger/issues</a></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>《记一笔账》用户服务协议</h2>
+      <h3>一、服务内容</h3>
+      <p>《记一笔账》为您提供个人日常收支记账、多账户资产统计、月度及分类预算、周期固定账单、月度/年度对比图表、动态主题换肤、本地 JSON/CSV 备份导入导出及 5 款 HarmonyOS 桌面服务卡片功能。</p>
+      <h3>二、本地数据备份提醒</h3>
+      <p>因本应用坚持纯本地离线存储、不提供云端同步服务器，请您在更换手机、刷机、恢复出厂设置或卸载应用前，务必通过「我的 → 导出全量备份（JSON）」及时自行留存备份文件。</p>
+      <h3>三、免责与开源致谢</h3>
+      <p>应用内的统计分析与预算进度仅供参考，不构成任何投资、理财或税务建议。内置矢量图标源自开源项目 RemixIcon（Apache License 2.0）。</p>
+    </section>
+
+    <footer class="footer">
+      © 2026 《记一笔账》 · HarmonyOS NEXT 纯本地离线个人账本
+    </footer>
+  </div>
+</body>
+</html>

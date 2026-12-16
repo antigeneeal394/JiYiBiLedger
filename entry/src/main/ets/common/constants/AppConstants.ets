@@ -23,6 +23,12 @@ export class AppConstants {
   public static readonly KEY_TARGET_TAB_INDEX: string = 'targetTabIndex';
   public static readonly KEY_OPEN_CALENDAR_TRIGGER: string = 'openCalendarTrigger';
   public static readonly KEY_OPEN_CALENDAR_DATE: string = 'openCalendarDate';
+  public static readonly KEY_PRIVACY_AGREED: string = 'privacyPolicyAgreed';
+  public static readonly KEY_PRIVACY_LOADED: string = 'privacyPolicyLoaded';
+
+  // 隐私合规文档版本与公开网址（用于应用内展示及 AGC 正式上架提交）
+  public static readonly PRIVACY_POLICY_VERSION: string = '2026年12月16日';
+  public static readonly PRIVACY_POLICY_URL: string = 'https://antigeneeal394.github.io/JiYiBiLedger/privacy.html';
 
   // 动态主题配色与外观模式 AppStorage 同步键名
   public static readonly KEY_SYSTEM_IS_DARK: string = 'systemIsDarkMode';

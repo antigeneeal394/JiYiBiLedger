@@ -17,6 +17,7 @@ const KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
 const KEY_USER_CATEGORY_NOTES: string = 'user_category_notes_json';
 const KEY_THEME_PALETTE_PREF: string = 'theme_palette_id';
 const KEY_THEME_APPEARANCE_PREF: string = 'theme_appearance_mode';
+const KEY_PRIVACY_AGREED_PREF: string = 'privacy_policy_agreed';
 
 interface UserCategoryNoteBucket {
   categoryId: number;
@@ -44,12 +45,15 @@ export class PreferencesManager {
     }
     try {
       this.pref = await preferences.getPreferences(context, PREFS_NAME);
+      const privacyAgreed: boolean = await this.getPrivacyAgreed();
       const hideAmount: boolean = await this.getHideAmount();
       const currencySymbol: string = await this.getCurrencySymbol();
       const appLockEnabled: boolean = await this.getAppLockEnabled();
       const themePalette: string = await this.getThemePalette();
       const appearanceMode: string = await this.getAppearanceMode();
       const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_AGREED, privacyAgreed);
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, hideAmount);
       AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
@@ -57,8 +61,27 @@ export class PreferencesManager {
       Logger.info('PreferencesManager', 'Preferences initialized');
     } catch (err) {
       const error: BusinessError = err as BusinessError;
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
       Logger.error('PreferencesManager', `Init failed: code=${error.code}, msg=${error.message}`);
     }
+  }
+
+  public async getPrivacyAgreed(): Promise<boolean> {
+    if (this.pref === null) {
+      return false;
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_PRIVACY_AGREED_PREF, false);
+    return typeof val === 'boolean' ? val : false;
+  }
+
+  public async setPrivacyAgreed(agreed: boolean): Promise<void> {
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_AGREED, agreed);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_PRIVACY_AGREED_PREF, agreed);
+    await this.pref.flush();
   }
 
   public async getThemePalette(): Promise<string> {

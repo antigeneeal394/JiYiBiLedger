@@ -1,0 +1,655 @@
+import { common } from '@kit.AbilityKit';
+import { AppConstants } from '../common/constants/AppConstants';
+import { DateUtils } from '../common/utils/DateUtils';
+import {
+  DeviceDiagnosticInfo,
+  FEEDBACK_CATEGORIES,
+  FeedbackCategoryMeta,
+  FeedbackHelper,
+  FeedbackRecordItem
+} from '../common/utils/FeedbackHelper';
+import { IconRegistry } from '../common/utils/IconRegistry';
+import { PreferencesManager } from '../data/PreferencesManager';
+import { AppIcon } from './AppIcon';
+
+const FEEDBACK_TAB_SUBMIT: number = 0;
+const FEEDBACK_TAB_HISTORY: number = 1;
+const MAX_FEEDBACK_CONTENT_LEN: number = 500;
+const MIN_FEEDBACK_CONTENT_LEN: number = 4;
+
+enum FeedbackChannelType {
+  GITHUB = 'github',
+  EMAIL = 'email',
+  COPY = 'copy'
+}
+
+const CATEGORY_GRID_ROWS: number[][] = [
+  [0, 1],
+  [2, 3],
+  [4, 5]
+];
+
+/**
+ * 问题反馈半模态面板：
+ * - 固定 2×3 分类卡片网格（无横向滚动、无流式折行抖动），快速定位问题类型
+ * - 支持可选附带脱敏环境诊断信息（严格不含任何账单、账户余额与设备唯一码）
+ * - 提供 GitHub Issues 预填提交、邮件客户端反馈、一键复制完整反馈报告 3 种离线合规通道
+ * - 自动保存反馈记录到本机 Preferences，支持随时查阅、再次复制或删除
+ */
+@Component
+export struct FeedbackSheet {
+  onDismiss: () => void = () => {};
+
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+
+  @State activeTab: number = FEEDBACK_TAB_SUBMIT;
+  @State selectedCategoryId: string = FEEDBACK_CATEGORIES[0].id;
+  @State contentInput: string = '';
+  @State contactInput: string = '';
+  @State includeDiagnostics: boolean = true;
+  @State diagnosticPreview: string = '';
+  @State historyRecords: FeedbackRecordItem[] = [];
+  @State isSubmitting: boolean = false;
+
+  private isDisposed: boolean = false;
+
+  aboutToAppear(): void {
+    this.isDisposed = false;
+    this.refreshDiagnosticPreview();
+    this.loadHistoryRecords();
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
+  }
+
+  private getAbilityContext(): common.UIAbilityContext | undefined {
+    return this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+  }
+
+  private refreshDiagnosticPreview(): void {
+    const info: DeviceDiagnosticInfo = FeedbackHelper.collectDiagnosticInfo();
+    this.diagnosticPreview = FeedbackHelper.formatDiagnosticsBlock(info);
+  }
+
+  private async loadHistoryRecords(): Promise<void> {
+    const list: FeedbackRecordItem[] = await PreferencesManager.getInstance().getFeedbackRecords();
+    if (!this.isDisposed) {
+      this.historyRecords = list;
+    }
+  }
+
+  private validateInput(): boolean {
+    const trimmed: string = this.contentInput.trim();
+    if (trimmed.length < MIN_FEEDBACK_CONTENT_LEN) {
+      this.getUIContext().getPromptAction().showToast({
+        message: `请至少输入 ${MIN_FEEDBACK_CONTENT_LEN} 个字的问题或建议描述`,
+        duration: 1800
+      });
+      return false;
+    }
+    return true;
+  }
+
+  private async submitViaChannel(channelType: FeedbackChannelType): Promise<void> {
+    if (this.isSubmitting || !this.validateInput()) {
+      return;
+    }
+    this.isSubmitting = true;
+    try {
+      const catMeta: FeedbackCategoryMeta = FeedbackHelper.getCategoryMeta(this.selectedCategoryId);
+      const nowMs: number = Date.now();
+      const diag: DeviceDiagnosticInfo = FeedbackHelper.collectDiagnosticInfo(nowMs);
+      this.diagnosticPreview = FeedbackHelper.formatDiagnosticsBlock(diag);
+
+      const report: string = FeedbackHelper.buildFeedbackReport(
+        catMeta.label,
+        this.contentInput,
+        this.contactInput,
+        this.includeDiagnostics,
+        diag,
+        nowMs
+      );
+
+      // 任何渠道均先备份到剪贴板，确保用户不会丢失已填写的反馈内容
+      const copied: boolean = await FeedbackHelper.copyFeedbackReport(report);
+      let channelLabel: string = '已复制报告';
+      let toastMsg: string = copied ? '反馈报告已复制到剪贴板并存入本机记录' : '反馈已存入本机记录';
+
+      if (channelType === FeedbackChannelType.GITHUB) {
+        const issueUrl: string = FeedbackHelper.buildGitHubIssueUrl(catMeta.label, this.contentInput, report);
+        const opened: boolean = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), issueUrl);
+        channelLabel = opened ? 'GitHub Issues' : 'GitHub（已复制）';
+        toastMsg = opened
+          ? '已打开 GitHub 反馈页并备份报告到剪贴板'
+          : '未能唤起浏览器，完整反馈报告已复制到剪贴板';
+      } else if (channelType === FeedbackChannelType.EMAIL) {
+        const mailUrl: string = FeedbackHelper.buildMailtoUrl(catMeta.label, this.contentInput, report);
+        const opened: boolean = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), mailUrl);
+        channelLabel = opened ? '邮件反馈' : '邮件（已复制）';
+        toastMsg = opened
+          ? '已唤起系统邮件客户端并备份报告到剪贴板'
+          : '未检测到可用邮件应用，完整反馈报告已复制到剪贴板';
+      }
+
+      const record: FeedbackRecordItem = FeedbackHelper.createRecord(
+        catMeta.label,
+        this.contentInput,
+        this.contactInput,
+        this.includeDiagnostics,
+        channelLabel,
+        report,
+        nowMs
+      );
+      const updatedList: FeedbackRecordItem[] = await PreferencesManager.getInstance().addFeedbackRecord(record);
+      if (!this.isDisposed) {
+        this.historyRecords = updatedList;
+        this.contentInput = '';
+        this.getUIContext().getPromptAction().showToast({
+          message: toastMsg,
+          duration: 2400
+        });
+      }
+    } finally {
+      this.isSubmitting = false;
+    }
+  }
+
+  private async copyHistoryItem(item: FeedbackRecordItem): Promise<void> {
+    const ok: boolean = await FeedbackHelper.copyFeedbackReport(item.fullReport);
+    if (!this.isDisposed) {
+      this.getUIContext().getPromptAction().showToast({
+        message: ok ? '已复制该条完整反馈报告到剪贴板' : '复制失败，请稍后重试',
+        duration: 1800
+      });
+    }
+  }
+
+  private confirmDeleteHistoryItem(item: FeedbackRecordItem): void {
+    this.getUIContext().showAlertDialog({
+      title: '删除反馈记录',
+      message: '仅删除保存在本机的这条历史记录，是否确认删除？',
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: {
+        value: '取消',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: '#F25C69',
+        action: () => {
+          PreferencesManager.getInstance().deleteFeedbackRecord(item.id).then((nextList: FeedbackRecordItem[]) => {
+            if (!this.isDisposed) {
+              this.historyRecords = nextList;
+              this.getUIContext().getPromptAction().showToast({
+                message: '反馈记录已删除',
+                duration: 1500
+              });
+            }
+          }).catch(() => {});
+        }
+      }
+    });
+  }
+
+  build() {
+    Column() {
+      // 顶部标题栏
+      Row() {
+        Row({ space: 8 }) {
+          AppIcon({
+            icon: IconRegistry.UI_FEEDBACK,
+            iconSize: 20,
+            tintColor: this.themePrimary
+          })
+          Text('问题反馈')
+            .fontSize(18)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.text_primary'))
+        }
+        .alignItems(VerticalAlign.Center)
+
+        Text('完成')
+          .fontSize(15)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.themePrimary)
+          .padding({ left: 10, right: 4, top: 6, bottom: 6 })
+          .onClick(() => this.onDismiss())
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+      .padding({ left: 20, right: 20, top: 16, bottom: 10 })
+
+      // 顶部两段切换（内联响应式写法，避免 primitive @Builder 静态快照问题）
+      Row({ space: 4 }) {
+        Text('提交反馈')
+          .layoutWeight(1)
+          .height(34)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .fontSize(13)
+          .fontWeight(this.activeTab === FEEDBACK_TAB_SUBMIT ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(this.activeTab === FEEDBACK_TAB_SUBMIT ? Color.White : $r('app.color.text_secondary'))
+          .backgroundColor(this.activeTab === FEEDBACK_TAB_SUBMIT ? this.themePrimary : Color.Transparent)
+          .onClick(() => {
+            this.activeTab = FEEDBACK_TAB_SUBMIT;
+          })
+
+        Text(`反馈记录 (${this.historyRecords.length})`)
+          .layoutWeight(1)
+          .height(34)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .fontSize(13)
+          .fontWeight(this.activeTab === FEEDBACK_TAB_HISTORY ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(this.activeTab === FEEDBACK_TAB_HISTORY ? Color.White : $r('app.color.text_secondary'))
+          .backgroundColor(this.activeTab === FEEDBACK_TAB_HISTORY ? this.themePrimary : Color.Transparent)
+          .onClick(() => {
+            this.activeTab = FEEDBACK_TAB_HISTORY;
+            this.loadHistoryRecords();
+          })
+      }
+      .width('100%')
+      .padding(4)
+      .margin({ left: 16, right: 16, bottom: 10 })
+      .borderRadius(12)
+      .backgroundColor($r('app.color.bg_input'))
+
+      Scroll() {
+        Column({ space: 14 }) {
+          if (this.activeTab === FEEDBACK_TAB_SUBMIT) {
+            // 离线隐私承诺提示条
+            Row({ space: 8 }) {
+              AppIcon({
+                icon: IconRegistry.UI_SHIELD,
+                iconSize: 16,
+                tintColor: this.themePrimary
+              })
+              Text('本应用坚持零联网权限，反馈文本仅在您主动点击提交或复制时生成，绝不附带任何账单与账户金额。')
+                .fontSize(12)
+                .lineHeight(18)
+                .fontColor(this.themePrimary)
+                .layoutWeight(1)
+            }
+            .width('100%')
+            .padding(12)
+            .borderRadius(12)
+            .backgroundColor(this.themePrimarySoft)
+            .alignItems(VerticalAlign.Top)
+
+            // 1. 反馈类型（2×3 固定网格全展示，无横向滚动）
+            Column({ space: 10 }) {
+              Text('选择反馈类型')
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+                .width('100%')
+
+              Column({ space: 8 }) {
+                ForEach(CATEGORY_GRID_ROWS, (rowIndices: number[], rIdx: number) => {
+                  Row({ space: 8 }) {
+                    ForEach(rowIndices, (catIdx: number) => {
+                      Row({ space: 8 }) {
+                        Stack({ alignContent: Alignment.Center }) {
+                          Row()
+                            .width(30)
+                            .height(30)
+                            .borderRadius(9)
+                            .backgroundColor(
+                              this.selectedCategoryId === FEEDBACK_CATEGORIES[catIdx].id
+                                ? this.themePrimary
+                                : $r('app.color.bg_card')
+                            )
+                          AppIcon({
+                            icon: FEEDBACK_CATEGORIES[catIdx].icon,
+                            iconSize: 15,
+                            tintColor: this.selectedCategoryId === FEEDBACK_CATEGORIES[catIdx].id
+                              ? Color.White
+                              : FEEDBACK_CATEGORIES[catIdx].accentColor
+                          })
+                        }
+
+                        Column({ space: 2 }) {
+                          Text(FEEDBACK_CATEGORIES[catIdx].label)
+                            .fontSize(13)
+                            .fontWeight(FontWeight.Bold)
+                            .fontColor(
+                              this.selectedCategoryId === FEEDBACK_CATEGORIES[catIdx].id
+                                ? this.themePrimary
+                                : $r('app.color.text_primary')
+                            )
+                            .maxLines(1)
+                          Text(FEEDBACK_CATEGORIES[catIdx].hint)
+                            .fontSize(10)
+                            .fontColor($r('app.color.text_tertiary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        }
+                        .alignItems(HorizontalAlign.Start)
+                        .layoutWeight(1)
+                      }
+                      .layoutWeight(1)
+                      .padding({ left: 10, right: 8, top: 10, bottom: 10 })
+                      .borderRadius(12)
+                      .backgroundColor(
+                        this.selectedCategoryId === FEEDBACK_CATEGORIES[catIdx].id
+                          ? this.themePrimarySoft
+                          : $r('app.color.bg_input')
+                      )
+                      .border({
+                        width: 1.5,
+                        color: this.selectedCategoryId === FEEDBACK_CATEGORIES[catIdx].id
+                          ? this.themePrimary
+                          : Color.Transparent
+                      })
+                      .alignItems(VerticalAlign.Center)
+                      .onClick(() => {
+                        this.selectedCategoryId = FEEDBACK_CATEGORIES[catIdx].id;
+                      })
+                    }, (catIdx: number) =>
+                      `fb_cat_${catIdx}_${this.selectedCategoryId === FEEDBACK_CATEGORIES[catIdx].id}_${this.themePrimary}`
+                    )
+                  }
+                  .width('100%')
+                }, (_row: number[], rIdx: number) => `fb_row_${rIdx}_${this.selectedCategoryId}_${this.themePrimary}`)
+              }
+              .width('100%')
+            }
+            .width('100%')
+
+            // 2. 详细问题描述
+            Column({ space: 8 }) {
+              Row() {
+                Text('问题或建议描述')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+                Text(`${this.contentInput.length}/${MAX_FEEDBACK_CONTENT_LEN}`)
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_tertiary'))
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+
+              TextArea({
+                placeholder: '请描述您遇到的异常现象、复现步骤，或希望新增的功能体验（至少 4 个字）',
+                text: this.contentInput
+              })
+                .width('100%')
+                .height(120)
+                .fontSize(14)
+                .fontColor($r('app.color.text_primary'))
+                .placeholderColor($r('app.color.text_tertiary'))
+                .backgroundColor($r('app.color.bg_input'))
+                .borderRadius(12)
+                .padding(12)
+                .maxLength(MAX_FEEDBACK_CONTENT_LEN)
+                .onChange((val: string) => {
+                  this.contentInput = val;
+                })
+            }
+            .width('100%')
+
+            // 3. 联系方式（选填）
+            Column({ space: 8 }) {
+              Text('联系方式（选填）')
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+                .width('100%')
+
+              TextInput({
+                placeholder: '邮箱 / 微信号 / GitHub ID，便于跟进答复',
+                text: this.contactInput
+              })
+                .width('100%')
+                .height(42)
+                .fontSize(14)
+                .fontColor($r('app.color.text_primary'))
+                .placeholderColor($r('app.color.text_tertiary'))
+                .backgroundColor($r('app.color.bg_input'))
+                .borderRadius(12)
+                .padding({ left: 12, right: 12 })
+                .maxLength(80)
+                .onChange((val: string) => {
+                  this.contactInput = val;
+                })
+            }
+            .width('100%')
+
+            // 4. 脱敏诊断环境信息开关与预览
+            Column({ space: 10 }) {
+              Row({ space: 10 }) {
+                Column({ space: 3 }) {
+                  Text('附带脱敏环境诊断信息')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('仅含版本号、系统与机型、外观主题，不含账单与设备唯一码')
+                    .fontSize(11)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+
+                Toggle({ type: ToggleType.Switch, isOn: this.includeDiagnostics })
+                  .selectedColor(this.themePrimary)
+                  .onChange((isOn: boolean) => {
+                    this.includeDiagnostics = isOn;
+                    if (isOn) {
+                      this.refreshDiagnosticPreview();
+                    }
+                  })
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
+              if (this.includeDiagnostics) {
+                Text(this.diagnosticPreview)
+                  .fontSize(11)
+                  .lineHeight(18)
+                  .fontColor($r('app.color.text_secondary'))
+                  .width('100%')
+                  .padding(10)
+                  .borderRadius(10)
+                  .backgroundColor($r('app.color.bg_card'))
+              }
+            }
+            .width('100%')
+            .padding(12)
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_input'))
+
+            // 5. 提交与复制操作区
+            Column({ space: 10 }) {
+              Button(this.isSubmitting ? '正在生成反馈...' : '前往 GitHub 提交问题反馈')
+                .width('100%')
+                .height(44)
+                .borderRadius(14)
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(Color.White)
+                .backgroundColor(this.themePrimary)
+                .enabled(!this.isSubmitting)
+                .onClick(() => {
+                  this.submitViaChannel(FeedbackChannelType.GITHUB);
+                })
+
+              Row({ space: 10 }) {
+                Button('邮件发送反馈')
+                  .layoutWeight(1)
+                  .height(40)
+                  .borderRadius(12)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.themePrimary)
+                  .backgroundColor(this.themePrimarySoft)
+                  .enabled(!this.isSubmitting)
+                  .onClick(() => {
+                    this.submitViaChannel(FeedbackChannelType.EMAIL);
+                  })
+
+                Button('复制完整反馈报告')
+                  .layoutWeight(1)
+                  .height(40)
+                  .borderRadius(12)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.text_primary'))
+                  .backgroundColor($r('app.color.bg_input'))
+                  .enabled(!this.isSubmitting)
+                  .onClick(() => {
+                    this.submitViaChannel(FeedbackChannelType.COPY);
+                  })
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .padding({ top: 4, bottom: 16 })
+          } else {
+            // 反馈历史记录页签
+            if (this.historyRecords.length === 0) {
+              Column({ space: 10 }) {
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(52)
+                    .height(52)
+                    .fill(this.themePrimarySoft)
+                  AppIcon({
+                    icon: IconRegistry.UI_FEEDBACK,
+                    iconSize: 24,
+                    tintColor: this.themePrimary
+                  })
+                }
+
+                Text('暂无本机反馈记录')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+
+                Text('您提交或复制的每一条反馈报告都会保存在本机，方便离线整理、再次复制或核对进度。')
+                  .fontSize(12)
+                  .lineHeight(19)
+                  .fontColor($r('app.color.text_tertiary'))
+                  .textAlign(TextAlign.Center)
+                  .width('84%')
+
+                Button('写一条反馈')
+                  .height(38)
+                  .padding({ left: 24, right: 24 })
+                  .margin({ top: 6 })
+                  .borderRadius(12)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(Color.White)
+                  .backgroundColor(this.themePrimary)
+                  .onClick(() => {
+                    this.activeTab = FEEDBACK_TAB_SUBMIT;
+                  })
+              }
+              .width('100%')
+              .padding({ top: 44, bottom: 44 })
+              .alignItems(HorizontalAlign.Center)
+            } else {
+              Column({ space: 10 }) {
+                ForEach(this.historyRecords, (record: FeedbackRecordItem) => {
+                  Column({ space: 8 }) {
+                    Row({ space: 8 }) {
+                      Text(record.category)
+                        .fontSize(11)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor(this.themePrimary)
+                        .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                        .borderRadius(8)
+                        .backgroundColor(this.themePrimarySoft)
+
+                      Text(record.channel)
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_secondary'))
+                        .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                        .borderRadius(8)
+                        .backgroundColor($r('app.color.bg_input'))
+
+                      Blank()
+
+                      Text(DateUtils.formatFullDateTime(record.createdAt))
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_tertiary'))
+                    }
+                    .width('100%')
+                    .alignItems(VerticalAlign.Center)
+
+                    Text(record.content)
+                      .fontSize(13)
+                      .lineHeight(20)
+                      .fontColor($r('app.color.text_primary'))
+                      .maxLines(4)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .width('100%')
+
+                    if (record.contact.length > 0) {
+                      Text(`联系方式：${record.contact}`)
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_tertiary'))
+                        .width('100%')
+                    }
+
+                    Row({ space: 10 }) {
+                      Text(record.includeDiagnostics ? '已附脱敏诊断信息' : '未附诊断信息')
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_tertiary'))
+                      Blank()
+                      Text('复制报告')
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(this.themePrimary)
+                        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                        .borderRadius(8)
+                        .backgroundColor(this.themePrimarySoft)
+                        .onClick(() => {
+                          this.copyHistoryItem(record);
+                        })
+
+                      Text('删除')
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor('#F25C69')
+                        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                        .borderRadius(8)
+                        .backgroundColor($r('app.color.bg_input'))
+                        .onClick(() => {
+                          this.confirmDeleteHistoryItem(record);
+                        })
+                    }
+                    .width('100%')
+                    .alignItems(VerticalAlign.Center)
+                  }
+                  .width('100%')
+                  .padding(14)
+                  .borderRadius(14)
+                  .backgroundColor($r('app.color.bg_card_elevated'))
+                  .alignItems(HorizontalAlign.Start)
+                }, (record: FeedbackRecordItem) => `fb_rec_${record.id}_${this.themePrimary}`)
+              }
+              .width('100%')
+              .padding({ bottom: 16 })
+            }
+          }
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 4, bottom: 24 })
+      }
+      .layoutWeight(1)
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor($r('app.color.bg_card'))
+  }
+}

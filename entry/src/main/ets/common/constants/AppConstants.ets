@@ -4,6 +4,7 @@
 export class AppConstants {
   public static readonly APP_NAME: string = '记一笔账';
   public static readonly APP_VERSION: string = '1.2.0';
+  public static readonly APP_VERSION_CODE: number = 1020000;
   public static readonly BUNDLE_NAME: string = 'com.jiyibi.ledger';
 
   // AppStorage 同步键名
@@ -26,9 +27,12 @@ export class AppConstants {
   public static readonly KEY_PRIVACY_AGREED: string = 'privacyPolicyAgreed';
   public static readonly KEY_PRIVACY_LOADED: string = 'privacyPolicyLoaded';
 
-  // 隐私合规文档版本与公开网址（用于应用内展示及 AGC 正式上架提交）
+  // 隐私合规文档、版本发布与问题反馈入口网址（纯离线应用，仅在用户主动点击外链时唤起系统浏览器或应用市场）
   public static readonly PRIVACY_POLICY_VERSION: string = '2026年12月16日';
   public static readonly PRIVACY_POLICY_URL: string = 'https://antigeneeal394.github.io/JiYiBiLedger/privacy.html';
+  public static readonly REPO_RELEASES_URL: string = 'https://github.com/antigeneeal394/JiYiBiLedger/releases';
+  public static readonly FEEDBACK_ISSUES_URL: string = 'https://github.com/antigeneeal394/JiYiBiLedger/issues/new';
+  public static readonly FEEDBACK_EMAIL: string = 'jiyibiledger@users.noreply.github.com';
 
   // 动态主题配色与外观模式 AppStorage 同步键名
   public static readonly KEY_SYSTEM_IS_DARK: string = 'systemIsDarkMode';

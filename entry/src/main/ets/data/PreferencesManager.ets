@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
 import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
+import { FeedbackRecordItem } from '../common/utils/FeedbackHelper';
 import { Logger } from '../common/utils/Logger';
 
 const PREFS_NAME: string = 'jiyibi_ledger_prefs';
@@ -18,6 +19,7 @@ const KEY_USER_CATEGORY_NOTES: string = 'user_category_notes_json';
 const KEY_THEME_PALETTE_PREF: string = 'theme_palette_id';
 const KEY_THEME_APPEARANCE_PREF: string = 'theme_appearance_mode';
 const KEY_PRIVACY_AGREED_PREF: string = 'privacy_policy_agreed';
+const KEY_FEEDBACK_HISTORY: string = 'feedback_history_json';
 
 interface UserCategoryNoteBucket {
   categoryId: number;
@@ -32,6 +34,7 @@ export class PreferencesManager {
   private pref: preferences.Preferences | null = null;
   private formIdsQueue: Promise<void> = Promise.resolve();
   private noteHistoryQueue: Promise<void> = Promise.resolve();
+  private feedbackQueue: Promise<void> = Promise.resolve();
 
   private constructor() {}
 
@@ -491,5 +494,119 @@ export class PreferencesManager {
     });
     this.noteHistoryQueue = task.catch(() => {});
     await task;
+  }
+
+  private parseFeedbackRecords(rawJson: string): FeedbackRecordItem[] {
+    if (rawJson.trim().length === 0) {
+      return [];
+    }
+    try {
+      const rawArr: FeedbackRecordItem[] = JSON.parse(rawJson) as FeedbackRecordItem[];
+      if (!Array.isArray(rawArr)) {
+        return [];
+      }
+      const result: FeedbackRecordItem[] = [];
+      for (let i: number = 0; i < rawArr.length; i++) {
+        const item: FeedbackRecordItem = rawArr[i];
+        if (item !== undefined && item !== null &&
+          typeof item.id === 'string' && item.id.trim().length > 0 &&
+          typeof item.content === 'string' && item.content.trim().length > 0) {
+          result.push({
+            id: item.id.trim(),
+            category: typeof item.category === 'string' && item.category.trim().length > 0 ? item.category.trim() : '其他反馈',
+            content: item.content.trim(),
+            contact: typeof item.contact === 'string' ? item.contact.trim() : '',
+            includeDiagnostics: typeof item.includeDiagnostics === 'boolean' ? item.includeDiagnostics : true,
+            channel: typeof item.channel === 'string' && item.channel.trim().length > 0 ? item.channel.trim() : '已复制',
+            createdAt: typeof item.createdAt === 'number' && item.createdAt > 0 ? item.createdAt : Date.now(),
+            fullReport: typeof item.fullReport === 'string' && item.fullReport.length > 0 ? item.fullReport : item.content.trim()
+          });
+        }
+      }
+      return result;
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  private async saveFeedbackRecords(records: FeedbackRecordItem[]): Promise<void> {
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_FEEDBACK_HISTORY, JSON.stringify(records));
+    await this.pref.flush();
+  }
+
+  /**
+   * 获取本机保存的问题反馈历史记录（按时间倒序）
+   */
+  public async getFeedbackRecords(): Promise<FeedbackRecordItem[]> {
+    if (this.pref === null) {
+      return [];
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_FEEDBACK_HISTORY, '');
+    const raw: string = typeof val === 'string' ? val : '';
+    return this.parseFeedbackRecords(raw);
+  }
+
+  /**
+   * 追加一条问题反馈记录到本地历史（默认最多保留最近 20 条）
+   */
+  public async addFeedbackRecord(
+    record: FeedbackRecordItem,
+    maxCount: number = 20
+  ): Promise<FeedbackRecordItem[]> {
+    if (record.content.trim().length === 0 || this.pref === null) {
+      return await this.getFeedbackRecords();
+    }
+    const safeMax: number = Math.max(1, maxCount);
+    let latest: FeedbackRecordItem[] = [];
+    const task: Promise<void> = this.feedbackQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      const val: preferences.ValueType = await this.pref.get(KEY_FEEDBACK_HISTORY, '');
+      const current: FeedbackRecordItem[] = this.parseFeedbackRecords(typeof val === 'string' ? val : '');
+      const next: FeedbackRecordItem[] = [record];
+      for (let i: number = 0; i < current.length && next.length < safeMax; i++) {
+        if (current[i].id !== record.id) {
+          next.push(current[i]);
+        }
+      }
+      await this.saveFeedbackRecords(next);
+      latest = next;
+    });
+    this.feedbackQueue = task.catch(() => {});
+    await task;
+    return latest;
+  }
+
+  /**
+   * 删除本机保存的某条问题反馈历史记录
+   */
+  public async deleteFeedbackRecord(recordId: string): Promise<FeedbackRecordItem[]> {
+    const trimmed: string = recordId.trim();
+    if (trimmed.length === 0 || this.pref === null) {
+      return await this.getFeedbackRecords();
+    }
+    let latest: FeedbackRecordItem[] = [];
+    const task: Promise<void> = this.feedbackQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      const val: preferences.ValueType = await this.pref.get(KEY_FEEDBACK_HISTORY, '');
+      const current: FeedbackRecordItem[] = this.parseFeedbackRecords(typeof val === 'string' ? val : '');
+      const next: FeedbackRecordItem[] = [];
+      for (let i: number = 0; i < current.length; i++) {
+        if (current[i].id !== trimmed) {
+          next.push(current[i]);
+        }
+      }
+      await this.saveFeedbackRecords(next);
+      latest = next;
+    });
+    this.feedbackQueue = task.catch(() => {});
+    await task;
+    return latest;
   }
 }

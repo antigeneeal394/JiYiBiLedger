@@ -9,6 +9,7 @@ import { DateUtils } from '../common/utils/DateUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from '../components/AppIcon';
+import { AppUpdateModal } from '../components/AppUpdateModal';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
 import {
@@ -16,6 +17,7 @@ import {
   CurrencyPickerModal,
   getCurrencyDisplayText
 } from '../components/CurrencyPickerModal';
+import { FeedbackSheet } from '../components/FeedbackSheet';
 import {
   PRIVACY_TAB_ABOUT,
   PRIVACY_TAB_POLICY,
@@ -31,7 +33,7 @@ import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、货币符号选择、生物识别应用锁、JSON 备份恢复、CSV 导入导出、隐私合规与关于
+ * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、货币符号选择、生物识别应用锁、JSON 备份恢复、CSV 导入导出、检查更新、问题反馈与隐私合规
  */
 @Component
 export struct ProfileView {
@@ -59,7 +61,9 @@ export struct ProfileView {
   @State showRecurringSheet: boolean = false;
   @State showThemeSheet: boolean = false;
   @State showPrivacySheet: boolean = false;
+  @State showFeedbackSheet: boolean = false;
   @State showCurrencyModal: boolean = false;
+  @State showUpdateModal: boolean = false;
   @State privacyInitialTab: number = PRIVACY_TAB_POLICY;
   @State isBusy: boolean = false;
   @State lockSwitchOn: boolean = false;
@@ -87,6 +91,9 @@ export struct ProfileView {
   onActiveTabChange(): void {
     if (!this.isActiveTab && this.showCurrencyModal) {
       this.showCurrencyModal = false;
+    }
+    if (!this.isActiveTab && this.showUpdateModal) {
+      this.showUpdateModal = false;
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadOverview();
@@ -400,6 +407,15 @@ export struct ProfileView {
     })
   }
 
+  @Builder
+  private buildFeedbackSheetContent() {
+    FeedbackSheet({
+      onDismiss: () => {
+        this.showFeedbackSheet = false;
+      }
+    })
+  }
+
   private openPrivacySheet(tab: number): void {
     this.privacyInitialTab = tab;
     this.showPrivacySheet = true;
@@ -623,6 +639,7 @@ export struct ProfileView {
               subtitle: '点击选择常用币种符号，实时同步全应用与卡片',
               trailingText: getCurrencyDisplayText(this.currencySymbol),
               onTap: () => {
+                this.showUpdateModal = false;
                 this.showCurrencyModal = true;
               }
             })
@@ -782,8 +799,33 @@ export struct ProfileView {
           .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
 
-          // 隐私合规与关于卡片（满足华为应用市场正式上架常驻查阅与撤回同意要求）
+          // 支持、更新与隐私合规卡片（含检查更新、问题反馈及华为应用市场隐私常驻查阅与撤回同意）
           Column() {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_UPDATE,
+              accentColor: '#12B896',
+              title: '检查更新',
+              subtitle: '通过华为应用市场检测新版本并查阅版本更新日志',
+              trailingText: `v${AppConstants.APP_VERSION}`,
+              onTap: () => {
+                this.showCurrencyModal = false;
+                this.showUpdateModal = true;
+              }
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            ProfileMenuRow({
+              icon: IconRegistry.UI_FEEDBACK,
+              accentColor: '#3B9EFF',
+              title: '问题反馈',
+              subtitle: '提交异常反馈与功能建议，支持脱敏诊断与本地历史记录',
+              trailingText: '',
+              onTap: () => {
+                this.showFeedbackSheet = true;
+              }
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
             ProfileMenuRow({
               icon: IconRegistry.UI_SHIELD,
               accentColor: this.themePrimary,
@@ -801,7 +843,7 @@ export struct ProfileView {
               accentColor: '#6F8598',
               title: '权限清单与关于应用',
               subtitle: '透明权限用途说明、开源致谢与版本合规信息',
-              trailingText: `v${AppConstants.APP_VERSION}`,
+              trailingText: '合规说明',
               onTap: () => {
                 this.openPrivacySheet(PRIVACY_TAB_ABOUT);
               }
@@ -881,8 +923,24 @@ export struct ProfileView {
         })
           .zIndex(100)
       }
+
+      // 检查更新与版本日志居中弹窗（StoreKit + 更新日志，zIndex(100) 顶层居中）
+      if (this.showUpdateModal) {
+        AppUpdateModal({
+          onCancel: () => {
+            this.showUpdateModal = false;
+          }
+        })
+          .zIndex(100)
+      }
     }
     .width('100%')
     .height('100%')
+    .bindSheet($$this.showFeedbackSheet, this.buildFeedbackSheetContent(), {
+      height: SheetSize.LARGE,
+      showClose: false,
+      dragBar: true,
+      backgroundColor: $r('app.color.bg_card')
+    })
   }
 }

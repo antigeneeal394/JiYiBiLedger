@@ -1,0 +1,207 @@
+import { common, OpenLinkOptions } from '@kit.AbilityKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
+import { updateManager } from '@kit.StoreKit';
+import { AppConstants } from '../constants/AppConstants';
+import { Logger } from './Logger';
+
+/**
+ * 应用更新检测状态
+ */
+export enum UpdateCheckStatus {
+  IDLE = 'idle',
+  CHECKING = 'checking',
+  AVAILABLE = 'available',
+  UP_TO_DATE = 'up_to_date',
+  NETWORK_ERROR = 'network_error',
+  UNAVAILABLE = 'unavailable'
+}
+
+/**
+ * 应用更新检测结果
+ */
+export interface AppUpdateCheckResult {
+  status: UpdateCheckStatus;
+  message: string;
+  detail: string;
+  errorCode: number;
+}
+
+/**
+ * 版本更新日志条目
+ */
+export interface ReleaseNoteItem {
+  version: string;
+  date: string;
+  tag: string;
+  highlights: string[];
+}
+
+export const APP_CHANGELOG: ReleaseNoteItem[] = [
+  {
+    version: 'v1.2.0',
+    date: '2026-12-16',
+    tag: '当前版本',
+    highlights: [
+      '新增「检查更新」（华为应用市场 StoreKit 检测 + 更新日志）与「问题反馈」（脱敏诊断 + 离线历史留存）',
+      '升级年轻化「薄荷马卡龙」应用图标与视觉体系，支持 6 套主题配色及随时间/系统自动深浅切换',
+      '优化分类、账户图标全展示固定网格与卡片式货币选择器，去除横向滚动与滚轮操作',
+      '新增华为应用市场离线隐私合规弹窗、常驻隐私协议查阅及一键撤回同意能力'
+    ]
+  },
+  {
+    version: 'v1.1.0',
+    date: '2026-11-28',
+    tag: '功能升级',
+    highlights: [
+      '新增 5 款 HarmonyOS 桌面服务卡片（预算、高频快捷记账、净资产、月度统计、账单热力日历）',
+      '新增周期固定账单、月度/年度同比对比统计及账单热力日历视图',
+      '支持自定义收支分类增删改与关联记录迁移、分类专属历史备注记忆'
+    ]
+  },
+  {
+    version: 'v1.0.0',
+    date: '2026-10-15',
+    tag: '首发版本',
+    highlights: [
+      '基于 HarmonyOS NEXT Stage 模型与本地 RelationalStore 打造的纯离线个人记账本',
+      '支持支出/收入/转账、多账户资产总览、月度预算、JSON 全量备份恢复与微信/支付宝 CSV 导入导出',
+      '内置生物识别隐私应用锁与金额隐私隐藏模式，零联网权限守护数据安全'
+    ]
+  }
+];
+
+/**
+ * 应用更新检测与外链/剪贴板工具（基于 HarmonyOS 官方 @kit.StoreKit 与 @kit.BasicServicesKit）
+ * - 通过华为应用市场系统服务检测新版本，应用自身无需申请 ohos.permission.INTERNET 权限
+ * - 唤起应用市场弹窗或外部浏览器前自动设置 KEY_SUPPRESS_NEXT_LOCK，避免返回时误触应用锁
+ */
+export class AppUpdateHelper {
+  public static async checkForUpdate(context: common.UIAbilityContext | undefined): Promise<AppUpdateCheckResult> {
+    if (context === undefined) {
+      return {
+        status: UpdateCheckStatus.UNAVAILABLE,
+        message: '暂未获取到应用环境',
+        detail: '无法初始化华为应用市场检测，您可以前往版本发布页手动查看最新版本。',
+        errorCode: 401
+      };
+    }
+
+    try {
+      const checkResult: updateManager.CheckUpdateResult = await updateManager.checkAppUpdate(context);
+      if (checkResult.updateAvailable === updateManager.UpdateAvailableCode.LATER_VERSION_EXIST) {
+        Logger.info('AppUpdateHelper', 'StoreKit checkAppUpdate: later version exists');
+        return {
+          status: UpdateCheckStatus.AVAILABLE,
+          message: '发现新版本可升级',
+          detail: '华为应用市场已检测到更新版本，建议立即升级以获得最新功能与体验优化。',
+          errorCode: 0
+        };
+      }
+      Logger.info('AppUpdateHelper', 'StoreKit checkAppUpdate: already up to date');
+      return {
+        status: UpdateCheckStatus.UP_TO_DATE,
+        message: '当前已是最新版本',
+        detail: `正在运行 ${AppConstants.APP_NAME} v${AppConstants.APP_VERSION}（Build ${AppConstants.APP_VERSION_CODE}），暂无需更新。`,
+        errorCode: 0
+      };
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      const code: number = typeof error.code === 'number' ? error.code : -1;
+      Logger.warn('AppUpdateHelper', `checkAppUpdate failed: code=${code}, msg=${error.message}`);
+
+      if (code === 1009400003) {
+        return {
+          status: UpdateCheckStatus.NETWORK_ERROR,
+          message: '网络连接异常',
+          detail: '当前设备网络不可用或应用市场服务连接超时，请检查网络后重新检测。',
+          errorCode: code
+        };
+      }
+      if (code === 1009400006) {
+        return {
+          status: UpdateCheckStatus.NETWORK_ERROR,
+          message: '检测过于频繁',
+          detail: '华为应用市场更新检测已触发短时频率保护，请稍候片刻再试。',
+          errorCode: code
+        };
+      }
+      if (code === 1009400005) {
+        return {
+          status: UpdateCheckStatus.UNAVAILABLE,
+          message: '请先同意应用市场服务协议',
+          detail: '请先在手机中打开「华为应用市场」并同意服务协议，随后返回此处重新检测。',
+          errorCode: code
+        };
+      }
+      if (code === 1009400004) {
+        return {
+          status: UpdateCheckStatus.UNAVAILABLE,
+          message: '请保持应用位于前台',
+          detail: '请在应用处于前台显示状态时点击重新检测。',
+          errorCode: code
+        };
+      }
+
+      return {
+        status: UpdateCheckStatus.UNAVAILABLE,
+        message: '本地测试版或应用市场暂不可用',
+        detail: '当前设备（如模拟器或本地调试安装包）未关联线上华为应用市场版本，您可点击下方前往发布页手动查看新版本。',
+        errorCode: code
+      };
+    }
+  }
+
+  public static async showStoreUpdateDialog(context: common.UIAbilityContext | undefined): Promise<boolean> {
+    if (context === undefined) {
+      return false;
+    }
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    try {
+      const resultCode: updateManager.ShowUpdateResultCode = await updateManager.showUpdateDialog(context);
+      const ok: boolean = resultCode === updateManager.ShowUpdateResultCode.SHOW_DIALOG_SUCCESS;
+      Logger.info('AppUpdateHelper', `showUpdateDialog result=${resultCode}, ok=${ok}`);
+      return ok;
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('AppUpdateHelper', `showUpdateDialog failed: code=${error.code}, msg=${error.message}`);
+      return false;
+    }
+  }
+
+  public static async openExternalUrl(context: common.UIAbilityContext | undefined, url: string): Promise<boolean> {
+    const target: string = url.trim();
+    if (context === undefined || target.length === 0) {
+      return false;
+    }
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    try {
+      const options: OpenLinkOptions = {
+        appLinkingOnly: false
+      };
+      await context.openLink(target, options);
+      Logger.info('AppUpdateHelper', `Opened external link successfully`);
+      return true;
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('AppUpdateHelper', `openExternalUrl failed: code=${error.code}, msg=${error.message}`);
+      return false;
+    }
+  }
+
+  public static async copyTextToClipboard(text: string): Promise<boolean> {
+    if (text.length === 0) {
+      return false;
+    }
+    try {
+      const pasteData: pasteboard.PasteData = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      const sysPasteboard: pasteboard.SystemPasteboard = pasteboard.getSystemPasteboard();
+      await sysPasteboard.setData(pasteData);
+      Logger.info('AppUpdateHelper', `Copied ${text.length} chars to system pasteboard`);
+      return true;
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('AppUpdateHelper', `copyTextToClipboard failed: code=${error.code}, msg=${error.message}`);
+      return false;
+    }
+  }
+}

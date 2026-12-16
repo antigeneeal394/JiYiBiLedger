@@ -4,12 +4,14 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
 import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
+import { ExchangeRateManager } from '../common/utils/ExchangeRateManager';
 import { FeedbackRecordItem } from '../common/utils/FeedbackHelper';
 import { Logger } from '../common/utils/Logger';
 
 const PREFS_NAME: string = 'jiyibi_ledger_prefs';
 const KEY_HIDE_AMOUNT: string = 'hide_amount';
 const KEY_CURRENCY_SYMBOL: string = 'currency_symbol';
+const KEY_EXCHANGE_RATES_PREF: string = 'custom_exchange_rates_json';
 const KEY_DEFAULT_ACCOUNT_ID: string = 'default_account_id';
 const KEY_DEMO_SEEDED: string = 'demo_seeded';
 const KEY_APP_LOCK_PREF: string = 'app_lock_enabled';
@@ -35,6 +37,7 @@ export class PreferencesManager {
   private formIdsQueue: Promise<void> = Promise.resolve();
   private noteHistoryQueue: Promise<void> = Promise.resolve();
   private feedbackQueue: Promise<void> = Promise.resolve();
+  private exchangeRateQueue: Promise<void> = Promise.resolve();
 
   private constructor() {}
 
@@ -51,6 +54,7 @@ export class PreferencesManager {
       const privacyAgreed: boolean = await this.getPrivacyAgreed();
       const hideAmount: boolean = await this.getHideAmount();
       const currencySymbol: string = await this.getCurrencySymbol();
+      const exchangeRatesJson: string = await this.getCustomExchangeRatesJson();
       const appLockEnabled: boolean = await this.getAppLockEnabled();
       const themePalette: string = await this.getThemePalette();
       const appearanceMode: string = await this.getAppearanceMode();
@@ -59,6 +63,7 @@ export class PreferencesManager {
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, hideAmount);
       AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
+      AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, exchangeRatesJson);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
       ThemeRuntimeHelper.applyTheme(context, themePalette, appearanceMode, systemIsDark);
       Logger.info('PreferencesManager', 'Preferences initialized');
@@ -608,5 +613,59 @@ export class PreferencesManager {
     this.feedbackQueue = task.catch(() => {});
     await task;
     return latest;
+  }
+
+  /**
+   * 获取自定义离线参考汇率 JSON（空串表示全部使用内置参考汇率）
+   */
+  public async getCustomExchangeRatesJson(): Promise<string> {
+    if (this.pref === null) {
+      return '';
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_EXCHANGE_RATES_PREF, '');
+    return typeof val === 'string' ? val : '';
+  }
+
+  /**
+   * 修改并持久化单个外币对人民币（CNY）的单位汇率，并实时同步 AppStorage
+   */
+  public async setCustomExchangeRate(code: string, rateToCny: number): Promise<string> {
+    const upper: string = code.trim().toUpperCase();
+    if (upper === 'CNY' || !ExchangeRateManager.isValidRate(rateToCny)) {
+      return AppStorage.get<string>(AppConstants.KEY_EXCHANGE_RATES_JSON) ?? '';
+    }
+    let latestJson: string = '';
+    const task: Promise<void> = this.exchangeRateQueue.then(async () => {
+      const currentRaw: string = this.pref !== null
+        ? await this.getCustomExchangeRatesJson()
+        : (AppStorage.get<string>(AppConstants.KEY_EXCHANGE_RATES_JSON) ?? '');
+      const map: Map<string, number> = ExchangeRateManager.parseCustomRatesJson(currentRaw);
+      map.set(upper, rateToCny);
+      latestJson = ExchangeRateManager.serializeCustomRates(map);
+      AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, latestJson);
+      if (this.pref !== null) {
+        await this.pref.put(KEY_EXCHANGE_RATES_PREF, latestJson);
+        await this.pref.flush();
+      }
+    });
+    this.exchangeRateQueue = task.catch(() => {});
+    await task;
+    return latestJson;
+  }
+
+  /**
+   * 一键恢复全部币种为内置默认参考汇率
+   */
+  public async resetCustomExchangeRates(): Promise<string> {
+    const task: Promise<void> = this.exchangeRateQueue.then(async () => {
+      AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, '');
+      if (this.pref !== null) {
+        await this.pref.put(KEY_EXCHANGE_RATES_PREF, '');
+        await this.pref.flush();
+      }
+    });
+    this.exchangeRateQueue = task.catch(() => {});
+    await task;
+    return '';
   }
 }

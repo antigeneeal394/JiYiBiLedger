@@ -2,6 +2,12 @@ import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { CalculatorUtils } from '../common/utils/CalculatorUtils';
 import { DateUtils } from '../common/utils/DateUtils';
+import {
+  CURRENCY_OPTIONS,
+  CurrencyOptionMeta,
+  ExchangeRateManager
+} from '../common/utils/ExchangeRateManager';
+import { FormatUtils } from '../common/utils/FormatUtils';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
@@ -13,9 +19,14 @@ import { AppIcon } from './AppIcon';
 import { CategoryManageSheet } from './CategoryManageSheet';
 import { DateTimeGridPickerModal } from './DateTimeGridPickerModal';
 
+const QUICK_CURRENCY_ROWS: number[][] = [
+  [0, 1, 2, 3],
+  [4, 5, 6, 7]
+];
+
 /**
  * 快速记账 / 编辑账单半模态内容组件
- * 支持支出/收入/转账切换、分类网格（含快捷管理）、账户选择、合并式非滚轮日期时间点选、备注与内置加减计算器键盘
+ * 支持支出/收入/转账切换、分类网格（含快捷管理）、账户选择、外币按汇率自动折算、合并式非滚轮日期时间点选、备注与内置加减计算器键盘
  */
 @Component
 export struct QuickRecordSheet {
@@ -26,11 +37,14 @@ export struct QuickRecordSheet {
   onSaved: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_EXCHANGE_RATES_JSON) customRatesJson: string = '';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   @State currentType: TransactionType = TransactionType.EXPENSE;
   @State amountExpr: string = '0';
+  @State inputCurrencyCode: string = 'CNY';
+  @State showInputCurrencyPicker: boolean = false;
   @State selectedCategoryId: number = 0;
   @State selectedAccountId: number = 0;
   @State selectedToAccountId: number = 0;
@@ -50,6 +64,7 @@ export struct QuickRecordSheet {
   private lastPickedChipNote: string = '';
 
   aboutToAppear(): void {
+    this.inputCurrencyCode = ExchangeRateManager.getBySymbol(this.currencySymbol).code;
     this.loadInitialData();
   }
 
@@ -312,13 +327,53 @@ export struct QuickRecordSheet {
     this.amountExpr = CalculatorUtils.appendKey(this.amountExpr, key);
   }
 
+  private getBaseCurrencyMeta(): CurrencyOptionMeta {
+    return ExchangeRateManager.getBySymbol(this.currencySymbol);
+  }
+
+  private getInputCurrencyMeta(): CurrencyOptionMeta {
+    return ExchangeRateManager.getByCode(this.inputCurrencyCode);
+  }
+
+  private isUsingForeignCurrency(): boolean {
+    return this.getInputCurrencyMeta().code !== this.getBaseCurrencyMeta().code;
+  }
+
+  private getConvertedBaseAmount(rawAmount: number): number {
+    if (!this.isUsingForeignCurrency()) {
+      return rawAmount;
+    }
+    const customRates: Map<string, number> = ExchangeRateManager.parseCustomRatesJson(this.customRatesJson);
+    return ExchangeRateManager.convertAmount(
+      rawAmount,
+      this.getInputCurrencyMeta().code,
+      this.getBaseCurrencyMeta().code,
+      customRates
+    );
+  }
+
+  private getForeignPreviewText(): string {
+    const inputMeta: CurrencyOptionMeta = this.getInputCurrencyMeta();
+    const baseMeta: CurrencyOptionMeta = this.getBaseCurrencyMeta();
+    const customRates: Map<string, number> = ExchangeRateManager.parseCustomRatesJson(this.customRatesJson);
+    const rateHint: string = ExchangeRateManager.formatCardRateHint(inputMeta, baseMeta.code, customRates);
+    const raw: number = CalculatorUtils.evaluate(this.amountExpr);
+    if (raw > 0) {
+      const converted: number = this.getConvertedBaseAmount(raw);
+      return `${rateHint} · 折合 ${FormatUtils.formatCurrency(converted, baseMeta.symbol, false)}`;
+    }
+    return `外币入账（${rateHint}），保存自动折算为${baseMeta.name}`;
+  }
+
   private openDateTimePicker(): void {
+    this.showInputCurrencyPicker = false;
     this.showCategoryManager = false;
     this.showNoteHistoryModal = false;
     this.showDateTimePicker = true;
   }
 
   private openNoteHistoryModal(): void {
+    this.showInputCurrencyPicker = false;
     this.showCategoryManager = false;
     this.showDateTimePicker = false;
     this.showNoteHistoryModal = true;
@@ -332,9 +387,15 @@ export struct QuickRecordSheet {
       }
     }
 
-    const amount: number = CalculatorUtils.evaluate(this.amountExpr);
-    if (amount <= 0) {
+    const rawAmount: number = CalculatorUtils.evaluate(this.amountExpr);
+    if (rawAmount <= 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请输入大于 0 的金额', duration: 1800 });
+      return;
+    }
+    const usingForeign: boolean = this.isUsingForeignCurrency();
+    const finalAmount: number = this.getConvertedBaseAmount(rawAmount);
+    if (finalAmount <= 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '折算后金额过小，请检查输入或汇率', duration: 1800 });
       return;
     }
     if (this.selectedAccountId <= 0) {
@@ -359,18 +420,21 @@ export struct QuickRecordSheet {
       const tx: TransactionItem = new TransactionItem();
       tx.id = this.editingTransaction !== null ? this.editingTransaction.id : 0;
       tx.transactionType = this.currentType;
-      tx.amount = amount;
+      tx.amount = finalAmount;
       tx.categoryId = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
       tx.accountId = this.selectedAccountId;
       tx.toAccountId = this.currentType === TransactionType.TRANSFER ? this.selectedToAccountId : 0;
-      tx.note = this.noteText.trim();
+      const userTypedNote: string = this.noteText.trim();
+      tx.note = usingForeign
+        ? ExchangeRateManager.appendForeignAmountToNote(userTypedNote, rawAmount, this.getInputCurrencyMeta())
+        : userTypedNote;
       tx.occurredAt = this.occurredAt;
 
       await this.repo.saveTransaction(tx);
-      if (tx.note.length > 0) {
+      if (userTypedNote.length > 0) {
         this.categoryNotesMap = await PreferencesManager.getInstance().recordUserCategoryNote(
           tx.categoryId,
-          tx.note,
+          userTypedNote,
           10
         );
       }
@@ -388,8 +452,12 @@ export struct QuickRecordSheet {
         });
       } else {
         this.getUIContext().getPromptAction().showToast({
-          message: this.editingTransaction !== null ? '账单已更新' : '已记一笔',
-          duration: 1500
+          message: this.editingTransaction !== null
+            ? '账单已更新'
+            : (usingForeign
+              ? `已按汇率折算入账 ${FormatUtils.formatCurrency(finalAmount, this.currencySymbol, false)}`
+              : '已记一笔'),
+          duration: 1700
         });
         this.onDismiss();
       }
@@ -469,25 +537,115 @@ export struct QuickRecordSheet {
       .alignItems(VerticalAlign.Center)
       .padding({ left: 16, right: 16, top: 10, bottom: 8 })
 
-      // 金额显示条
-      Row() {
-        Text(this.currencySymbol)
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.getAccentColor())
-          .margin({ right: 6 })
+      // 金额显示条（左侧币种胶囊支持一键切换外币并按离线汇率实时折算）
+      Column({ space: 6 }) {
+        Row() {
+          Row({ space: 3 }) {
+            Text(this.getInputCurrencyMeta().symbol)
+              .fontSize(this.getInputCurrencyMeta().symbol.length >= 3 ? 16 : 20)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.isUsingForeignCurrency() ? this.themePrimary : this.getAccentColor())
+            AppIcon({
+              icon: IconRegistry.UI_ARROW_DOWN,
+              iconSize: 12,
+              tintColor: this.isUsingForeignCurrency() ? this.themePrimary : $r('app.color.text_tertiary')
+            })
+          }
+          .height(32)
+          .padding({ left: 9, right: 7 })
+          .borderRadius(10)
+          .backgroundColor(this.isUsingForeignCurrency() ? this.themePrimarySoft : $r('app.color.bg_input'))
+          .alignItems(VerticalAlign.Center)
+          .margin({ right: 8 })
+          .onClick(() => {
+            this.showInputCurrencyPicker = !this.showInputCurrencyPicker;
+          })
 
-        Text(this.amountExpr)
-          .fontSize(32)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.getAccentColor())
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
-          .textAlign(TextAlign.End)
+          Text(this.amountExpr)
+            .fontSize(32)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.getAccentColor())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+            .textAlign(TextAlign.End)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+
+        // 外币输入实时汇率折算条
+        if (this.isUsingForeignCurrency()) {
+          Row({ space: 8 }) {
+            Text(this.getForeignPreviewText())
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.themePrimary)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+            Text('切回主币种')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .borderRadius(7)
+              .backgroundColor($r('app.color.bg_card'))
+              .onClick(() => {
+                this.inputCurrencyCode = this.getBaseCurrencyMeta().code;
+                this.showInputCurrencyPicker = false;
+              })
+          }
+          .width('100%')
+          .padding({ left: 10, right: 8, top: 5, bottom: 5 })
+          .borderRadius(9)
+          .backgroundColor(this.themePrimarySoft)
+          .alignItems(VerticalAlign.Center)
+        }
+
+        // 内联 4×2 币种快选格（无横向滚动，点选即切外币按汇率折算）
+        if (this.showInputCurrencyPicker) {
+          Column({ space: 6 }) {
+            ForEach(QUICK_CURRENCY_ROWS, (rowIndices: number[], rIdx: number) => {
+              Row({ space: 6 }) {
+                ForEach(rowIndices, (optIdx: number) => {
+                  Text(`${CURRENCY_OPTIONS[optIdx].symbol} ${CURRENCY_OPTIONS[optIdx].name}`)
+                    .layoutWeight(1)
+                    .height(30)
+                    .textAlign(TextAlign.Center)
+                    .fontSize(11)
+                    .fontWeight(
+                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code ? FontWeight.Bold : FontWeight.Medium
+                    )
+                    .fontColor(
+                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code
+                        ? Color.White
+                        : $r('app.color.text_primary')
+                    )
+                    .borderRadius(8)
+                    .backgroundColor(
+                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code
+                        ? this.themePrimary
+                        : $r('app.color.bg_input')
+                    )
+                    .maxLines(1)
+                    .onClick(() => {
+                      this.inputCurrencyCode = CURRENCY_OPTIONS[optIdx].code;
+                      this.showInputCurrencyPicker = false;
+                    })
+                }, (optIdx: number) =>
+                  `qcur_${optIdx}_${this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code}_${this.themePrimary}`
+                )
+              }
+              .width('100%')
+            }, (_row: number[], rIdx: number) => `qcur_row_${rIdx}_${this.inputCurrencyCode}_${this.themePrimary}`)
+          }
+          .width('100%')
+          .padding({ top: 4, bottom: 2 })
+        }
       }
       .width('100%')
-      .padding({ left: 20, right: 20, top: 6, bottom: 8 })
+      .padding({ left: 16, right: 20, top: 6, bottom: 8 })
       .backgroundColor($r('app.color.bg_card'))
 
       Divider().color($r('app.color.divider')).strokeWidth(0.5)

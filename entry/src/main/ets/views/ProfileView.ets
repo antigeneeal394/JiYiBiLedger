@@ -635,8 +635,8 @@ export struct ProfileView {
             ProfileMenuRow({
               icon: IconRegistry.UI_CURRENCY,
               accentColor: '#12B896',
-              title: '默认货币符号',
-              subtitle: '点击选择常用币种符号，实时同步全应用与卡片',
+              title: '默认币种与汇率',
+              subtitle: '切换默认币种、自定义离线汇率与即时换算',
               trailingText: getCurrencyDisplayText(this.currencySymbol),
               onTap: () => {
                 this.showUpdateModal = false;

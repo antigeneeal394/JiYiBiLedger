@@ -13,6 +13,7 @@ export class AppConstants {
   public static readonly KEY_BOTTOM_AVOID_PX: string = 'bottomAvoidAreaPx';
   public static readonly KEY_HIDE_AMOUNT: string = 'hideAmountEnabled';
   public static readonly KEY_CURRENCY_SYMBOL: string = 'currencySymbol';
+  public static readonly KEY_EXCHANGE_RATES_JSON: string = 'customExchangeRatesJson';
   public static readonly KEY_DB_READY: string = 'rdbInitialized';
   public static readonly KEY_APP_LOCK_ENABLED: string = 'appLockEnabled';
   public static readonly KEY_APP_LOCKED: string = 'appLocked';

@@ -10,7 +10,7 @@ const CMP_FRAME_MS: number = 16;
 @Component
 export struct ComparisonBarChartCanvas {
   @Prop @Watch('scheduleRedraw') points: ComparisonBarPoint[] = [];
-  @Prop @Watch('scheduleRedraw') currentColor: string = '#E5484D';
+  @Prop @Watch('scheduleRedraw') currentColor: string = '#F25C69';
   @Prop @Watch('scheduleRedraw') compareColor: string = '#94A3B8';
   @Prop @Watch('scheduleRedraw') hideAmount: boolean = false;
 

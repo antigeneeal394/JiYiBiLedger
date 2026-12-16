@@ -15,7 +15,7 @@ export struct TransactionDetailSheet {
   onDelete: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
 
   private getAmountPrefix(): string {
     if (this.transaction.transactionType === TransactionType.EXPENSE) {

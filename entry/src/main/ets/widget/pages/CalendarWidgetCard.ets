@@ -79,8 +79,8 @@ struct CalendarWidgetCard {
   @LocalStorageProp('monthExpenseText') monthExpenseText: string = '¥0.00';
   @LocalStorageProp('monthIncomeText') monthIncomeText: string = '¥0.00';
   @LocalStorageProp('todayExpenseText') todayExpenseText: string = '¥0.00';
-  @LocalStorageProp('themePrimary') themePrimary: string = '#0F9D7A';
-  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E6F6F1';
+  @LocalStorageProp('themePrimary') themePrimary: string = '#12B896';
+  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E4FAF4';
   @LocalStorageProp('isLarge') isLarge: boolean = true;
 
   private openCalendarView(dateKey: string): void {

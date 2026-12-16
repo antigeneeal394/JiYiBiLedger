@@ -5,7 +5,7 @@ export class CategoryStatItem {
   public categoryId: number = 0;
   public categoryName: string = '';
   public categoryIcon: string = 'ic_cat_bill';
-  public categoryColor: string = '#0F9D7A';
+  public categoryColor: string = '#12B896';
   public totalAmount: number = 0;
   public ratio: number = 0;
   public count: number = 0;
@@ -53,7 +53,7 @@ export class CategoryComparisonItem {
   public categoryId: number = 0;
   public categoryName: string = '';
   public categoryIcon: string = 'ic_cat_bill';
-  public categoryColor: string = '#0F9D7A';
+  public categoryColor: string = '#12B896';
   public currentAmount: number = 0;
   public compareAmount: number = 0;
   public diffAmount: number = 0;

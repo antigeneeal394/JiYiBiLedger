@@ -18,8 +18,8 @@ export struct CategoryManageSheet {
   @Prop initialType: TransactionType = TransactionType.EXPENSE;
   onDismiss: () => void = () => {};
 
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   @State activeType: TransactionType = TransactionType.EXPENSE;
   @State categories: CategoryItem[] = [];
@@ -29,7 +29,7 @@ export struct CategoryManageSheet {
   @State editingCategory: CategoryItem | null = null;
   @State inputName: string = '';
   @State selectedIcon: string = 'ic_cat_star';
-  @State selectedColor: string = '#0F9D7A';
+  @State selectedColor: string = '#12B896';
   @State isSubmitting: boolean = false;
 
   // 删除确认 & 记录迁移弹窗状态
@@ -83,7 +83,7 @@ export struct CategoryManageSheet {
     this.editingCategory = null;
     this.inputName = '';
     this.selectedIcon = this.activeType === TransactionType.INCOME ? 'ic_cat_salary' : 'ic_cat_star';
-    this.selectedColor = '#0F9D7A';
+    this.selectedColor = '#12B896';
   }
 
   private closeMigrateModal(): void {
@@ -249,7 +249,7 @@ export struct CategoryManageSheet {
           },
           secondaryButton: {
             value: '删除',
-            fontColor: '#E5484D',
+            fontColor: '#F25C69',
             action: () => {
               this.executeDeleteCategory(cat, 0);
             }

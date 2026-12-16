@@ -39,8 +39,8 @@ export struct DateTimeGridPickerModal {
   onConfirm: (timestamp: number) => void = () => {};
   onCancel: () => void = () => {};
 
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   @State selectedYear: number = new Date().getFullYear();
   @State selectedMonth: number = new Date().getMonth() + 1;

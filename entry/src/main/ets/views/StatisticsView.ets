@@ -38,8 +38,8 @@ export struct StatisticsView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   // 主模式：0 月度 / 1 年度 / 2 对比
   @State viewMode: number = VIEW_MODE_MONTH;
@@ -924,7 +924,7 @@ export struct StatisticsView {
                       Circle()
                         .width(8)
                         .height(8)
-                        .fill(this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A')
+                        .fill(this.activeType === TransactionType.EXPENSE ? '#F25C69' : '#12B896')
                       Text(this.comparison.currentLabel)
                         .fontSize(10)
                         .fontColor($r('app.color.text_secondary'))
@@ -946,7 +946,7 @@ export struct StatisticsView {
 
                 ComparisonBarChartCanvas({
                   points: this.comparison.barPoints,
-                  currentColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#0F9D7A',
+                  currentColor: this.activeType === TransactionType.EXPENSE ? '#F25C69' : '#12B896',
                   compareColor: '#94A3B8',
                   hideAmount: this.hideAmount
                 })
@@ -1300,8 +1300,8 @@ export struct StatisticsView {
 
                 TrendBarChartCanvas({
                   points: this.stats.trendPoints,
-                  barColor: this.activeType === TransactionType.EXPENSE ? this.themePrimary : '#2563EB',
-                  highlightColor: this.activeType === TransactionType.EXPENSE ? '#E5484D' : '#16A34A',
+                  barColor: this.activeType === TransactionType.EXPENSE ? this.themePrimary : '#3B9EFF',
+                  highlightColor: this.activeType === TransactionType.EXPENSE ? '#F25C69' : '#10B981',
                   hideAmount: this.hideAmount
                 })
               }

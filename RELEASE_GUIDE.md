@@ -59,7 +59,7 @@
 
 1. **软件包管理**：上传 `JiYiBiLedger-default-signed.app`，等待系统校验签名与包名通过。
 2. **应用信息与视觉素材**：
-   - **应用图标**：直接上传工程内现成的 `AppScope/resources/base/media/foreground.png` 或合成后的 `1024×1024`（或按页面提示 `512×512`）无圆角白底/绿底 PNG 图标。
+   - **应用图标**：仓库已内置现成的方案 D（薄荷马卡龙 3D 记账本）华为应用市场高清直传图标，直接上传 `docs/app_icon_512.png`（`512×512`）或 `docs/app_icon_1024.png`（`1024×1024`，无圆角纯平铺 PNG，由应用市场自动裁切圆角）。应用内桌面分层图标与启动页图标亦已同步更新至 `AppScope/resources/base/media/foreground.png` / `background.png` 与 `entry/src/main/resources/base/media/startIcon.png`。
    - **应用截图**：准备 3~5 张真机/模拟器手机端竖屏截图（推荐展示：明细首页+动态配色、统计双期对比图表、多账户净资产、记账面板、外观换肤页）。
    - **分类**：财务 / 记账工具。
    - **一句话简介**：纯本地离线、无广告的 HarmonyOS NEXT 极简记账本，支持多账户、预算、周期账单、统计对比、动态随时间换肤与 5 款桌面卡片。

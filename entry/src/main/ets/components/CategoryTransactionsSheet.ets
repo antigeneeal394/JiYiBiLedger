@@ -62,7 +62,7 @@ export struct CategoryTransactionsSheet {
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E5484D',
+        fontColor: '#F25C69',
         action: () => {
           this.repo.deleteTransaction(tx.id).then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });

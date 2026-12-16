@@ -33,11 +33,11 @@ export struct LedgerHomeView {
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_OPEN_CALENDAR_TRIGGER) @Watch('onOpenCalendarTriggerChange') openCalendarTrigger: number = 0;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
@@ -231,7 +231,7 @@ export struct LedgerHomeView {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E5484D',
+        fontColor: '#F25C69',
         action: () => {
           this.showDetailSheet = false;
           this.repo.deleteTransaction(tx.id).then(() => {
@@ -376,11 +376,24 @@ export struct LedgerHomeView {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-      // 固定顶部导航栏：品牌标题、隐私掩码与年月宫格选择器（显式 zIndex 置顶，避免弹性回弹穿透）
+      // 固定顶部导航栏：方案 D 立体徽标 + 品牌标题、隐私掩码与年月宫格选择器（显式 zIndex 置顶，避免弹性回弹穿透）
       Row() {
         Row({ space: 8 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Column()
+              .width(28)
+              .height(28)
+              .borderRadius(9)
+              .backgroundColor('#30FFFFFF')
+              .border({ width: 1, color: '#4DFFFFFF' })
+            Image($r('app.media.brand_mascot'))
+              .width(22)
+              .height(22)
+              .objectFit(ImageFit.Contain)
+          }
+
           Text(AppConstants.APP_NAME)
-            .fontSize(20)
+            .fontSize(19)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
           Row() {
@@ -390,7 +403,7 @@ export struct LedgerHomeView {
               tintColor: '#E4FFFFFF'
             })
           }
-          .padding({ left: 4, right: 4, top: 2, bottom: 2 })
+          .padding({ left: 3, right: 3, top: 2, bottom: 2 })
           .onClick(() => this.toggleHideAmount())
         }
         .alignItems(VerticalAlign.Center)
@@ -403,7 +416,7 @@ export struct LedgerHomeView {
               .fontColor(Color.White)
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .borderRadius(12)
-              .backgroundColor('#30FFFFFF')
+              .backgroundColor('#34FFFFFF')
               .onClick(() => this.jumpToCurrentMonth())
           }
 
@@ -412,7 +425,7 @@ export struct LedgerHomeView {
               AppIcon({
                 icon: IconRegistry.UI_ARROW_LEFT,
                 iconSize: 18,
-                tintColor: '#E8FFFFFF'
+                tintColor: '#ECFFFFFF'
               })
             }
             .width(26)
@@ -429,7 +442,7 @@ export struct LedgerHomeView {
               AppIcon({
                 icon: IconRegistry.UI_ARROW_DOWN,
                 iconSize: 14,
-                tintColor: '#E4FFFFFF'
+                tintColor: '#E8FFFFFF'
               })
             }
             .padding({ left: 4, right: 4, top: 4, bottom: 4 })
@@ -440,7 +453,7 @@ export struct LedgerHomeView {
               AppIcon({
                 icon: IconRegistry.UI_ARROW_RIGHT,
                 iconSize: 18,
-                tintColor: '#E8FFFFFF'
+                tintColor: '#ECFFFFFF'
               })
             }
             .width(26)
@@ -451,7 +464,7 @@ export struct LedgerHomeView {
           }
           .padding({ left: 4, right: 4, top: 1, bottom: 1 })
           .borderRadius(16)
-          .backgroundColor('#24FFFFFF')
+          .backgroundColor('#2BFFFFFF')
           .alignItems(VerticalAlign.Center)
         }
         .alignItems(VerticalAlign.Center)
@@ -474,14 +487,25 @@ export struct LedgerHomeView {
         // 头部汇总区 + 预算卡 + 搜索与类型筛选栏
         ListItem() {
           Column() {
-            // 无缝衔接的月度收支汇总区（随主题色与系统时段渐变）
+            // 无缝衔接的月度收支汇总区（方案 D 清爽薄荷渐变 + 三色马卡龙便签点缀）
             Column({ space: 12 }) {
               Column({ space: 4 }) {
-                Text('本月支出')
-                  .fontSize(12)
-                  .fontColor('#D8FFFFFF')
+                Row() {
+                  Text('本月支出')
+                    .fontSize(12)
+                    .fontColor('#E4FFFFFF')
+                  Row({ space: 4 }) {
+                    Column().width(12).height(4).borderRadius(2).backgroundColor('#FF858F')
+                    Column().width(12).height(4).borderRadius(2).backgroundColor('#FFE066')
+                    Column().width(12).height(4).borderRadius(2).backgroundColor('#6CC8FF')
+                  }
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
                 Text(FormatUtils.formatCurrency(this.monthlyExpense, this.currencySymbol, this.hideAmount))
-                  .fontSize(30)
+                  .fontSize(31)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Color.White)
                   .maxLines(1)
@@ -494,7 +518,7 @@ export struct LedgerHomeView {
                 Column({ space: 2 }) {
                   Text('本月收入')
                     .fontSize(11)
-                    .fontColor('#D8FFFFFF')
+                    .fontColor('#E0FFFFFF')
                   Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
@@ -506,7 +530,7 @@ export struct LedgerHomeView {
                 Column({ space: 2 }) {
                   Text('本月结余')
                     .fontSize(11)
-                    .fontColor('#D8FFFFFF')
+                    .fontColor('#E0FFFFFF')
                   Text(
                     FormatUtils.formatCurrency(
                       FormatUtils.roundCurrency(this.monthlyIncome - this.monthlyExpense),
@@ -524,12 +548,12 @@ export struct LedgerHomeView {
               .width('100%')
             }
             .width('100%')
-            .padding({ left: 20, right: 20, top: 4, bottom: 20 })
+            .padding({ left: 20, right: 20, top: 4, bottom: 22 })
             .linearGradient({
               direction: GradientDirection.Bottom,
               colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.52], [this.themeGradEnd, 1.0]]
             })
-            .borderRadius({ bottomLeft: 24, bottomRight: 24 })
+            .borderRadius({ bottomLeft: 28, bottomRight: 28 })
             .zIndex(1)
 
             // 预算进度卡片（显式 zIndex(2) 稳居汇总区之上）
@@ -605,10 +629,10 @@ export struct LedgerHomeView {
                 }
               }
               .width('100%')
-              .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-              .borderRadius(16)
+              .padding({ left: 16, right: 16, top: 13, bottom: 13 })
+              .borderRadius(20)
               .backgroundColor($r('app.color.bg_card'))
-              .shadow({ radius: 12, color: '#14000000', offsetX: 0, offsetY: 4 })
+              .shadow({ radius: 14, color: '#1610B290', offsetX: 0, offsetY: 4 })
               .onClick(() => {
                 this.showBudgetSheet = true;
               })

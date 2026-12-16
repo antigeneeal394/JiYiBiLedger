@@ -25,12 +25,12 @@ export struct AssetsView {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#440F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#4812B896';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
   @State accounts: AccountItem[] = [];
   @State summary: AccountSummary = new AccountSummary();
@@ -201,13 +201,22 @@ export struct AssetsView {
 
       Scroll() {
         Column({ space: 14 }) {
-          // 净资产主卡片（随主题色与系统时段渐变）
+          // 净资产主卡片（薄荷马卡龙元气风格，随主题色与系统时段渐变）
           Column({ space: 16 }) {
             Row() {
-              Column({ space: 4 }) {
-                Text('净资产（资产 - 负债）')
-                  .fontSize(12)
-                  .fontColor('#D8FFFFFF')
+              Column({ space: 5 }) {
+                Row({ space: 6 }) {
+                  Text('净资产（资产 - 负债）')
+                    .fontSize(12)
+                    .fontColor('#E4FFFFFF')
+                  Row({ space: 3 }) {
+                    Column().width(10).height(4).borderRadius(2).backgroundColor('#FF858F')
+                    Column().width(10).height(4).borderRadius(2).backgroundColor('#FFE066')
+                    Column().width(10).height(4).borderRadius(2).backgroundColor('#6CC8FF')
+                  }
+                }
+                .alignItems(VerticalAlign.Center)
+
                 Text(FormatUtils.formatCurrency(this.summary.netWorth, this.currencySymbol, this.hideAmount))
                   .fontSize(28)
                   .fontWeight(FontWeight.Bold)
@@ -229,7 +238,8 @@ export struct AssetsView {
               .height(34)
               .padding({ left: 12, right: 14 })
               .borderRadius(17)
-              .backgroundColor('#28FFFFFF')
+              .backgroundColor('#32FFFFFF')
+              .border({ width: 1, color: '#45FFFFFF' })
               .alignItems(VerticalAlign.Center)
               .onClick(() => {
                 this.onRequestTransfer();
@@ -239,13 +249,13 @@ export struct AssetsView {
             .justifyContent(FlexAlign.SpaceBetween)
             .alignItems(VerticalAlign.Center)
 
-            Divider().color('#2AFFFFFF').strokeWidth(0.6)
+            Divider().color('#33FFFFFF').strokeWidth(0.6)
 
             Row() {
               Column({ space: 3 }) {
                 Text('总资产')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
                 Text(FormatUtils.formatCurrency(this.summary.totalAssets, this.currencySymbol, this.hideAmount))
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
@@ -257,11 +267,11 @@ export struct AssetsView {
               Column({ space: 3 }) {
                 Text('总负债')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
                 Text(FormatUtils.formatCurrency(this.summary.totalLiabilities, this.currencySymbol, this.hideAmount))
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
-                  .fontColor(this.summary.totalLiabilities > 0 ? '#FECACA' : Color.White)
+                  .fontColor(this.summary.totalLiabilities > 0 ? '#FFE0E3' : Color.White)
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
@@ -269,7 +279,7 @@ export struct AssetsView {
               Column({ space: 3 }) {
                 Text('账户数')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
                 Text(`${this.summary.accountCount} 个`)
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
@@ -281,12 +291,12 @@ export struct AssetsView {
           }
           .width('100%')
           .padding(18)
-          .borderRadius(20)
+          .borderRadius(22)
           .linearGradient({
             direction: GradientDirection.RightBottom,
             colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
           })
-          .shadow({ radius: 14, color: this.themePrimaryShadow, offsetX: 0, offsetY: 6 })
+          .shadow({ radius: 16, color: this.themePrimaryShadow, offsetX: 0, offsetY: 6 })
 
           // 账户清单标题
           Row() {
@@ -373,7 +383,7 @@ export struct AssetsView {
               }
               .width('100%')
               .padding(14)
-              .borderRadius(16)
+              .borderRadius(18)
               .backgroundColor($r('app.color.bg_card'))
               .onClick(() => this.openAccountDetail(acc))
             }, (acc: AccountItem) =>

@@ -427,7 +427,7 @@ export class LedgerRepository {
     progress.categoryId = 0;
     progress.categoryName = '月度总预算';
     progress.categoryIcon = 'ic_ui_budget';
-    progress.categoryColor = '#0F9D7A';
+    progress.categoryColor = '#12B896';
     progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
     progress.spentAmount = FormatUtils.roundCurrency(spent);
     progress.remainingAmount = FormatUtils.roundCurrency(budgetAmount - spent);
@@ -1044,7 +1044,7 @@ export class LedgerRepository {
     progress.categoryId = 0;
     progress.categoryName = '月度总预算';
     progress.categoryIcon = 'ic_ui_budget';
-    progress.categoryColor = '#0F9D7A';
+    progress.categoryColor = '#12B896';
     progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
     progress.spentAmount = FormatUtils.roundCurrency(spent);
     progress.remainingAmount = FormatUtils.roundCurrency(budgetAmount - spent);

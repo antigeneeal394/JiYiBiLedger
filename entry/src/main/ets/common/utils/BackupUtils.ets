@@ -226,7 +226,7 @@ export class BackupUtils {
         accountType: BackupUtils.safeIntRange(a.accountType, AccountType.CASH, AccountType.OTHER, AccountType.OTHER),
         balance: BackupUtils.safeFiniteNumber(a.balance, 0),
         icon: typeof a.icon === 'string' && a.icon.length > 0 ? a.icon : 'ic_acc_credit',
-        color: typeof a.color === 'string' && a.color.length > 0 ? a.color : '#0F9D7A',
+        color: typeof a.color === 'string' && a.color.length > 0 ? a.color : '#12B896',
         includeInNetWorth: typeof a.includeInNetWorth === 'boolean' ? a.includeInNetWorth : true,
         note: typeof a.note === 'string' ? a.note : '',
         sortOrder: BackupUtils.safeFiniteNumber(a.sortOrder, i + 1),
@@ -250,7 +250,7 @@ export class BackupUtils {
           TransactionType.EXPENSE
         ),
         icon: typeof c.icon === 'string' && c.icon.length > 0 ? c.icon : 'ic_cat_bill',
-        color: typeof c.color === 'string' && c.color.length > 0 ? c.color : '#0F9D7A',
+        color: typeof c.color === 'string' && c.color.length > 0 ? c.color : '#12B896',
         isPreset: typeof c.isPreset === 'boolean' ? c.isPreset : false,
         sortOrder: BackupUtils.safeFiniteNumber(c.sortOrder, i + 1)
       });

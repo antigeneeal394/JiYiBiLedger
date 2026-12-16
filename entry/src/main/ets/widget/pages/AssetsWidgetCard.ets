@@ -22,8 +22,9 @@ struct AssetsWidgetCard {
   @LocalStorageProp('acc3Name') acc3Name: string = '';
   @LocalStorageProp('acc3Icon') acc3Icon: string = 'ic_acc_credit';
   @LocalStorageProp('acc3Balance') acc3Balance: string = '';
-  @LocalStorageProp('themeGradStart') themeGradStart: string = '#0A7E62';
-  @LocalStorageProp('themeGradMid') themeGradMid: string = '#0F9D7A';
+  @LocalStorageProp('themeGradStart') themeGradStart: string = '#10B290';
+  @LocalStorageProp('themeGradMid') themeGradMid: string = '#1AC4A4';
+  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#32D4C6';
   @LocalStorageProp('isWide') isWide: boolean = true;
 
   private openAssetsTab(): void {
@@ -47,7 +48,7 @@ struct AssetsWidgetCard {
         .fillColor(Color.White)
       Text(name)
         .fontSize(11)
-        .fontColor('#FFFFFFD9')
+        .fontColor('#FFFFFFE6')
         .layoutWeight(1)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -59,8 +60,8 @@ struct AssetsWidgetCard {
     }
     .width('100%')
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-    .borderRadius(8)
-    .backgroundColor('#1EFFFFFF')
+    .borderRadius(10)
+    .backgroundColor('#28FFFFFF')
     .alignItems(VerticalAlign.Center)
   }
 
@@ -74,10 +75,15 @@ struct AssetsWidgetCard {
               .width(14)
               .height(14)
               .objectFit(ImageFit.Contain)
-              .fillColor('#FFFFFFCC')
+              .fillColor('#FFFFFFE6')
             Text('净资产')
               .fontSize(12)
-              .fontColor('#FFFFFFCC')
+              .fontColor('#FFFFFFE6')
+            Row({ space: 2 }) {
+              Column().width(7).height(3).borderRadius(1.5).backgroundColor('#FF858F')
+              Column().width(7).height(3).borderRadius(1.5).backgroundColor('#FFE066')
+              Column().width(7).height(3).borderRadius(1.5).backgroundColor('#6CC8FF')
+            }
           }
           .alignItems(VerticalAlign.Center)
 
@@ -93,11 +99,11 @@ struct AssetsWidgetCard {
 
           Text(`资产 ${this.totalAssetsText}`)
             .fontSize(10)
-            .fontColor('#A7F3D0')
+            .fontColor('#E4FFF6')
             .maxLines(1)
           Text(`负债 ${this.totalLiabilitiesText} · ${this.accountCount}账户`)
             .fontSize(10)
-            .fontColor('#FECACA')
+            .fontColor('#FFE0E3')
             .maxLines(1)
         }
         .layoutWeight(1)
@@ -125,7 +131,7 @@ struct AssetsWidgetCard {
       .padding(14)
       .linearGradient({
         direction: GradientDirection.RightBottom,
-        colors: [['#0F172A', 0.0], [this.themeGradStart, 0.55], [this.themeGradMid, 1.0]]
+        colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
       })
       .onClick(() => this.openAssetsTab())
     } else {
@@ -135,10 +141,10 @@ struct AssetsWidgetCard {
             .width(14)
             .height(14)
             .objectFit(ImageFit.Contain)
-            .fillColor('#FFFFFFCC')
+            .fillColor('#FFFFFFE6')
           Text('净资产')
             .fontSize(12)
-            .fontColor('#FFFFFFCC')
+            .fontColor('#FFFFFFE6')
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
@@ -156,11 +162,11 @@ struct AssetsWidgetCard {
         Column({ space: 2 }) {
           Text(`总资产 ${this.totalAssetsText}`)
             .fontSize(10)
-            .fontColor('#A7F3D0')
+            .fontColor('#E4FFF6')
             .maxLines(1)
           Text(`总负债 ${this.totalLiabilitiesText}`)
             .fontSize(10)
-            .fontColor('#FECACA')
+            .fontColor('#FFE0E3')
             .maxLines(1)
         }
         .width('100%')
@@ -171,7 +177,7 @@ struct AssetsWidgetCard {
       .padding(14)
       .linearGradient({
         direction: GradientDirection.RightBottom,
-        colors: [['#0F172A', 0.0], [this.themeGradStart, 0.55], [this.themeGradMid, 1.0]]
+        colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
       })
       .onClick(() => this.openAssetsTab())
     }

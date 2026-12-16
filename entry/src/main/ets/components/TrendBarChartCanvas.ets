@@ -10,8 +10,8 @@ const BAR_FRAME_MS: number = 16;
 @Component
 export struct TrendBarChartCanvas {
   @Prop @Watch('scheduleAnimatedRedraw') points: TrendPoint[] = [];
-  @Prop @Watch('scheduleAnimatedRedraw') barColor: string = '#0F9D7A';
-  @Prop @Watch('scheduleAnimatedRedraw') highlightColor: string = '#E5484D';
+  @Prop @Watch('scheduleAnimatedRedraw') barColor: string = '#12B896';
+  @Prop @Watch('scheduleAnimatedRedraw') highlightColor: string = '#F25C69';
   @Prop @Watch('scheduleAnimatedRedraw') hideAmount: boolean = false;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);

@@ -23,13 +23,13 @@ export interface AccountTypeMeta {
 }
 
 export const ACCOUNT_TYPE_LIST: AccountTypeMeta[] = [
-  { type: AccountType.WECHAT, label: '微信', defaultIcon: 'ic_acc_wechat', defaultColor: '#07C160', isLiabilityType: false },
-  { type: AccountType.ALIPAY, label: '支付宝', defaultIcon: 'ic_acc_alipay', defaultColor: '#1677FF', isLiabilityType: false },
-  { type: AccountType.BANK_CARD, label: '储蓄卡', defaultIcon: 'ic_acc_bank', defaultColor: '#0F9D7A', isLiabilityType: false },
-  { type: AccountType.CASH, label: '现金', defaultIcon: 'ic_acc_cash', defaultColor: '#F59E0B', isLiabilityType: false },
-  { type: AccountType.CREDIT_CARD, label: '信用卡', defaultIcon: 'ic_acc_credit', defaultColor: '#E5484D', isLiabilityType: true },
-  { type: AccountType.INVESTMENT, label: '理财', defaultIcon: 'ic_acc_invest', defaultColor: '#7C3AED', isLiabilityType: false },
-  { type: AccountType.OTHER, label: '其他', defaultIcon: 'ic_acc_wallet', defaultColor: '#475569', isLiabilityType: false }
+  { type: AccountType.WECHAT, label: '微信', defaultIcon: 'ic_acc_wechat', defaultColor: '#10C469', isLiabilityType: false },
+  { type: AccountType.ALIPAY, label: '支付宝', defaultIcon: 'ic_acc_alipay', defaultColor: '#3BA3F6', isLiabilityType: false },
+  { type: AccountType.BANK_CARD, label: '储蓄卡', defaultIcon: 'ic_acc_bank', defaultColor: '#12B896', isLiabilityType: false },
+  { type: AccountType.CASH, label: '现金', defaultIcon: 'ic_acc_cash', defaultColor: '#F5B727', isLiabilityType: false },
+  { type: AccountType.CREDIT_CARD, label: '信用卡', defaultIcon: 'ic_acc_credit', defaultColor: '#F25C69', isLiabilityType: true },
+  { type: AccountType.INVESTMENT, label: '理财', defaultIcon: 'ic_acc_invest', defaultColor: '#8B6EFF', isLiabilityType: false },
+  { type: AccountType.OTHER, label: '其他', defaultIcon: 'ic_acc_wallet', defaultColor: '#6F8598', isLiabilityType: false }
 ];
 
 export function getAccountTypeLabel(type: AccountType): string {
@@ -50,7 +50,7 @@ export class AccountItem {
   public accountType: AccountType = AccountType.CASH;
   public balance: number = 0;
   public icon: string = 'ic_acc_credit';
-  public color: string = '#0F9D7A';
+  public color: string = '#12B896';
   public includeInNetWorth: boolean = true;
   public note: string = '';
   public sortOrder: number = 0;

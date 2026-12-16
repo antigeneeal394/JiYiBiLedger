@@ -14,8 +14,8 @@ export struct LedgerCalendarView {
   @Prop hideAmount: boolean = false;
   onSelectDate: (dateKey: string) => void = () => {};
 
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   private isSelected(cell: CalendarDayCell): boolean {
     return cell.dayOfMonth > 0 && this.selectedDateKey.length > 0 && cell.dateKey === this.selectedDateKey;

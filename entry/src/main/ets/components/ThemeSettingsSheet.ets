@@ -22,17 +22,17 @@ interface TimeSlotPreviewSpec {
 }
 
 const TIME_SLOT_PREVIEWS: TimeSlotPreviewSpec[] = [
-  { slotId: 'dawn', label: '晨曦', range: '05-10时', color: '#0D9488', icon: IconRegistry.UI_SUNRISE },
-  { slotId: 'day', label: '晴昼', range: '10-17时', color: '#2563EB', icon: IconRegistry.UI_SUN },
-  { slotId: 'dusk', label: '暮霞', range: '17-21时', color: '#EA580C', icon: IconRegistry.UI_SUNSET },
-  { slotId: 'night', label: '星夜', range: '21-05时', color: '#6366F1', icon: IconRegistry.UI_MOON }
+  { slotId: 'dawn', label: '晨曦', range: '05-10时', color: '#16BF9E', icon: IconRegistry.UI_SUNRISE },
+  { slotId: 'day', label: '晴昼', range: '10-17时', color: '#3B9EFF', icon: IconRegistry.UI_SUN },
+  { slotId: 'dusk', label: '暮霞', range: '17-21时', color: '#FF6F59', icon: IconRegistry.UI_SUNSET },
+  { slotId: 'night', label: '星夜', range: '21-05时', color: '#6378F5', icon: IconRegistry.UI_MOON }
 ];
 
 /**
  * 外观与主题配色设置半模态面板：
  * - 外观模式（跟随系统 / 跟随时间日浅夜深 / 始终浅色 / 始终深色）
  * - 动态主题「随时间流转」（晨曦 · 晴昼 · 暮霞 · 星夜四时段自动换肤）
- * - 6 套精选高颜值配色实时切换并同步 5 款桌面服务卡片
+ * - 6 套精选年轻化马卡龙配色实时切换并同步 5 款桌面服务卡片
  */
 @Component
 export struct ThemeSettingsSheet {
@@ -41,11 +41,11 @@ export struct ThemeSettingsSheet {
   @StorageProp(AppConstants.KEY_THEME_PALETTE) currentPalette: string = ThemePaletteId.EMERALD;
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) currentAppearance: string = AppearanceMode.SYSTEM;
   @StorageProp(AppConstants.KEY_THEME_IS_DARK) effectiveIsDark: boolean = false;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
   @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_LABEL) timeSlotLabel: string = '晴昼';
   @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_ICON) timeSlotIcon: string = IconRegistry.UI_SUN;
 

@@ -87,51 +87,51 @@ export class ThemeManager {
   public static readonly PALETTE_PRESETS: ThemePaletteMeta[] = [
     {
       id: ThemePaletteId.EMERALD,
-      name: '翡翠青',
-      subtitle: '清透自然',
-      previewPrimary: '#0F9D7A',
-      previewGradStart: '#0A7E62',
-      previewGradEnd: '#14B88A'
+      name: '薄荷青岚',
+      subtitle: '清新元气',
+      previewPrimary: '#12B896',
+      previewGradStart: '#18C4A0',
+      previewGradEnd: '#46E0D0'
     },
     {
       id: ThemePaletteId.OCEAN,
-      name: '晴空蓝',
-      subtitle: '澄澈明净',
-      previewPrimary: '#2563EB',
-      previewGradStart: '#1D4ED8',
-      previewGradEnd: '#38BDF8'
+      name: '海盐苏打',
+      subtitle: '澄澈晴空',
+      previewPrimary: '#3B9EFF',
+      previewGradStart: '#2E8BF2',
+      previewGradEnd: '#67C8FF'
     },
     {
       id: ThemePaletteId.SUNSET,
-      name: '落日橙',
-      subtitle: '暖阳元气',
-      previewPrimary: '#EA580C',
-      previewGradStart: '#C2410C',
-      previewGradEnd: '#FB923C'
+      name: '蜜桃西柚',
+      subtitle: '活力珊瑚',
+      previewPrimary: '#FF6F59',
+      previewGradStart: '#F25A52',
+      previewGradEnd: '#FF9E6D'
     },
     {
       id: ThemePaletteId.LAVENDER,
-      name: '星雾紫',
-      subtitle: '优雅静谧',
-      previewPrimary: '#7C3AED',
-      previewGradStart: '#5B21B6',
-      previewGradEnd: '#A78BFA'
+      name: '香芋奶紫',
+      subtitle: '温柔梦幻',
+      previewPrimary: '#8B6EFF',
+      previewGradStart: '#7255EB',
+      previewGradEnd: '#B399FF'
     },
     {
       id: ThemePaletteId.ROSE,
-      name: '蔷薇粉',
-      subtitle: '轻奢柔和',
-      previewPrimary: '#E11D48',
-      previewGradStart: '#BE123C',
-      previewGradEnd: '#FB7185'
+      name: '草莓奶冻',
+      subtitle: '甜美粉莓',
+      previewPrimary: '#F45B84',
+      previewGradStart: '#E24472',
+      previewGradEnd: '#FF8AA8'
     },
     {
       id: ThemePaletteId.AMBER,
-      name: '流光金',
-      subtitle: '琥珀质感',
-      previewPrimary: '#D97706',
-      previewGradStart: '#92400E',
-      previewGradEnd: '#F59E0B'
+      name: '晴柠奶黄',
+      subtitle: '元气金币',
+      previewPrimary: '#F09E1A',
+      previewGradStart: '#E08B10',
+      previewGradEnd: '#FFC44D'
     }
   ];
 
@@ -258,176 +258,176 @@ export class ThemeManager {
         return ThemeManager.PALETTE_PRESETS[i].name;
       }
     }
-    return '翡翠青';
+    return '薄荷青岚';
   }
 
   private static getColorSet(paletteKey: string, isDark: boolean): PaletteColorSet {
     if (paletteKey === 'dawn') {
       return isDark
         ? {
-          primary: '#2DD4BF',
-          primaryDark: '#14B8A6',
-          primarySoft: '#113331',
-          primaryShadow: '#552DD4BF',
-          gradStart: '#115E59',
-          gradMid: '#0F766E',
-          gradEnd: '#14B8A6'
+          primary: '#46E6C6',
+          primaryDark: '#20C9A8',
+          primarySoft: '#133A35',
+          primaryShadow: '#5546E6C6',
+          gradStart: '#0E7266',
+          gradMid: '#159484',
+          gradEnd: '#22B5A2'
         }
         : {
-          primary: '#0D9488',
-          primaryDark: '#0F766E',
-          primarySoft: '#E6F7F5',
-          primaryShadow: '#440D9488',
-          gradStart: '#0F766E',
-          gradMid: '#14B8A6',
-          gradEnd: '#2DD4BF'
+          primary: '#16BF9E',
+          primaryDark: '#0FA386',
+          primarySoft: '#E5FBF6',
+          primaryShadow: '#4816BF9E',
+          gradStart: '#18BD9C',
+          gradMid: '#2BD0B2',
+          gradEnd: '#5AE3CA'
         };
     }
     if (paletteKey === 'night') {
       return isDark
         ? {
-          primary: '#818CF8',
-          primaryDark: '#6366F1',
-          primarySoft: '#1E1F45',
-          primaryShadow: '#55818CF8',
-          gradStart: '#1E1B4B',
-          gradMid: '#312E81',
-          gradEnd: '#4338CA'
+          primary: '#93A5FF',
+          primaryDark: '#6C82F5',
+          primarySoft: '#1E254B',
+          primaryShadow: '#5593A5FF',
+          gradStart: '#23285C',
+          gradMid: '#373F8A',
+          gradEnd: '#4F59B3'
         }
         : {
-          primary: '#4F46E5',
-          primaryDark: '#3730A3',
-          primarySoft: '#EEF0FF',
-          primaryShadow: '#444F46E5',
-          gradStart: '#312E81',
-          gradMid: '#4338CA',
-          gradEnd: '#6366F1'
+          primary: '#6378F5',
+          primaryDark: '#4B60E0',
+          primarySoft: '#EEF1FF',
+          primaryShadow: '#486378F5',
+          gradStart: '#4F62E0',
+          gradMid: '#687DF7',
+          gradEnd: '#8FA4FF'
         };
     }
     if (paletteKey === ThemePaletteId.OCEAN) {
       return isDark
         ? {
-          primary: '#60A5FA',
-          primaryDark: '#3B82F6',
-          primarySoft: '#172544',
-          primaryShadow: '#5560A5FA',
-          gradStart: '#1E3A8A',
-          gradMid: '#1D4ED8',
-          gradEnd: '#2563EB'
+          primary: '#60BDFF',
+          primaryDark: '#3B9EFF',
+          primarySoft: '#162C46',
+          primaryShadow: '#5560BDFF',
+          gradStart: '#1B4B8A',
+          gradMid: '#2362B0',
+          gradEnd: '#2E80D4'
         }
         : {
-          primary: '#2563EB',
-          primaryDark: '#1D4ED8',
-          primarySoft: '#EBF2FF',
-          primaryShadow: '#442563EB',
-          gradStart: '#1D4ED8',
-          gradMid: '#2563EB',
-          gradEnd: '#38BDF8'
+          primary: '#3B9EFF',
+          primaryDark: '#257EE8',
+          primarySoft: '#EBF5FF',
+          primaryShadow: '#483B9EFF',
+          gradStart: '#2E8BF2',
+          gradMid: '#46A4FF',
+          gradEnd: '#67C8FF'
         };
     }
     if (paletteKey === ThemePaletteId.SUNSET) {
       return isDark
         ? {
-          primary: '#FB923C',
-          primaryDark: '#EA580C',
-          primarySoft: '#3B1F11',
-          primaryShadow: '#55FB923C',
-          gradStart: '#7C2D12',
-          gradMid: '#B45309',
-          gradEnd: '#D97706'
+          primary: '#FF8F7A',
+          primaryDark: '#FF6F59',
+          primarySoft: '#3D201C',
+          primaryShadow: '#55FF8F7A',
+          gradStart: '#8C2D27',
+          gradMid: '#B84237',
+          gradEnd: '#D95D48'
         }
         : {
-          primary: '#EA580C',
-          primaryDark: '#C2410C',
-          primarySoft: '#FFF0E6',
-          primaryShadow: '#44EA580C',
-          gradStart: '#C2410C',
-          gradMid: '#EA580C',
-          gradEnd: '#FB923C'
+          primary: '#FF6F59',
+          primaryDark: '#E8533E',
+          primarySoft: '#FFF0ED',
+          primaryShadow: '#48FF6F59',
+          gradStart: '#F25A52',
+          gradMid: '#FF755E',
+          gradEnd: '#FF9E6D'
         };
     }
     if (paletteKey === ThemePaletteId.LAVENDER) {
       return isDark
         ? {
-          primary: '#A78BFA',
-          primaryDark: '#8B5CF6',
-          primarySoft: '#251B42',
-          primaryShadow: '#55A78BFA',
-          gradStart: '#3B0764',
-          gradMid: '#5B21B6',
-          gradEnd: '#6D28D9'
+          primary: '#B29EFF',
+          primaryDark: '#8B6EFF',
+          primarySoft: '#271F47',
+          primaryShadow: '#55B29EFF',
+          gradStart: '#472D99',
+          gradMid: '#5D3EC2',
+          gradEnd: '#7756E0'
         }
         : {
-          primary: '#7C3AED',
-          primaryDark: '#6D28D9',
+          primary: '#8B6EFF',
+          primaryDark: '#7152E8',
           primarySoft: '#F3EEFF',
-          primaryShadow: '#447C3AED',
-          gradStart: '#5B21B6',
-          gradMid: '#7C3AED',
-          gradEnd: '#A78BFA'
+          primaryShadow: '#488B6EFF',
+          gradStart: '#7255EB',
+          gradMid: '#8B6EFF',
+          gradEnd: '#B399FF'
         };
     }
     if (paletteKey === ThemePaletteId.ROSE) {
       return isDark
         ? {
-          primary: '#FB7185',
-          primaryDark: '#F43F5E',
-          primarySoft: '#3D1522',
-          primaryShadow: '#55FB7185',
-          gradStart: '#881337',
-          gradMid: '#BE123C',
-          gradEnd: '#E11D48'
+          primary: '#FF85A6',
+          primaryDark: '#F45B84',
+          primarySoft: '#3E1A28',
+          primaryShadow: '#55FF85A6',
+          gradStart: '#8A2145',
+          gradMid: '#B52F5C',
+          gradEnd: '#D94474'
         }
         : {
-          primary: '#E11D48',
-          primaryDark: '#BE123C',
-          primarySoft: '#FFEBF0',
-          primaryShadow: '#44E11D48',
-          gradStart: '#BE123C',
-          gradMid: '#E11D48',
-          gradEnd: '#FB7185'
+          primary: '#F45B84',
+          primaryDark: '#DB3D68',
+          primarySoft: '#FFF0F4',
+          primaryShadow: '#48F45B84',
+          gradStart: '#E24472',
+          gradMid: '#F45B84',
+          gradEnd: '#FF8AA8'
         };
     }
     if (paletteKey === ThemePaletteId.AMBER) {
       return isDark
         ? {
-          primary: '#FBBF24',
-          primaryDark: '#F59E0B',
-          primarySoft: '#382910',
-          primaryShadow: '#55FBBF24',
-          gradStart: '#78350F',
-          gradMid: '#B45309',
-          gradEnd: '#D97706'
+          primary: '#FFD05B',
+          primaryDark: '#F09E1A',
+          primarySoft: '#3B2D12',
+          primaryShadow: '#55FFD05B',
+          gradStart: '#8A530B',
+          gradMid: '#B36E12',
+          gradEnd: '#D98C1A'
         }
         : {
-          primary: '#D97706',
-          primaryDark: '#B45309',
-          primarySoft: '#FEF5E4',
-          primaryShadow: '#44D97706',
-          gradStart: '#92400E',
-          gradMid: '#D97706',
-          gradEnd: '#F59E0B'
+          primary: '#F09E1A',
+          primaryDark: '#D68308',
+          primarySoft: '#FFF8E6',
+          primaryShadow: '#48F09E1A',
+          gradStart: '#E08B10',
+          gradMid: '#F2A31C',
+          gradEnd: '#FFC44D'
         };
     }
-    // 默认：翡翠青 EMERALD
+    // 默认：薄荷青岚 EMERALD（呼应方案 D 薄荷马卡龙 3D 账本主视觉）
     return isDark
       ? {
-        primary: '#14B88A',
-        primaryDark: '#0F9D7A',
-        primarySoft: '#12352C',
-        primaryShadow: '#5514B88A',
-        gradStart: '#075341',
-        gradMid: '#0B7058',
-        gradEnd: '#0F8E6F'
+        primary: '#3CE0B8',
+        primaryDark: '#18C29C',
+        primarySoft: '#143A33',
+        primaryShadow: '#553CE0B8',
+        gradStart: '#0D6E5C',
+        gradMid: '#118B75',
+        gradEnd: '#19A894'
       }
       : {
-        primary: '#0F9D7A',
-        primaryDark: '#0A7E62',
-        primarySoft: '#E6F6F1',
-        primaryShadow: '#440F9D7A',
-        gradStart: '#0A7E62',
-        gradMid: '#0F9D7A',
-        gradEnd: '#14B88A'
+        primary: '#12B896',
+        primaryDark: '#0A997C',
+        primarySoft: '#E4FAF4',
+        primaryShadow: '#4812B896',
+        gradStart: '#10B290',
+        gradMid: '#1AC4A4',
+        gradEnd: '#32D4C6'
       };
   }
 

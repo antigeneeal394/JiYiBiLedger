@@ -4,27 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>《记一笔账》隐私政策与用户服务协议</title>
+  <link rel="icon" type="image/png" href="./app_icon_512.png" />
   <style>
     :root {
-      --bg: #f6f8fa;
+      --bg: #f4f9f7;
       --card: #ffffff;
-      --text: #111827;
-      --muted: #4b5563;
-      --subtle: #6b7280;
-      --primary: #0f9d7a;
-      --primary-soft: #e6f6f1;
-      --border: #e5e7eb;
+      --text: #1c272e;
+      --muted: #4b616c;
+      --subtle: #788f9a;
+      --primary: #12b896;
+      --primary-soft: #e4faf4;
+      --border: #dfece8;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0f1419;
-        --card: #182026;
-        --text: #f3f4f6;
-        --muted: #cbd5e1;
-        --subtle: #94a3b8;
-        --primary: #14b88a;
-        --primary-soft: #12352c;
-        --border: #26313a;
+        --bg: #0f1619;
+        --card: #182226;
+        --text: #eef6f4;
+        --muted: #b8ceca;
+        --subtle: #7d9692;
+        --primary: #3ce0b8;
+        --primary-soft: #143a33;
+        --border: #253439;
       }
     }
     * { box-sizing: border-box; }
@@ -41,34 +42,59 @@
       margin: 0 auto;
     }
     .hero {
-      background: linear-gradient(135deg, #0a7e62 0%, #0f9d7a 55%, #14b88a 100%);
+      background: linear-gradient(135deg, #10b290 0%, #1ac4a4 55%, #32d4c6 100%);
       color: #ffffff;
-      border-radius: 20px;
+      border-radius: 24px;
       padding: 28px 24px;
       margin-bottom: 20px;
+      box-shadow: 0 12px 30px rgba(18, 184, 150, 0.22);
+    }
+    .hero-head {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+    .hero-icon {
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+      flex-shrink: 0;
+    }
+    .macaron-tabs {
+      display: inline-flex;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .macaron-tabs span {
+      display: inline-block;
+      width: 14px;
+      height: 5px;
+      border-radius: 999px;
     }
     .hero h1 {
-      margin: 0 0 8px;
-      font-size: 24px;
+      margin: 0 0 4px;
+      font-size: 22px;
     }
     .hero p {
       margin: 4px 0;
       font-size: 14px;
-      opacity: 0.92;
+      opacity: 0.94;
     }
     .badge {
       display: inline-block;
       margin-top: 10px;
-      padding: 4px 12px;
+      padding: 5px 13px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.24);
       font-size: 12px;
       font-weight: 600;
     }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 22px 24px;
       margin-bottom: 16px;
     }
@@ -93,7 +119,7 @@
     .callout {
       background: var(--primary-soft);
       border-left: 4px solid var(--primary);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 12px 14px;
       margin: 12px 0;
       font-size: 13px;
@@ -123,6 +149,10 @@
       padding: 2px 6px;
       border-radius: 6px;
     }
+    .hero code {
+      background: rgba(255, 255, 255, 0.24);
+      color: #ffffff;
+    }
     .footer {
       text-align: center;
       font-size: 12px;
@@ -134,7 +164,17 @@
 <body>
   <div class="container">
     <header class="hero">
-      <h1>《记一笔账》隐私政策与用户服务协议</h1>
+      <div class="hero-head">
+        <img class="hero-icon" src="./app_icon_512.png" alt="记一笔账图标" />
+        <div>
+          <h1>《记一笔账》隐私政策与用户服务协议</h1>
+          <div class="macaron-tabs" aria-hidden="true">
+            <span style="background:#FF858F"></span>
+            <span style="background:#FFE066"></span>
+            <span style="background:#6CC8FF"></span>
+          </div>
+        </div>
+      </div>
       <p>应用包名：<code>com.jiyibi.ledger</code> · 适用平台：HarmonyOS NEXT</p>
       <p>生效与更新日期：2026年12月16日</p>
       <span class="badge">纯本地离线账本 · 无联网权限 · 零第三方 SDK</span>

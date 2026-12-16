@@ -13,13 +13,13 @@ export struct AccountEditSheet {
   @Prop editingAccount: AccountItem | null = null;
   onDismiss: () => void = () => {};
 
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
 
   @State nameText: string = '';
   @State accountType: AccountType = AccountType.WECHAT;
   @State balanceText: string = '0';
   @State selectedIcon: string = 'ic_acc_wechat';
-  @State selectedColor: string = '#07C160';
+  @State selectedColor: string = '#10C469';
   @State includeInNetWorth: boolean = true;
   @State noteText: string = '';
   @State isSaving: boolean = false;
@@ -40,7 +40,7 @@ export struct AccountEditSheet {
       this.accountType = AccountType.BANK_CARD;
       this.balanceText = '0';
       this.selectedIcon = 'ic_acc_bank';
-      this.selectedColor = '#0F9D7A';
+      this.selectedColor = '#12B896';
       this.includeInNetWorth = true;
       this.noteText = '';
     }
@@ -125,7 +125,7 @@ export struct AccountEditSheet {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E5484D',
+        fontColor: '#F25C69',
         action: () => {
           this.repo.deleteAccount(targetId).then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '账户已删除', duration: 1500 });

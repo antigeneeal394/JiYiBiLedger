@@ -38,11 +38,11 @@ export struct ProfileView {
   @StorageProp(AppConstants.KEY_APP_LOCK_ENABLED) @Watch('onAppLockStorageChange') appLockEnabled: boolean = false;
   @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#0A7E62';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
   @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_LABEL) timeSlotLabel: string = '晴昼';
   @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_ICON) timeSlotIcon: string = IconRegistry.UI_SUN;
 
@@ -238,7 +238,7 @@ export struct ProfileView {
         primaryButton: { value: '取消', action: () => {} },
         secondaryButton: {
           value: '立即恢复',
-          fontColor: '#0F9D7A',
+          fontColor: '#12B896',
           action: () => {
             this.repo.restoreFromBackupJson(content).then((txCount: number) => {
               this.getUIContext().getPromptAction().showToast({
@@ -312,7 +312,7 @@ export struct ProfileView {
       },
       secondaryButton: {
         value: '确认清空',
-        fontColor: '#E5484D',
+        fontColor: '#F25C69',
         action: () => {
           this.repo.clearAllTransactions().then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '全部账单已清空', duration: 1600 });
@@ -501,34 +501,45 @@ export struct ProfileView {
 
       Scroll() {
         Column({ space: 14 }) {
-          // 品牌与记账里程碑卡片（随主题配色与系统时段渐变）
+          // 品牌与记账里程碑卡片（方案 D 立体记账本徽标 + 马卡龙渐变动感风格）
           Column({ space: 16 }) {
             Row({ space: 12 }) {
               Stack({ alignContent: Alignment.Center }) {
-                Circle()
-                  .width(50)
-                  .height(50)
-                  .fill('#28FFFFFF')
-                AppIcon({
-                  icon: IconRegistry.TAB_LEDGER_FILL,
-                  iconSize: 26,
-                  tintColor: Color.White
-                })
+                Column()
+                  .width(56)
+                  .height(56)
+                  .borderRadius(18)
+                  .backgroundColor('#32FFFFFF')
+                  .border({ width: 1.5, color: '#58FFFFFF' })
+                Image($r('app.media.brand_mascot'))
+                  .width(44)
+                  .height(44)
+                  .objectFit(ImageFit.Contain)
               }
 
-              Column({ space: 3 }) {
-                Text(AppConstants.APP_NAME)
-                  .fontSize(18)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Color.White)
+              Column({ space: 4 }) {
+                Row({ space: 8 }) {
+                  Text(AppConstants.APP_NAME)
+                    .fontSize(18)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Color.White)
+                  Row({ space: 3 }) {
+                    Column().width(10).height(4).borderRadius(2).backgroundColor('#FF858F')
+                    Column().width(10).height(4).borderRadius(2).backgroundColor('#FFE066')
+                    Column().width(10).height(4).borderRadius(2).backgroundColor('#6CC8FF')
+                  }
+                }
+                .alignItems(VerticalAlign.Center)
+
                 Text('HarmonyOS NEXT 本地离线账本 · 数据仅存于本机')
                   .fontSize(12)
-                  .fontColor('#E4FFFFFF')
+                  .fontColor('#ECFFFFFF')
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
             }
             .width('100%')
+            .alignItems(VerticalAlign.Center)
 
             Row() {
               Column({ space: 2 }) {
@@ -538,7 +549,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('记账天数')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
               }
               .layoutWeight(1)
 
@@ -549,7 +560,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('累计笔数')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
               }
               .layoutWeight(1)
 
@@ -560,7 +571,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('管理账户')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
               }
               .layoutWeight(1)
 
@@ -571,7 +582,7 @@ export struct ProfileView {
                   .fontColor(Color.White)
                 Text('收支分类')
                   .fontSize(11)
-                  .fontColor('#D8FFFFFF')
+                  .fontColor('#E0FFFFFF')
               }
               .layoutWeight(1)
             }
@@ -579,11 +590,12 @@ export struct ProfileView {
           }
           .width('100%')
           .padding(18)
-          .borderRadius(20)
+          .borderRadius(22)
           .linearGradient({
             direction: GradientDirection.RightBottom,
             colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
           })
+          .shadow({ radius: 16, color: '#3812B896', offsetX: 0, offsetY: 6 })
 
           // 外观配色、账本设置与安全卡片
           Column() {
@@ -599,28 +611,28 @@ export struct ProfileView {
             )
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_BUDGET, '#F59E0B', '月度预算管理', '设置月度总预算与分类专项预算', '', () => {
+            this.buildMenuRow(IconRegistry.UI_BUDGET, '#F5B727', '月度预算管理', '设置月度总预算与分类专项预算', '', () => {
               this.showBudgetSheet = true;
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_RECURRING, '#2563EB', '周期固定账单', '房租、月薪、会员订阅到期自动入账', `${this.recurringCount} 条`, () => {
+            this.buildMenuRow(IconRegistry.UI_RECURRING, '#3B9EFF', '周期固定账单', '房租、月薪、会员订阅到期自动入账', `${this.recurringCount} 条`, () => {
               this.showRecurringSheet = true;
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_SETTINGS, '#7C3AED', '收支分类管理', '自定义支出与收入分类及矢量图标配色', `${this.overview.categoryCount} 项`, () => {
+            this.buildMenuRow(IconRegistry.UI_SETTINGS, '#8B6EFF', '收支分类管理', '自定义支出与收入分类及矢量图标配色', `${this.overview.categoryCount} 项`, () => {
               this.showCategorySheet = true;
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_CURRENCY, '#0F9D7A', '默认货币符号', '点击循环切换常用币种符号', this.currencySymbol, () => {
+            this.buildMenuRow(IconRegistry.UI_CURRENCY, '#12B896', '默认货币符号', '点击循环切换常用币种符号', this.currencySymbol, () => {
               this.cycleCurrencySymbol();
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             Row({ space: 12 }) {
-              this.buildMenuIconBadge(IconRegistry.UI_SHIELD, '#0EA5E9', $r('app.color.bg_input'))
+              this.buildMenuIconBadge(IconRegistry.UI_SHIELD, '#29B6F6', $r('app.color.bg_input'))
               Column({ space: 2 }) {
                 Text('隐私应用锁')
                   .fontSize(15)
@@ -647,7 +659,7 @@ export struct ProfileView {
             Row({ space: 12 }) {
               this.buildMenuIconBadge(
                 this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
-                '#6366F1',
+                '#6E7BF2',
                 $r('app.color.bg_input')
               )
               Column({ space: 2 }) {
@@ -675,14 +687,14 @@ export struct ProfileView {
             .padding({ left: 16, right: 16, top: 12, bottom: 12 })
           }
           .width('100%')
-          .borderRadius(16)
+          .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
 
           // 数据迁移与备份卡片
           Column() {
             this.buildMenuRow(
               IconRegistry.UI_BACKUP,
-              '#0F9D7A',
+              '#12B896',
               '导出全量备份（JSON）',
               '完整备份账户、分类、预算、周期规则与全部账单',
               this.isBusy ? '处理中...' : '',
@@ -694,7 +706,7 @@ export struct ProfileView {
 
             this.buildMenuRow(
               IconRegistry.UI_RESTORE,
-              '#2563EB',
+              '#3B9EFF',
               '从 JSON 备份恢复',
               '换机或重装后一键完整还原历史账本',
               '',
@@ -706,7 +718,7 @@ export struct ProfileView {
 
             this.buildMenuRow(
               IconRegistry.UI_IMPORT,
-              '#7C3AED',
+              '#8B6EFF',
               '导入 CSV 账单（微信 / 支付宝）',
               '自动识别记一笔账、微信与支付宝账单，智能分类并去重',
               '',
@@ -718,7 +730,7 @@ export struct ProfileView {
 
             this.buildMenuRow(
               IconRegistry.UI_EXPORT,
-              '#0EA5E9',
+              '#29B6F6',
               '导出账单为 CSV',
               '调用系统文件选择器保存，支持 Excel 直接打开',
               '',
@@ -730,7 +742,7 @@ export struct ProfileView {
 
             this.buildMenuRow(
               IconRegistry.UI_SPARKLES,
-              '#F59E0B',
+              '#F5B727',
               '生成本月演示账单',
               '一键写入 12 笔样例数据，快速体验图表与日历',
               '',
@@ -742,7 +754,7 @@ export struct ProfileView {
 
             this.buildMenuRow(
               IconRegistry.UI_TRASH,
-              '#E5484D',
+              '#F25C69',
               '清空全部账单记录',
               '删除所有明细并自动还原各账户余额',
               '',
@@ -752,7 +764,7 @@ export struct ProfileView {
             )
           }
           .width('100%')
-          .borderRadius(16)
+          .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
 
           // 隐私合规与关于卡片（满足华为应用市场正式上架常驻查阅与撤回同意要求）
@@ -771,7 +783,7 @@ export struct ProfileView {
 
             this.buildMenuRow(
               IconRegistry.UI_LIST,
-              '#64748B',
+              '#6F8598',
               '权限清单与关于应用',
               '透明权限用途说明、开源致谢与版本合规信息',
               `v${AppConstants.APP_VERSION}`,
@@ -781,7 +793,7 @@ export struct ProfileView {
             )
           }
           .width('100%')
-          .borderRadius(16)
+          .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
 
           // 桌面卡片使用提示

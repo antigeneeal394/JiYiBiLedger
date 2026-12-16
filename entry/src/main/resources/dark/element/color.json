@@ -2,83 +2,83 @@
   "color": [
     {
       "name": "start_window_background",
-      "value": "#0B2922"
+      "value": "#10191C"
     },
     {
       "name": "brand_primary",
-      "value": "#14B88A"
+      "value": "#3CE0B8"
     },
     {
       "name": "brand_primary_dark",
-      "value": "#0F9D7A"
+      "value": "#18C29C"
     },
     {
       "name": "brand_primary_soft",
-      "value": "#12352C"
+      "value": "#143A33"
     },
     {
       "name": "bg_page",
-      "value": "#0E1116"
+      "value": "#0F1619"
     },
     {
       "name": "bg_card",
-      "value": "#191E26"
+      "value": "#182226"
     },
     {
       "name": "bg_card_elevated",
-      "value": "#212834"
+      "value": "#202C31"
     },
     {
       "name": "bg_input",
-      "value": "#242B36"
+      "value": "#233136"
     },
     {
       "name": "bg_tabbar",
-      "value": "#161B22"
+      "value": "#151E22"
     },
     {
       "name": "text_primary",
-      "value": "#F3F4F6"
+      "value": "#F2FAF7"
     },
     {
       "name": "text_secondary",
-      "value": "#9CA3AF"
+      "value": "#9DB4BC"
     },
     {
       "name": "text_tertiary",
-      "value": "#6B7280"
+      "value": "#6E858E"
     },
     {
       "name": "divider",
-      "value": "#2A323F"
+      "value": "#27363C"
     },
     {
       "name": "expense_color",
-      "value": "#F87171"
+      "value": "#FF7B85"
     },
     {
       "name": "income_color",
-      "value": "#34D399"
+      "value": "#4ADEB6"
     },
     {
       "name": "transfer_color",
-      "value": "#60A5FA"
+      "value": "#60C5FF"
     },
     {
       "name": "warning_color",
-      "value": "#FBBF24"
+      "value": "#FCD34D"
     },
     {
       "name": "danger_soft",
-      "value": "#3B181A"
+      "value": "#3A1E24"
     },
     {
       "name": "keypad_bg",
-      "value": "#13171E"
+      "value": "#131C20"
     },
     {
       "name": "keypad_btn",
-      "value": "#222936"
+      "value": "#212E34"
     }
   ]
 }

@@ -18,7 +18,7 @@ export class DatabaseSchema {
       account_type INTEGER NOT NULL DEFAULT 0,
       balance REAL NOT NULL DEFAULT 0,
       icon TEXT NOT NULL DEFAULT 'ic_acc_credit',
-      color TEXT NOT NULL DEFAULT '#0F9D7A',
+      color TEXT NOT NULL DEFAULT '#12B896',
       include_in_net_worth INTEGER NOT NULL DEFAULT 1,
       note TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -32,7 +32,7 @@ export class DatabaseSchema {
       name TEXT NOT NULL,
       transaction_type INTEGER NOT NULL DEFAULT 0,
       icon TEXT NOT NULL DEFAULT 'ic_cat_bill',
-      color TEXT NOT NULL DEFAULT '#0F9D7A',
+      color TEXT NOT NULL DEFAULT '#12B896',
       is_preset INTEGER NOT NULL DEFAULT 0,
       sort_order INTEGER NOT NULL DEFAULT 0
     )

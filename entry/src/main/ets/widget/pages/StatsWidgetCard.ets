@@ -16,21 +16,21 @@ struct StatsWidgetCard {
   @LocalStorageProp('budgetRemainingText') budgetRemainingText: string = '未设预算';
   @LocalStorageProp('top1Name') top1Name: string = '';
   @LocalStorageProp('top1Icon') top1Icon: string = 'ic_cat_food';
-  @LocalStorageProp('top1Color') top1Color: string = '#0F9D7A';
+  @LocalStorageProp('top1Color') top1Color: string = '#12B896';
   @LocalStorageProp('top1Amount') top1Amount: string = '';
   @LocalStorageProp('top1Percent') top1Percent: number = 0;
   @LocalStorageProp('top2Name') top2Name: string = '';
   @LocalStorageProp('top2Icon') top2Icon: string = 'ic_cat_transport';
-  @LocalStorageProp('top2Color') top2Color: string = '#2563EB';
+  @LocalStorageProp('top2Color') top2Color: string = '#3B9EFF';
   @LocalStorageProp('top2Amount') top2Amount: string = '';
   @LocalStorageProp('top2Percent') top2Percent: number = 0;
   @LocalStorageProp('top3Name') top3Name: string = '';
   @LocalStorageProp('top3Icon') top3Icon: string = 'ic_cat_shopping';
-  @LocalStorageProp('top3Color') top3Color: string = '#EC4899';
+  @LocalStorageProp('top3Color') top3Color: string = '#F45B84';
   @LocalStorageProp('top3Amount') top3Amount: string = '';
   @LocalStorageProp('top3Percent') top3Percent: number = 0;
-  @LocalStorageProp('themePrimary') themePrimary: string = '#0F9D7A';
-  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E6F6F1';
+  @LocalStorageProp('themePrimary') themePrimary: string = '#12B896';
+  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E4FAF4';
   @LocalStorageProp('isLarge') isLarge: boolean = true;
 
   private openStatsTab(): void {

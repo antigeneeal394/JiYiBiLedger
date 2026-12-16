@@ -22,8 +22,8 @@ export struct AccountDetailSheet {
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   @State liveAccount: AccountItem = new AccountItem();
   @State transactions: TransactionItem[] = [];
@@ -85,7 +85,7 @@ export struct AccountDetailSheet {
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: {
         value: '删除',
-        fontColor: '#E5484D',
+        fontColor: '#F25C69',
         action: () => {
           this.repo.deleteTransaction(tx.id).then(() => {
             this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });

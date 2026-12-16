@@ -18,8 +18,10 @@ export struct PrivacyConsentModal {
   onAgree: () => void = () => {};
   onDecline: () => void = () => {};
 
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E6F6F1';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
   @State viewMode: number = MODE_SUMMARY;
   @State isSubmitting: boolean = false;
@@ -42,18 +44,22 @@ export struct PrivacyConsentModal {
       // 居中合规弹窗卡片（不设 HitTestMode.Block，确保内部全部按钮与滚动可交互）
       Column() {
         if (this.viewMode === MODE_SUMMARY) {
-          // 顶部品牌与标题区
+          // 顶部品牌与标题区（展示方案 D 立体记账本徽标）
           Column({ space: 8 }) {
             Stack({ alignContent: Alignment.Center }) {
-              Circle()
-                .width(52)
-                .height(52)
-                .fill(this.themePrimarySoft)
-              AppIcon({
-                icon: IconRegistry.UI_SHIELD,
-                iconSize: 26,
-                tintColor: this.themePrimary
-              })
+              Column()
+                .width(64)
+                .height(64)
+                .borderRadius(20)
+                .linearGradient({
+                  direction: GradientDirection.RightBottom,
+                  colors: [[this.themeGradStart, 0.0], [this.themeGradEnd, 1.0]]
+                })
+                .shadow({ radius: 12, color: '#3812B896', offsetX: 0, offsetY: 4 })
+              Image($r('app.media.brand_mascot'))
+                .width(48)
+                .height(48)
+                .objectFit(ImageFit.Contain)
             }
 
             Text(`欢迎使用${AppConstants.APP_NAME}`)
@@ -237,8 +243,8 @@ export struct PrivacyConsentModal {
         Row({ space: 10 }) {
           Button('不同意并退出')
             .layoutWeight(1)
-            .height(42)
-            .borderRadius(12)
+            .height(44)
+            .borderRadius(14)
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_secondary'))
@@ -249,8 +255,8 @@ export struct PrivacyConsentModal {
 
           Button(this.isSubmitting ? '正在进入...' : '同意并继续')
             .layoutWeight(1)
-            .height(42)
-            .borderRadius(12)
+            .height(44)
+            .borderRadius(14)
             .fontSize(14)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
@@ -270,7 +276,7 @@ export struct PrivacyConsentModal {
       .width('90%')
       .height('74%')
       .constraintSize({ maxHeight: '86%' })
-      .borderRadius(20)
+      .borderRadius(24)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 28, color: '#44000000', offsetX: 0, offsetY: 10 })
       .clip(true)

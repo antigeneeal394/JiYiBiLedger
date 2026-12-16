@@ -10,9 +10,9 @@ const quickWidgetStorage: LocalStorage = new LocalStorage();
 @Component
 struct QuickRecordWidgetCard {
   @LocalStorageProp('todayExpenseText') todayExpenseText: string = '¥0.00';
-  @LocalStorageProp('themeGradStart') themeGradStart: string = '#0A7E62';
-  @LocalStorageProp('themeGradMid') themeGradMid: string = '#0F9D7A';
-  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#14B88A';
+  @LocalStorageProp('themeGradStart') themeGradStart: string = '#10B290';
+  @LocalStorageProp('themeGradMid') themeGradMid: string = '#1AC4A4';
+  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#32D4C6';
   @LocalStorageProp('isWide') isWide: boolean = true;
 
   private launchQuickCategory(presetType: number, categoryName: string): void {
@@ -46,8 +46,8 @@ struct QuickRecordWidgetCard {
     .constraintSize({ maxHeight: this.isWide ? 72 : 80 })
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
-    .borderRadius(12)
-    .backgroundColor('#28FFFFFF')
+    .borderRadius(14)
+    .backgroundColor('#30FFFFFF')
     .onClick(() => {
       this.launchQuickCategory(presetType, categoryName);
     })
@@ -66,12 +66,17 @@ struct QuickRecordWidgetCard {
             .fontSize(12)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
+          Row({ space: 2 }) {
+            Column().width(7).height(3).borderRadius(1.5).backgroundColor('#FF858F')
+            Column().width(7).height(3).borderRadius(1.5).backgroundColor('#FFE066')
+            Column().width(7).height(3).borderRadius(1.5).backgroundColor('#6CC8FF')
+          }
         }
         .alignItems(VerticalAlign.Center)
         if (this.isWide) {
           Text(`今日 ${this.todayExpenseText}`)
             .fontSize(11)
-            .fontColor('#FFFFFFCC')
+            .fontColor('#FFFFFFD9')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }

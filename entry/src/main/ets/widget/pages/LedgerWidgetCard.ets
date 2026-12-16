@@ -1,5 +1,3 @@
-import { IconRegistry } from '../../common/utils/IconRegistry';
-
 const widgetStorage: LocalStorage = new LocalStorage();
 
 /**
@@ -17,10 +15,10 @@ struct LedgerWidgetCard {
   @LocalStorageProp('isOverBudget') isOverBudget: boolean = false;
   @LocalStorageProp('recordCount') recordCount: number = 0;
   @LocalStorageProp('updatedTime') updatedTime: string = '';
-  @LocalStorageProp('themePrimary') themePrimary: string = '#0F9D7A';
-  @LocalStorageProp('themeGradStart') themeGradStart: string = '#0A7E62';
-  @LocalStorageProp('themeGradMid') themeGradMid: string = '#0F9D7A';
-  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#14B88A';
+  @LocalStorageProp('themePrimary') themePrimary: string = '#12B896';
+  @LocalStorageProp('themeGradStart') themeGradStart: string = '#10B290';
+  @LocalStorageProp('themeGradMid') themeGradMid: string = '#1AC4A4';
+  @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#32D4C6';
   @LocalStorageProp('isWide') isWide: boolean = true;
 
   private openQuickRecord(): void {
@@ -45,18 +43,17 @@ struct LedgerWidgetCard {
 
   build() {
     Column({ space: 6 }) {
-      // 顶部栏：品牌标识 + 快捷记一笔按钮
+      // 顶部栏：方案 D 立体徽标 + 标题 + 快捷记一笔按钮
       Row() {
         Row({ space: 5 }) {
-          Image(IconRegistry.resolveMedia(IconRegistry.TAB_LEDGER_FILL))
-            .width(15)
-            .height(15)
+          Image($r('app.media.brand_mascot'))
+            .width(18)
+            .height(18)
             .objectFit(ImageFit.Contain)
-            .fillColor('#FFFFFFE6')
           Text(this.monthLabel)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
-            .fontColor('#FFFFFFE6')
+            .fontColor('#FFFFFFF0')
             .maxLines(1)
         }
         .alignItems(VerticalAlign.Center)
@@ -89,7 +86,7 @@ struct LedgerWidgetCard {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(`今日 ${this.todayExpenseText} · 本月 ${this.recordCount} 笔`)
               .fontSize(11)
-              .fontColor('#FFFFFFCC')
+              .fontColor('#FFFFFFD9')
               .maxLines(1)
           }
           .layoutWeight(1)
@@ -99,12 +96,12 @@ struct LedgerWidgetCard {
             Text(this.budgetRemainingText)
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
-              .fontColor(this.isOverBudget ? '#FECACA' : '#FFFFFF')
+              .fontColor(this.isOverBudget ? '#FFE0E3' : '#FFFFFF')
               .maxLines(1)
             if (this.updatedTime.length > 0) {
               Text(`更新 ${this.updatedTime}`)
                 .fontSize(10)
-                .fontColor('#FFFFFFB3')
+                .fontColor('#FFFFFFB8')
             }
           }
           .alignItems(HorizontalAlign.End)
@@ -121,11 +118,11 @@ struct LedgerWidgetCard {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`今日 ${this.todayExpenseText}`)
             .fontSize(10)
-            .fontColor('#FFFFFFCC')
+            .fontColor('#FFFFFFD9')
             .maxLines(1)
           Text(this.budgetRemainingText)
             .fontSize(10)
-            .fontColor(this.isOverBudget ? '#FECACA' : '#FFFFFFE6')
+            .fontColor(this.isOverBudget ? '#FFE0E3' : '#FFFFFFEB')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -141,8 +138,8 @@ struct LedgerWidgetCard {
       })
         .width('100%')
         .height(5)
-        .color(this.isOverBudget ? '#FCA5A5' : '#FFFFFF')
-        .backgroundColor('#38FFFFFF')
+        .color(this.isOverBudget ? '#FFB4BC' : '#FFFFFF')
+        .backgroundColor('#3BFFFFFF')
     }
     .width('100%')
     .height('100%')

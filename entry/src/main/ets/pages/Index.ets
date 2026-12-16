@@ -27,8 +27,10 @@ struct Index {
   @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_QUICK_RECORD_TRIGGER) @Watch('onQuickRecordTriggerChange') quickRecordTrigger: number = 0;
   @StorageProp(AppConstants.KEY_TARGET_TAB_TRIGGER) @Watch('onTargetTabTriggerChange') targetTabTrigger: number = 0;
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#440F9D7A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#4812B896';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
   @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
 
@@ -301,14 +303,19 @@ struct Index {
             this.buildTabButton(0, IconRegistry.TAB_LEDGER_LINE, IconRegistry.TAB_LEDGER_FILL, '明细')
             this.buildTabButton(1, IconRegistry.TAB_STATS_LINE, IconRegistry.TAB_STATS_FILL, '统计')
 
-            // 中央快捷“+ 记一笔”按钮（随主题色与时段动态变色）
+            // 中央快捷“+ 记一笔”按钮（呼应方案 D 明快薄荷渐变质感，随主题色与时段动态变色）
             Column() {
               Stack({ alignContent: Alignment.Center }) {
-                Circle()
+                Column()
                   .width(48)
                   .height(48)
-                  .fill(this.themePrimary)
-                  .shadow({ radius: 12, color: this.themePrimaryShadow, offsetX: 0, offsetY: 4 })
+                  .borderRadius(24)
+                  .linearGradient({
+                    direction: GradientDirection.RightBottom,
+                    colors: [[this.themeGradStart, 0.0], [this.themeGradEnd, 1.0]]
+                  })
+                  .border({ width: 2, color: '#48FFFFFF' })
+                  .shadow({ radius: 14, color: this.themePrimaryShadow, offsetX: 0, offsetY: 4 })
                 AppIcon({
                   icon: IconRegistry.UI_ADD,
                   iconSize: 26,

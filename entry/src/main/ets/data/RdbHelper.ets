@@ -25,7 +25,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
     accountType: AccountType.WECHAT,
     balance: 1850.00,
     icon: 'ic_acc_wechat',
-    color: '#07C160',
+    color: '#10C469',
     includeInNetWorth: 1,
     note: '日常扫码消费',
     sortOrder: 1
@@ -35,7 +35,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
     accountType: AccountType.ALIPAY,
     balance: 2680.50,
     icon: 'ic_acc_alipay',
-    color: '#1677FF',
+    color: '#3BA3F6',
     includeInNetWorth: 1,
     note: '余额与余额宝',
     sortOrder: 2
@@ -45,7 +45,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
     accountType: AccountType.BANK_CARD,
     balance: 18500.00,
     icon: 'ic_acc_bank',
-    color: '#0F9D7A',
+    color: '#12B896',
     includeInNetWorth: 1,
     note: '工资代发与储蓄',
     sortOrder: 3
@@ -55,7 +55,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
     accountType: AccountType.CASH,
     balance: 420.00,
     icon: 'ic_acc_cash',
-    color: '#F59E0B',
+    color: '#F5B727',
     includeInNetWorth: 1,
     note: '随身备用现金',
     sortOrder: 4
@@ -65,7 +65,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
     accountType: AccountType.CREDIT_CARD,
     balance: -680.00,
     icon: 'ic_acc_credit',
-    color: '#E5484D',
+    color: '#F25C69',
     includeInNetWorth: 1,
     note: '每月10日还款',
     sortOrder: 5

@@ -10,10 +10,10 @@ import { AppIcon } from './AppIcon';
 export struct AppLockOverlay {
   onUnlocked: () => void = () => {};
 
-  @StorageProp(AppConstants.KEY_THEME_PRIMARY_DARK) themePrimaryDark: string = '#0A7E62';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#086A52';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#0F9D7A';
-  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#14B88A';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_DARK) themePrimaryDark: string = '#0A997C';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
+  @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
   @State isAuthenticating: boolean = false;
   @State hintMessage: string = '已开启隐私保护，请验证身份查看账本';
@@ -73,27 +73,51 @@ export struct AppLockOverlay {
         .hitTestBehavior(HitTestMode.Block)
 
       // 交互内容区使用默认 HitTestMode.Default，确保解锁按钮可正常点击
-      Column({ space: 20 }) {
-        Stack({ alignContent: Alignment.Center }) {
-          Circle()
-            .width(88)
-            .height(88)
-            .fill('#28FFFFFF')
-          AppIcon({
-            icon: IconRegistry.UI_LOCK,
-            iconSize: 40,
-            tintColor: Color.White
-          })
+      Column({ space: 18 }) {
+        Stack({ alignContent: Alignment.BottomEnd }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Column()
+              .width(96)
+              .height(96)
+              .borderRadius(28)
+              .backgroundColor('#30FFFFFF')
+              .border({ width: 1.5, color: '#58FFFFFF' })
+            Image($r('app.media.brand_mascot'))
+              .width(68)
+              .height(68)
+              .objectFit(ImageFit.Contain)
+          }
+
+          Stack({ alignContent: Alignment.Center }) {
+            Circle()
+              .width(30)
+              .height(30)
+              .fill(Color.White)
+              .shadow({ radius: 6, color: '#26000000', offsetX: 0, offsetY: 2 })
+            AppIcon({
+              icon: IconRegistry.UI_LOCK,
+              iconSize: 15,
+              tintColor: this.themePrimaryDark
+            })
+          }
+          .margin({ right: -4, bottom: -4 })
         }
 
-        Column({ space: 6 }) {
+        Column({ space: 8 }) {
           Text(AppConstants.APP_NAME)
             .fontSize(24)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
+
+          Row({ space: 5 }) {
+            Column().width(14).height(4).borderRadius(2).backgroundColor('#FF858F')
+            Column().width(14).height(4).borderRadius(2).backgroundColor('#FFE066')
+            Column().width(14).height(4).borderRadius(2).backgroundColor('#6CC8FF')
+          }
+
           Text(this.hintMessage)
             .fontSize(13)
-            .fontColor('#E4FFFFFF')
+            .fontColor('#ECFFFFFF')
             .textAlign(TextAlign.Center)
             .padding({ left: 32, right: 32 })
         }

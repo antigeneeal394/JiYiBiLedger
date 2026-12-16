@@ -49,18 +49,18 @@ export class AppConstants {
   public static readonly DEFAULT_CURRENCY_SYMBOL: string = '¥';
   public static readonly DEFAULT_MONTHLY_BUDGET: number = 3000;
 
-  // 预设主题色板（用于新建账户与自定义分类）
+  // 预设主题色板（年轻化薄荷马卡龙色系，用于新建账户与自定义分类）
   public static readonly COLOR_PALETTE: string[] = [
-    '#0F9D7A',
-    '#E5484D',
-    '#F59E0B',
-    '#2563EB',
-    '#7C3AED',
-    '#EC4899',
-    '#06B6D4',
-    '#EA580C',
-    '#16A34A',
-    '#475569'
+    '#12B896',
+    '#FF6B74',
+    '#F5B727',
+    '#3B9EFF',
+    '#8B6EFF',
+    '#F45B84',
+    '#1ECAD3',
+    '#FF8547',
+    '#2CC978',
+    '#6B8299'
   ];
 
   // 自定义分类可选矢量图标（RemixIcon SVG，高分屏矢量清晰并支持动态染色）

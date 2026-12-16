@@ -65,6 +65,46 @@ function buildFallbackWeekCells(): string[] {
   return week;
 }
 
+function parseMonthCellRaw(raw: string): ParsedCalendarCell {
+  if (raw.length === 0) {
+    return {
+      dayText: '',
+      subText: '',
+      kind: 'n',
+      isToday: false,
+      heat: 0,
+      dateKey: '',
+      wkLabel: '',
+      inMonth: true
+    };
+  }
+  const parts: string[] = raw.split('|');
+  return {
+    dayText: parts.length > 0 ? parts[0] : '',
+    subText: parts.length > 1 ? parts[1] : '',
+    kind: parts.length > 2 ? parts[2] : 'n',
+    isToday: parts.length > 3 && parts[3] === '1',
+    heat: parts.length > 4 ? (Number(parts[4]) || 0) : 0,
+    dateKey: parts.length > 5 ? parts[5] : '',
+    wkLabel: '',
+    inMonth: true
+  };
+}
+
+function parseWeekCellRaw(raw: string): ParsedCalendarCell {
+  const parts: string[] = raw.split('|');
+  return {
+    wkLabel: parts.length > 0 ? parts[0] : '',
+    dayText: parts.length > 1 ? parts[1] : '',
+    subText: parts.length > 2 ? parts[2] : '',
+    kind: parts.length > 3 ? parts[3] : 'n',
+    isToday: parts.length > 4 && parts[4] === '1',
+    heat: parts.length > 5 ? (Number(parts[5]) || 0) : 0,
+    dateKey: parts.length > 6 ? parts[6] : '',
+    inMonth: parts.length <= 7 || parts[7] === '1'
+  };
+}
+
 /**
  * 桌面服务卡片：记账消费热力日历（支持 4×4 整月日历 + 2×4 本周日历条，深浅色自适应）
  * 点击任意日期直达 App 首页日历视图并定位该日；点击「+ 记一笔」直达记账键盘
@@ -130,44 +170,10 @@ struct CalendarWidgetCard {
     return list;
   }
 
-  private parseMonthCell(raw: string): ParsedCalendarCell {
-    if (raw.length === 0) {
-      return {
-        dayText: '',
-        subText: '',
-        kind: 'n',
-        isToday: false,
-        heat: 0,
-        dateKey: '',
-        wkLabel: '',
-        inMonth: true
-      };
-    }
-    const parts: string[] = raw.split('|');
-    return {
-      dayText: parts.length > 0 ? parts[0] : '',
-      subText: parts.length > 1 ? parts[1] : '',
-      kind: parts.length > 2 ? parts[2] : 'n',
-      isToday: parts.length > 3 && parts[3] === '1',
-      heat: parts.length > 4 ? (Number(parts[4]) || 0) : 0,
-      dateKey: parts.length > 5 ? parts[5] : '',
-      wkLabel: '',
-      inMonth: true
-    };
-  }
-
-  private parseWeekCell(raw: string): ParsedCalendarCell {
-    const parts: string[] = raw.split('|');
-    return {
-      wkLabel: parts.length > 0 ? parts[0] : '',
-      dayText: parts.length > 1 ? parts[1] : '',
-      subText: parts.length > 2 ? parts[2] : '',
-      kind: parts.length > 3 ? parts[3] : 'n',
-      isToday: parts.length > 4 && parts[4] === '1',
-      heat: parts.length > 5 ? (Number(parts[5]) || 0) : 0,
-      dateKey: parts.length > 6 ? parts[6] : '',
-      inMonth: parts.length <= 7 || parts[7] === '1'
-    };
+  private getMonthCellAt(rowIdx: number, colIdx: number): ParsedCalendarCell {
+    const cells: string[] = this.getEffectiveMonthCells();
+    const idx: number = rowIdx * 7 + colIdx;
+    return parseMonthCellRaw(idx < cells.length ? cells[idx] : '');
   }
 
   private getCellBg(cell: ParsedCalendarCell): ResourceColor {
@@ -200,20 +206,20 @@ struct CalendarWidgetCard {
   }
 
   @Builder
-  private buildMonthDayCell(cell: ParsedCalendarCell) {
+  private buildMonthDayCell(rowIdx: number, colIdx: number) {
     Column({ space: 1 }) {
-      if (cell.dayText.length > 0) {
-        Text(cell.dayText)
+      if (this.getMonthCellAt(rowIdx, colIdx).dayText.length > 0) {
+        Text(this.getMonthCellAt(rowIdx, colIdx).dayText)
           .fontSize(11)
-          .fontWeight(cell.isToday ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor(cell.isToday ? this.themePrimary : $r('app.color.text_primary'))
+          .fontWeight(this.getMonthCellAt(rowIdx, colIdx).isToday ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(this.getMonthCellAt(rowIdx, colIdx).isToday ? this.themePrimary : $r('app.color.text_primary'))
           .maxLines(1)
 
-        if (cell.subText.length > 0) {
-          Text(cell.subText)
+        if (this.getMonthCellAt(rowIdx, colIdx).subText.length > 0) {
+          Text(this.getMonthCellAt(rowIdx, colIdx).subText)
             .fontSize(8)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.getSubTextColor(cell))
+            .fontColor(this.getSubTextColor(this.getMonthCellAt(rowIdx, colIdx)))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Clip })
         }
@@ -222,16 +228,16 @@ struct CalendarWidgetCard {
     .layoutWeight(1)
     .height('100%')
     .borderRadius(8)
-    .backgroundColor(this.getCellBg(cell))
+    .backgroundColor(this.getCellBg(this.getMonthCellAt(rowIdx, colIdx)))
     .border(
-      cell.isToday
+      this.getMonthCellAt(rowIdx, colIdx).isToday
         ? { width: 1, color: this.themePrimary }
         : { width: 0, color: Color.Transparent }
     )
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .onClick(() => {
-      this.openCalendarView(cell.dateKey);
+      this.openCalendarView(this.getMonthCellAt(rowIdx, colIdx).dateKey);
     })
   }
 
@@ -357,13 +363,7 @@ struct CalendarWidgetCard {
           ForEach(this.getMonthRowIndices(), (rowIdx: number) => {
             Row({ space: 2 }) {
               ForEach(COL_INDICES, (colIdx: number) => {
-                this.buildMonthDayCell(
-                  this.parseMonthCell(
-                    rowIdx * 7 + colIdx < this.getEffectiveMonthCells().length
-                      ? this.getEffectiveMonthCells()[rowIdx * 7 + colIdx]
-                      : ''
-                  )
-                )
+                this.buildMonthDayCell(rowIdx, colIdx)
               }, (colIdx: number) => {
                 const idx: number = rowIdx * 7 + colIdx;
                 const val: string = idx < this.getEffectiveMonthCells().length ? this.getEffectiveMonthCells()[idx] : '';
@@ -428,7 +428,7 @@ struct CalendarWidgetCard {
 
         Row({ space: 4 }) {
           ForEach(this.getEffectiveWeekCells(), (raw: string) => {
-            this.buildWeekDayCell(this.parseWeekCell(raw))
+            this.buildWeekDayCell(parseWeekCellRaw(raw))
           }, (raw: string, idx: number) => `cal_wk_${idx}_${raw}_${this.themePrimary}`)
         }
         .width('100%')

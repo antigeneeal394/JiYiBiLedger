@@ -38,21 +38,42 @@ struct AssetsWidgetCard {
     });
   }
 
+  private getSlotIcon(slot: number): string {
+    if (slot === 1) {
+      return this.acc1Icon;
+    }
+    return slot === 2 ? this.acc2Icon : this.acc3Icon;
+  }
+
+  private getSlotName(slot: number): string {
+    if (slot === 1) {
+      return this.acc1Name;
+    }
+    return slot === 2 ? this.acc2Name : this.acc3Name;
+  }
+
+  private getSlotBalance(slot: number): string {
+    if (slot === 1) {
+      return this.acc1Balance;
+    }
+    return slot === 2 ? this.acc2Balance : this.acc3Balance;
+  }
+
   @Builder
-  private buildAccountMiniRow(icon: string, name: string, balance: string) {
+  private buildAccountMiniRow(slot: number) {
     Row({ space: 6 }) {
-      Image(IconRegistry.resolveMedia(icon))
+      Image(IconRegistry.resolveMedia(this.getSlotIcon(slot)))
         .width(14)
         .height(14)
         .objectFit(ImageFit.Contain)
         .fillColor(Color.White)
-      Text(name)
+      Text(this.getSlotName(slot))
         .fontSize(11)
         .fontColor('#FFFFFFE6')
         .layoutWeight(1)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(balance)
+      Text(this.getSlotBalance(slot))
         .fontSize(11)
         .fontWeight(FontWeight.Bold)
         .fontColor(Color.White)
@@ -113,13 +134,13 @@ struct AssetsWidgetCard {
         // 右侧：前 3 个核心账户余额
         Column({ space: 5 }) {
           if (this.acc1Name.length > 0) {
-            this.buildAccountMiniRow(this.acc1Icon, this.acc1Name, this.acc1Balance)
+            this.buildAccountMiniRow(1)
           }
           if (this.acc2Name.length > 0) {
-            this.buildAccountMiniRow(this.acc2Icon, this.acc2Name, this.acc2Balance)
+            this.buildAccountMiniRow(2)
           }
           if (this.acc3Name.length > 0) {
-            this.buildAccountMiniRow(this.acc3Icon, this.acc3Name, this.acc3Balance)
+            this.buildAccountMiniRow(3)
           }
         }
         .width('48%')

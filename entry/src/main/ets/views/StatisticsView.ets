@@ -357,7 +357,8 @@ export struct StatisticsView {
   }
 
   private openCompareCategoryDetail(item: CategoryComparisonItem): void {
-    if (item.currentCount <= 0) {
+    const useCurrentPeriod: boolean = item.currentCount > 0;
+    if (!useCurrentPeriod && item.compareCount <= 0) {
       return;
     }
     const stat: CategoryStatItem = new CategoryStatItem();
@@ -365,14 +366,23 @@ export struct StatisticsView {
     stat.categoryName = item.categoryName;
     stat.categoryIcon = item.categoryIcon;
     stat.categoryColor = item.categoryColor;
-    stat.totalAmount = item.currentAmount;
-    stat.count = item.currentCount;
-    stat.ratio = this.comparison.currentActiveTotal > 0 ? item.currentAmount / this.comparison.currentActiveTotal : 0;
+    stat.totalAmount = useCurrentPeriod ? item.currentAmount : item.compareAmount;
+    stat.count = useCurrentPeriod ? item.currentCount : item.compareCount;
+    const baseTotal: number = useCurrentPeriod
+      ? this.comparison.currentActiveTotal
+      : this.comparison.compareActiveTotal;
+    stat.ratio = baseTotal > 0 ? stat.totalAmount / baseTotal : 0;
     this.drillCategory = stat;
     this.drillIsYearly = this.compareIsYearly;
-    this.drillYear = this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
-    this.drillMonth = this.compareIsYearly ? 1 : this.cmpMonthA;
-    this.drillPeriodLabel = this.comparison.currentLabel;
+    if (useCurrentPeriod) {
+      this.drillYear = this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
+      this.drillMonth = this.compareIsYearly ? 1 : this.cmpMonthA;
+      this.drillPeriodLabel = this.comparison.currentLabel;
+    } else {
+      this.drillYear = this.compareIsYearly ? this.cmpYearOnlyB : this.cmpYearB;
+      this.drillMonth = this.compareIsYearly ? 1 : this.cmpMonthB;
+      this.drillPeriodLabel = this.comparison.compareLabel;
+    }
     this.showCategoryDetailSheet = true;
   }
 
@@ -524,34 +534,56 @@ export struct StatisticsView {
   }
 
   @Builder
-  private buildComparisonMetricCard(
-    title: string,
-    curVal: number,
-    cmpVal: number,
-    diff: number,
-    ratio: number,
-    hasBase: boolean,
-    isExpenseMetric: boolean
-  ) {
+  private buildComparisonMetricCard(isExpenseMetric: boolean) {
     Column({ space: 6 }) {
       Row() {
-        Text(title)
+        Text(isExpenseMetric ? '总支出对比' : '总收入对比')
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_secondary'))
-        Text(this.formatDeltaBadge(diff, ratio, hasBase, curVal))
+        Text(
+          isExpenseMetric
+            ? this.formatDeltaBadge(
+              this.comparison.expenseDiff,
+              this.comparison.expenseDiffRatio,
+              this.comparison.hasExpenseBase,
+              this.comparison.currentExpense
+            )
+            : this.formatDeltaBadge(
+              this.comparison.incomeDiff,
+              this.comparison.incomeDiffRatio,
+              this.comparison.hasIncomeBase,
+              this.comparison.currentIncome
+            )
+        )
           .fontSize(10)
           .fontWeight(FontWeight.Bold)
-          .fontColor(this.getDeltaTextColor(diff, isExpenseMetric))
+          .fontColor(
+            this.getDeltaTextColor(
+              isExpenseMetric ? this.comparison.expenseDiff : this.comparison.incomeDiff,
+              isExpenseMetric
+            )
+          )
           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
           .borderRadius(8)
-          .backgroundColor(this.getDeltaBgColor(diff, isExpenseMetric))
+          .backgroundColor(
+            this.getDeltaBgColor(
+              isExpenseMetric ? this.comparison.expenseDiff : this.comparison.incomeDiff,
+              isExpenseMetric
+            )
+          )
       }
       .width('100%')
       .justifyContent(FlexAlign.SpaceBetween)
       .alignItems(VerticalAlign.Center)
 
-      Text(FormatUtils.formatCurrency(curVal, this.currencySymbol, this.hideAmount))
+      Text(
+        FormatUtils.formatCurrency(
+          isExpenseMetric ? this.comparison.currentExpense : this.comparison.currentIncome,
+          this.currencySymbol,
+          this.hideAmount
+        )
+      )
         .fontSize(16)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.text_primary'))
@@ -559,17 +591,32 @@ export struct StatisticsView {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
 
-      Text(`对比 ${FormatUtils.formatCurrency(cmpVal, this.currencySymbol, this.hideAmount)}`)
+      Text(
+        `对比 ${FormatUtils.formatCurrency(
+          isExpenseMetric ? this.comparison.compareExpense : this.comparison.compareIncome,
+          this.currencySymbol,
+          this.hideAmount
+        )}`
+      )
         .fontSize(11)
         .fontColor($r('app.color.text_tertiary'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
 
-      Text(`差额 ${this.formatSignedCurrency(diff)}`)
+      Text(
+        `差额 ${this.formatSignedCurrency(
+          isExpenseMetric ? this.comparison.expenseDiff : this.comparison.incomeDiff
+        )}`
+      )
         .fontSize(11)
         .fontWeight(FontWeight.Medium)
-        .fontColor(this.getDeltaTextColor(diff, isExpenseMetric))
+        .fontColor(
+          this.getDeltaTextColor(
+            isExpenseMetric ? this.comparison.expenseDiff : this.comparison.incomeDiff,
+            isExpenseMetric
+          )
+        )
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
@@ -842,24 +889,8 @@ export struct StatisticsView {
 
               // 2. 支出 / 收入对比核心双卡 + 结余条
               Row({ space: 10 }) {
-                this.buildComparisonMetricCard(
-                  '总支出对比',
-                  this.comparison.currentExpense,
-                  this.comparison.compareExpense,
-                  this.comparison.expenseDiff,
-                  this.comparison.expenseDiffRatio,
-                  this.comparison.hasExpenseBase,
-                  true
-                )
-                this.buildComparisonMetricCard(
-                  '总收入对比',
-                  this.comparison.currentIncome,
-                  this.comparison.compareIncome,
-                  this.comparison.incomeDiff,
-                  this.comparison.incomeDiffRatio,
-                  this.comparison.hasIncomeBase,
-                  false
-                )
+                this.buildComparisonMetricCard(true)
+                this.buildComparisonMetricCard(false)
               }
               .width('100%')
 

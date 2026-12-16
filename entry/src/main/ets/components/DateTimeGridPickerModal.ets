@@ -680,6 +680,7 @@ export struct DateTimeGridPickerModal {
           .width('100%')
           .padding(14)
         }
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .width('100%')
       }

@@ -12,10 +12,16 @@ import { AppIcon } from '../components/AppIcon';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { CategoryManageSheet } from '../components/CategoryManageSheet';
 import {
+  CurrencyOptionMeta,
+  CurrencyPickerModal,
+  getCurrencyDisplayText
+} from '../components/CurrencyPickerModal';
+import {
   PRIVACY_TAB_ABOUT,
   PRIVACY_TAB_POLICY,
   PrivacyPolicySheet
 } from '../components/PrivacyPolicySheet';
+import { ProfileMenuRow } from '../components/ProfileMenuRow';
 import { RecurringManageSheet } from '../components/RecurringManageSheet';
 import { ThemeSettingsSheet } from '../components/ThemeSettingsSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
@@ -25,7 +31,7 @@ import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、生物识别应用锁、JSON 备份恢复、CSV 导入导出、隐私合规与关于
+ * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、货币符号选择、生物识别应用锁、JSON 备份恢复、CSV 导入导出、隐私合规与关于
  */
 @Component
 export struct ProfileView {
@@ -53,15 +59,16 @@ export struct ProfileView {
   @State showRecurringSheet: boolean = false;
   @State showThemeSheet: boolean = false;
   @State showPrivacySheet: boolean = false;
+  @State showCurrencyModal: boolean = false;
   @State privacyInitialTab: number = PRIVACY_TAB_POLICY;
   @State isBusy: boolean = false;
   @State lockSwitchOn: boolean = false;
   @State isTogglingLock: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
-  private readonly currencyOptions: string[] = ['¥', '$', '€', '£', 'HK$'];
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
+  private lockRevertTimer: number = -1;
 
   aboutToAppear(): void {
     this.lockSwitchOn = this.appLockEnabled;
@@ -70,7 +77,17 @@ export struct ProfileView {
     }
   }
 
+  aboutToDisappear(): void {
+    if (this.lockRevertTimer >= 0) {
+      clearTimeout(this.lockRevertTimer);
+      this.lockRevertTimer = -1;
+    }
+  }
+
   onActiveTabChange(): void {
+    if (!this.isActiveTab && this.showCurrencyModal) {
+      this.showCurrencyModal = false;
+    }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadOverview();
     }
@@ -99,14 +116,15 @@ export struct ProfileView {
     this.recurringCount = rules.length;
   }
 
-  private cycleCurrencySymbol(): void {
-    const idx: number = this.currencyOptions.indexOf(this.currencySymbol);
-    const nextIdx: number = (idx + 1) % this.currencyOptions.length;
-    const nextSymbol: string = this.currencyOptions[nextIdx];
-    PreferencesManager.getInstance().setCurrencySymbol(nextSymbol).then(() => {
+  private selectCurrencyOption(option: CurrencyOptionMeta): void {
+    this.showCurrencyModal = false;
+    if (option.symbol === this.currencySymbol) {
+      return;
+    }
+    PreferencesManager.getInstance().setCurrencySymbol(option.symbol).then(() => {
       FormSyncManager.syncAllWidgets();
       this.getUIContext().getPromptAction().showToast({
-        message: `货币符号已切换为 ${nextSymbol}`,
+        message: `默认货币已切换为 ${option.name}（${option.symbol}）`,
         duration: 1500
       });
     }).catch((err: Error) => {
@@ -117,6 +135,16 @@ export struct ProfileView {
     });
   }
 
+  private scheduleLockSwitchRevert(): void {
+    if (this.lockRevertTimer >= 0) {
+      clearTimeout(this.lockRevertTimer);
+    }
+    this.lockRevertTimer = setTimeout(() => {
+      this.lockRevertTimer = -1;
+      this.lockSwitchOn = this.appLockEnabled;
+    }, 50);
+  }
+
   private async handleAppLockSwitchChange(targetOn: boolean): Promise<void> {
     if (this.isTogglingLock || targetOn === this.appLockEnabled) {
       return;
@@ -125,7 +153,7 @@ export struct ProfileView {
     this.lockSwitchOn = targetOn;
     try {
       if (!BiometricAuthHelper.isDeviceAuthSupported()) {
-        this.lockSwitchOn = this.appLockEnabled;
+        this.scheduleLockSwitchRevert();
         this.getUIContext().getPromptAction().showToast({
           message: '请先在系统设置中录入指纹、人脸或锁屏密码',
           duration: 2200
@@ -143,7 +171,7 @@ export struct ProfileView {
           duration: 1800
         });
       } else {
-        this.lockSwitchOn = this.appLockEnabled;
+        this.scheduleLockSwitchRevert();
         this.getUIContext().getPromptAction().showToast({
           message: '身份验证未通过，设置未更改',
           duration: 1800
@@ -385,68 +413,9 @@ export struct ProfileView {
     return `${pName} / ${aName}`;
   }
 
-  @Builder
-  private buildMenuIconBadge(icon: string, accentColor: ResourceColor, bgColor: ResourceColor) {
-    Stack({ alignContent: Alignment.Center }) {
-      Row()
-        .width(34)
-        .height(34)
-        .borderRadius(10)
-        .backgroundColor(bgColor)
-      AppIcon({
-        icon: icon,
-        iconSize: 18,
-        tintColor: accentColor
-      })
-    }
-  }
-
-  @Builder
-  private buildMenuRow(
-    icon: string,
-    accentColor: ResourceColor,
-    title: string,
-    subtitle: string,
-    trailingText: string,
-    onTap: () => void
-  ) {
-    Row({ space: 12 }) {
-      this.buildMenuIconBadge(icon, accentColor, $r('app.color.bg_input'))
-      Column({ space: 2 }) {
-        Text(title)
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary'))
-        if (subtitle.length > 0) {
-          Text(subtitle)
-            .fontSize(12)
-            .fontColor($r('app.color.text_tertiary'))
-        }
-      }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-
-      if (trailingText.length > 0) {
-        Text(trailingText)
-          .fontSize(12)
-          .fontColor($r('app.color.text_secondary'))
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      AppIcon({
-        icon: IconRegistry.UI_ARROW_RIGHT,
-        iconSize: 18,
-        tintColor: $r('app.color.text_tertiary')
-      })
-    }
-    .width('100%')
-    .alignItems(VerticalAlign.Center)
-    .padding({ left: 16, right: 16, top: 13, bottom: 13 })
-    .onClick(() => onTap())
-  }
-
   build() {
-    Column() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column() {
       // 顶部标题（独立非滚动持久宿主：挂主题配色、隐私合规与预算半模态，杜绝挂在滚动项内）
       Row() {
         Text('我的账本')
@@ -597,42 +566,81 @@ export struct ProfileView {
           })
           .shadow({ radius: 16, color: '#3812B896', offsetX: 0, offsetY: 6 })
 
-          // 外观配色、账本设置与安全卡片
+          // 外观配色、账本设置与安全卡片（采用响应式 @Component ProfileMenuRow，所有动态角标实时刷新）
           Column() {
-            this.buildMenuRow(
-              IconRegistry.UI_PALETTE,
-              this.themePrimary,
-              '外观与主题配色',
-              '自定义主题色板，支持随系统时间与深浅色自动变化',
-              this.getThemeTrailingSummary(),
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_PALETTE,
+              accentColor: this.themePrimary,
+              title: '外观与主题配色',
+              subtitle: '自定义主题色板，支持随系统时间与深浅色自动变化',
+              trailingText: this.getThemeTrailingSummary(),
+              onTap: () => {
                 this.showThemeSheet = true;
               }
-            )
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
-
-            this.buildMenuRow(IconRegistry.UI_BUDGET, '#F5B727', '月度预算管理', '设置月度总预算与分类专项预算', '', () => {
-              this.showBudgetSheet = true;
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_RECURRING, '#3B9EFF', '周期固定账单', '房租、月薪、会员订阅到期自动入账', `${this.recurringCount} 条`, () => {
-              this.showRecurringSheet = true;
+            ProfileMenuRow({
+              icon: IconRegistry.UI_BUDGET,
+              accentColor: '#F5B727',
+              title: '月度预算管理',
+              subtitle: '设置月度总预算与分类专项预算',
+              trailingText: '',
+              onTap: () => {
+                this.showBudgetSheet = true;
+              }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_SETTINGS, '#8B6EFF', '收支分类管理', '自定义支出与收入分类及矢量图标配色', `${this.overview.categoryCount} 项`, () => {
-              this.showCategorySheet = true;
+            ProfileMenuRow({
+              icon: IconRegistry.UI_RECURRING,
+              accentColor: '#3B9EFF',
+              title: '周期固定账单',
+              subtitle: '房租、月薪、会员订阅到期自动入账',
+              trailingText: `${this.recurringCount} 条`,
+              onTap: () => {
+                this.showRecurringSheet = true;
+              }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(IconRegistry.UI_CURRENCY, '#12B896', '默认货币符号', '点击循环切换常用币种符号', this.currencySymbol, () => {
-              this.cycleCurrencySymbol();
+            ProfileMenuRow({
+              icon: IconRegistry.UI_SETTINGS,
+              accentColor: '#8B6EFF',
+              title: '收支分类管理',
+              subtitle: '自定义支出与收入分类及矢量图标配色',
+              trailingText: `${this.overview.categoryCount} 项`,
+              onTap: () => {
+                this.showCategorySheet = true;
+              }
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            ProfileMenuRow({
+              icon: IconRegistry.UI_CURRENCY,
+              accentColor: '#12B896',
+              title: '默认货币符号',
+              subtitle: '点击选择常用币种符号，实时同步全应用与卡片',
+              trailingText: getCurrencyDisplayText(this.currencySymbol),
+              onTap: () => {
+                this.showCurrencyModal = true;
+              }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             Row({ space: 12 }) {
-              this.buildMenuIconBadge(IconRegistry.UI_SHIELD, '#29B6F6', $r('app.color.bg_input'))
+              Stack({ alignContent: Alignment.Center }) {
+                Row()
+                  .width(34)
+                  .height(34)
+                  .borderRadius(10)
+                  .backgroundColor($r('app.color.bg_input'))
+                AppIcon({
+                  icon: IconRegistry.UI_SHIELD,
+                  iconSize: 18,
+                  tintColor: '#29B6F6'
+                })
+              }
               Column({ space: 2 }) {
                 Text('隐私应用锁')
                   .fontSize(15)
@@ -657,11 +665,18 @@ export struct ProfileView {
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
             Row({ space: 12 }) {
-              this.buildMenuIconBadge(
-                this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
-                '#6E7BF2',
-                $r('app.color.bg_input')
-              )
+              Stack({ alignContent: Alignment.Center }) {
+                Row()
+                  .width(34)
+                  .height(34)
+                  .borderRadius(10)
+                  .backgroundColor($r('app.color.bg_input'))
+                AppIcon({
+                  icon: this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
+                  iconSize: 18,
+                  tintColor: '#6E7BF2'
+                })
+              }
               Column({ space: 2 }) {
                 Text('金额隐私隐藏模式')
                   .fontSize(15)
@@ -692,76 +707,76 @@ export struct ProfileView {
 
           // 数据迁移与备份卡片
           Column() {
-            this.buildMenuRow(
-              IconRegistry.UI_BACKUP,
-              '#12B896',
-              '导出全量备份（JSON）',
-              '完整备份账户、分类、预算、周期规则与全部账单',
-              this.isBusy ? '处理中...' : '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_BACKUP,
+              accentColor: '#12B896',
+              title: '导出全量备份（JSON）',
+              subtitle: '完整备份账户、分类、预算、周期规则与全部账单',
+              trailingText: this.isBusy ? '处理中...' : '',
+              onTap: () => {
                 this.exportJsonBackup();
               }
-            )
+            })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(
-              IconRegistry.UI_RESTORE,
-              '#3B9EFF',
-              '从 JSON 备份恢复',
-              '换机或重装后一键完整还原历史账本',
-              '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_RESTORE,
+              accentColor: '#3B9EFF',
+              title: '从 JSON 备份恢复',
+              subtitle: '换机或重装后一键完整还原历史账本',
+              trailingText: '',
+              onTap: () => {
                 this.importJsonBackup();
               }
-            )
+            })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(
-              IconRegistry.UI_IMPORT,
-              '#8B6EFF',
-              '导入 CSV 账单（微信 / 支付宝）',
-              '自动识别记一笔账、微信与支付宝账单，智能分类并去重',
-              '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_IMPORT,
+              accentColor: '#8B6EFF',
+              title: '导入 CSV 账单（微信 / 支付宝）',
+              subtitle: '自动识别记一笔账、微信与支付宝账单，智能分类并去重',
+              trailingText: '',
+              onTap: () => {
                 this.importCsvBills();
               }
-            )
+            })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(
-              IconRegistry.UI_EXPORT,
-              '#29B6F6',
-              '导出账单为 CSV',
-              '调用系统文件选择器保存，支持 Excel 直接打开',
-              '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_EXPORT,
+              accentColor: '#29B6F6',
+              title: '导出账单为 CSV',
+              subtitle: '调用系统文件选择器保存，支持 Excel 直接打开',
+              trailingText: '',
+              onTap: () => {
                 this.exportAllToCsv();
               }
-            )
+            })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(
-              IconRegistry.UI_SPARKLES,
-              '#F5B727',
-              '生成本月演示账单',
-              '一键写入 12 笔样例数据，快速体验图表与日历',
-              '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_SPARKLES,
+              accentColor: '#F5B727',
+              title: '生成本月演示账单',
+              subtitle: '一键写入 12 笔样例数据，快速体验图表与日历',
+              trailingText: '',
+              onTap: () => {
                 this.seedSampleBills();
               }
-            )
+            })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(
-              IconRegistry.UI_TRASH,
-              '#F25C69',
-              '清空全部账单记录',
-              '删除所有明细并自动还原各账户余额',
-              '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_TRASH,
+              accentColor: '#F25C69',
+              title: '清空全部账单记录',
+              subtitle: '删除所有明细并自动还原各账户余额',
+              trailingText: '',
+              onTap: () => {
                 this.confirmClearAllBills();
               }
-            )
+            })
           }
           .width('100%')
           .borderRadius(18)
@@ -769,28 +784,28 @@ export struct ProfileView {
 
           // 隐私合规与关于卡片（满足华为应用市场正式上架常驻查阅与撤回同意要求）
           Column() {
-            this.buildMenuRow(
-              IconRegistry.UI_SHIELD,
-              this.themePrimary,
-              '隐私政策与用户协议',
-              '纯本地离线存储承诺 · 支持随时查阅全文与撤回同意',
-              '',
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_SHIELD,
+              accentColor: this.themePrimary,
+              title: '隐私政策与用户协议',
+              subtitle: '纯本地离线存储承诺 · 支持随时查阅全文与撤回同意',
+              trailingText: '',
+              onTap: () => {
                 this.openPrivacySheet(PRIVACY_TAB_POLICY);
               }
-            )
+            })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
 
-            this.buildMenuRow(
-              IconRegistry.UI_LIST,
-              '#6F8598',
-              '权限清单与关于应用',
-              '透明权限用途说明、开源致谢与版本合规信息',
-              `v${AppConstants.APP_VERSION}`,
-              () => {
+            ProfileMenuRow({
+              icon: IconRegistry.UI_LIST,
+              accentColor: '#6F8598',
+              title: '权限清单与关于应用',
+              subtitle: '透明权限用途说明、开源致谢与版本合规信息',
+              trailingText: `v${AppConstants.APP_VERSION}`,
+              onTap: () => {
                 this.openPrivacySheet(PRIVACY_TAB_ABOUT);
               }
-            )
+            })
           }
           .width('100%')
           .borderRadius(18)
@@ -842,14 +857,32 @@ export struct ProfileView {
         backgroundColor: $r('app.color.bg_card')
       })
     }
+      .width('100%')
+      .height('100%')
+      .backgroundColor($r('app.color.bg_page'))
+      .zIndex(1)
+      .bindSheet($$this.showCategorySheet, this.buildCategorySheetContent(), {
+        height: SheetSize.LARGE,
+        showClose: false,
+        dragBar: true,
+        backgroundColor: $r('app.color.bg_card')
+      })
+
+      // 常用货币符号卡片式点选弹窗（非滚轮，zIndex(100) 顶层居中）
+      if (this.showCurrencyModal) {
+        CurrencyPickerModal({
+          selectedSymbol: this.currencySymbol,
+          onSelect: (option: CurrencyOptionMeta) => {
+            this.selectCurrencyOption(option);
+          },
+          onCancel: () => {
+            this.showCurrencyModal = false;
+          }
+        })
+          .zIndex(100)
+      }
+    }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.bg_page'))
-    .bindSheet($$this.showCategorySheet, this.buildCategorySheetContent(), {
-      height: SheetSize.LARGE,
-      showClose: false,
-      dragBar: true,
-      backgroundColor: $r('app.color.bg_card')
-    })
   }
 }

@@ -240,7 +240,7 @@ export struct CategoryManageSheet {
       } else {
         this.getUIContext().showAlertDialog({
           title: '删除分类',
-          message: `确认删除「${cat.icon} ${cat.name}」？该分类暂无关联记录。`,
+          message: `确认删除「${cat.name}」？该分类暂无关联记录。`,
           autoCancel: true,
           alignment: DialogAlignment.Center,
           primaryButton: {

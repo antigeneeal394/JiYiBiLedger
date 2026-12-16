@@ -677,6 +677,10 @@ export struct LedgerHomeView {
                     .fontColor(this.themePrimary)
                     .padding({ left: 4, right: 4 })
                     .onClick(() => {
+                      if (this.searchTimer >= 0) {
+                        clearTimeout(this.searchTimer);
+                        this.searchTimer = -1;
+                      }
                       this.searchKeyword = '';
                       this.reloadData();
                     })

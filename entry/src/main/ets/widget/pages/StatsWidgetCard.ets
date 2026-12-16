@@ -56,23 +56,58 @@ struct StatsWidgetCard {
     });
   }
 
+  private getTopIcon(slot: number): string {
+    if (slot === 1) {
+      return this.top1Icon;
+    }
+    return slot === 2 ? this.top2Icon : this.top3Icon;
+  }
+
+  private getTopName(slot: number): string {
+    if (slot === 1) {
+      return this.top1Name;
+    }
+    return slot === 2 ? this.top2Name : this.top3Name;
+  }
+
+  private getTopColor(slot: number): string {
+    if (slot === 1) {
+      return this.top1Color;
+    }
+    return slot === 2 ? this.top2Color : this.top3Color;
+  }
+
+  private getTopAmount(slot: number): string {
+    if (slot === 1) {
+      return this.top1Amount;
+    }
+    return slot === 2 ? this.top2Amount : this.top3Amount;
+  }
+
+  private getTopPercent(slot: number): number {
+    if (slot === 1) {
+      return this.top1Percent;
+    }
+    return slot === 2 ? this.top2Percent : this.top3Percent;
+  }
+
   @Builder
-  private buildTopCategoryBar(icon: string, name: string, color: string, amount: string, percent: number) {
+  private buildTopCategoryBar(slot: number) {
     Column({ space: 4 }) {
       Row({ space: 6 }) {
-        Image(IconRegistry.resolveMedia(icon))
+        Image(IconRegistry.resolveMedia(this.getTopIcon(slot)))
           .width(14)
           .height(14)
           .objectFit(ImageFit.Contain)
-          .fillColor(color)
-        Text(name)
+          .fillColor(this.getTopColor(slot))
+        Text(this.getTopName(slot))
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
           .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(`${amount} (${percent}%)`)
+        Text(`${this.getTopAmount(slot)} (${this.getTopPercent(slot)}%)`)
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_secondary'))
@@ -81,13 +116,13 @@ struct StatsWidgetCard {
       .alignItems(VerticalAlign.Center)
 
       Progress({
-        value: Math.max(2, Math.min(100, percent)),
+        value: Math.max(2, Math.min(100, this.getTopPercent(slot))),
         total: 100,
         type: ProgressType.Linear
       })
         .width('100%')
         .height(5)
-        .color(color)
+        .color(this.getTopColor(slot))
         .backgroundColor($r('app.color.divider'))
     }
     .width('100%')
@@ -194,12 +229,12 @@ struct StatsWidgetCard {
               .fontColor($r('app.color.text_tertiary'))
               .margin({ top: 18 })
           } else {
-            this.buildTopCategoryBar(this.top1Icon, this.top1Name, this.top1Color, this.top1Amount, this.top1Percent)
+            this.buildTopCategoryBar(1)
             if (this.top2Name.length > 0) {
-              this.buildTopCategoryBar(this.top2Icon, this.top2Name, this.top2Color, this.top2Amount, this.top2Percent)
+              this.buildTopCategoryBar(2)
             }
             if (this.top3Name.length > 0) {
-              this.buildTopCategoryBar(this.top3Icon, this.top3Name, this.top3Color, this.top3Amount, this.top3Percent)
+              this.buildTopCategoryBar(3)
             }
           }
         }

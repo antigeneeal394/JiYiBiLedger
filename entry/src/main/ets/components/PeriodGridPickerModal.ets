@@ -341,6 +341,7 @@ export struct PeriodGridPickerModal {
           .width('100%')
           .padding(18)
         }
+        .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .width('100%')
       }

@@ -37,26 +37,6 @@ export struct TransactionDetailSheet {
     return $r('app.color.transfer_color');
   }
 
-  @Builder
-  private buildInfoRow(label: string, value: string) {
-    Row() {
-      Text(label)
-        .fontSize(14)
-        .fontColor($r('app.color.text_secondary'))
-        .margin({ right: 12 })
-      Text(value)
-        .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.text_primary'))
-        .layoutWeight(1)
-        .textAlign(TextAlign.End)
-        .maxLines(3)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .width('100%')
-    .padding({ top: 12, bottom: 12 })
-  }
-
   build() {
     Column() {
       Scroll() {
@@ -89,22 +69,83 @@ export struct TransactionDetailSheet {
           .padding({ top: 14, bottom: 16 })
           .alignItems(HorizontalAlign.Center)
 
-          // 详细字段卡片
+          // 详细字段卡片（直接绑定 this.transaction，保障复用或切换账单时实时刷新）
           Column() {
-            this.buildInfoRow('账单类型', getTransactionTypeLabel(this.transaction.transactionType))
-            Divider().color($r('app.color.divider')).strokeWidth(0.5)
-
-            if (this.transaction.transactionType === TransactionType.TRANSFER) {
-              this.buildInfoRow('资金流向', `${this.transaction.accountName} → ${this.transaction.toAccountName}`)
-            } else {
-              this.buildInfoRow('记账账户', this.transaction.accountName)
+            Row() {
+              Text('账单类型')
+                .fontSize(14)
+                .fontColor($r('app.color.text_secondary'))
+                .margin({ right: 12 })
+              Text(getTransactionTypeLabel(this.transaction.transactionType))
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .textAlign(TextAlign.End)
+                .maxLines(1)
             }
+            .width('100%')
+            .padding({ top: 12, bottom: 12 })
+
             Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
-            this.buildInfoRow('记录时间', DateUtils.formatFullDateTime(this.transaction.occurredAt))
+            Row() {
+              Text(this.transaction.transactionType === TransactionType.TRANSFER ? '资金流向' : '记账账户')
+                .fontSize(14)
+                .fontColor($r('app.color.text_secondary'))
+                .margin({ right: 12 })
+              Text(
+                this.transaction.transactionType === TransactionType.TRANSFER
+                  ? `${this.transaction.accountName} → ${this.transaction.toAccountName}`
+                  : this.transaction.accountName
+              )
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .textAlign(TextAlign.End)
+                .maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .width('100%')
+            .padding({ top: 12, bottom: 12 })
+
             Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
-            this.buildInfoRow('备注说明', this.transaction.note.length > 0 ? this.transaction.note : '无备注')
+            Row() {
+              Text('记录时间')
+                .fontSize(14)
+                .fontColor($r('app.color.text_secondary'))
+                .margin({ right: 12 })
+              Text(DateUtils.formatFullDateTime(this.transaction.occurredAt))
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .textAlign(TextAlign.End)
+                .maxLines(1)
+            }
+            .width('100%')
+            .padding({ top: 12, bottom: 12 })
+
+            Divider().color($r('app.color.divider')).strokeWidth(0.5)
+
+            Row() {
+              Text('备注说明')
+                .fontSize(14)
+                .fontColor($r('app.color.text_secondary'))
+                .margin({ right: 12 })
+              Text(this.transaction.note.length > 0 ? this.transaction.note : '无备注')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.text_primary'))
+                .layoutWeight(1)
+                .textAlign(TextAlign.End)
+                .maxLines(3)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .width('100%')
+            .padding({ top: 12, bottom: 12 })
           }
           .width('100%')
           .padding({ left: 16, right: 16 })

@@ -71,12 +71,18 @@ export struct ThemeSettingsSheet {
   }
 
   private async selectAppearance(mode: string): Promise<void> {
+    if (mode === this.currentAppearance) {
+      return;
+    }
     const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
     await PreferencesManager.getInstance().setAppearanceMode(mode, hostCtx);
     await FormSyncManager.syncAllWidgets();
   }
 
   private async selectPalette(paletteId: string): Promise<void> {
+    if (paletteId === this.currentPalette) {
+      return;
+    }
     const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
     await PreferencesManager.getInstance().setThemePalette(paletteId, hostCtx);
     await FormSyncManager.syncAllWidgets();

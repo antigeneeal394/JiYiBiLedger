@@ -96,7 +96,7 @@ export class PreferencesManager {
     const normalized: string = ThemeManager.normalizePaletteId(paletteId);
     const appearanceMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
     const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
-    ThemeRuntimeHelper.applyTheme(context, normalized, appearanceMode, systemIsDark);
+    ThemeRuntimeHelper.applyTheme(context, normalized, appearanceMode, systemIsDark, Date.now(), false);
     if (this.pref === null) {
       return;
     }

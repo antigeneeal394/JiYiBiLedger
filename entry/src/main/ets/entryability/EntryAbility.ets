@@ -52,6 +52,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_AGREED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, initialSystemDark);
+    ThemeRuntimeHelper.initDefaultColorModeIfUnset(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     ThemeManager.publishToAppStorage(
       ThemeManager.resolve(ThemePaletteId.EMERALD, AppearanceMode.SYSTEM, initialSystemDark)
     );
@@ -66,8 +67,13 @@ export default class EntryAbility extends UIAbility {
       const currentMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
       if (currentMode === AppearanceMode.SYSTEM) {
         const isDark: boolean = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+        const prevSystemDark: boolean | undefined = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK);
+        const prevEffectiveDark: boolean | undefined = AppStorage.get<boolean>(AppConstants.KEY_THEME_IS_DARK);
+        if (prevSystemDark === isDark && prevEffectiveDark === isDark) {
+          return;
+        }
         ThemeRuntimeHelper.onSystemColorModeChanged(this.context, isDark);
-        if (RdbHelper.getInstance().isReady()) {
+        if (!ThemeRuntimeHelper.isUpdatingSystemColorMode() && RdbHelper.getInstance().isReady()) {
           FormSyncManager.syncAllWidgets();
         }
       }
@@ -118,7 +124,9 @@ export default class EntryAbility extends UIAbility {
       this.context.config.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
       const liveSystemDark: boolean =
         this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, liveSystemDark);
+      if (AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) !== liveSystemDark) {
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, liveSystemDark);
+      }
     }
     ThemeRuntimeHelper.refreshForCurrentTime(this.context);
 

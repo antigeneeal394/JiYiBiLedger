@@ -482,22 +482,28 @@ export class ThemeManager {
     };
   }
 
+  private static setIfChanged<T>(key: string, value: T): void {
+    if (AppStorage.get<T>(key) !== value) {
+      AppStorage.setOrCreate<T>(key, value);
+    }
+  }
+
   /**
-   * 将解析后的主题 Token 同步写入全局 AppStorage，驱动所有页面与组件实时无闪烁刷新
+   * 将解析后的主题 Token 同步写入全局 AppStorage（仅写入发生变化的键，避免无意义的全局组件重绘）
    */
   public static publishToAppStorage(tokens: ResolvedThemeTokens): void {
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_PALETTE, tokens.paletteId);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_APPEARANCE, tokens.appearanceMode);
-    AppStorage.setOrCreate<boolean>(AppConstants.KEY_THEME_IS_DARK, tokens.isDark);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_PRIMARY, tokens.primary);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_PRIMARY_DARK, tokens.primaryDark);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_PRIMARY_SOFT, tokens.primarySoft);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_PRIMARY_SHADOW, tokens.primaryShadow);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_GRAD_START, tokens.gradStart);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_GRAD_MID, tokens.gradMid);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_GRAD_END, tokens.gradEnd);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_TIME_SLOT_LABEL, tokens.timeSlotLabel);
-    AppStorage.setOrCreate<string>(AppConstants.KEY_THEME_TIME_SLOT_ICON, tokens.timeSlotIcon);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_PALETTE, tokens.paletteId);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_APPEARANCE, tokens.appearanceMode);
+    ThemeManager.setIfChanged<boolean>(AppConstants.KEY_THEME_IS_DARK, tokens.isDark);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_PRIMARY, tokens.primary);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_PRIMARY_DARK, tokens.primaryDark);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_PRIMARY_SOFT, tokens.primarySoft);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_PRIMARY_SHADOW, tokens.primaryShadow);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_GRAD_START, tokens.gradStart);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_GRAD_MID, tokens.gradMid);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_GRAD_END, tokens.gradEnd);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_TIME_SLOT_LABEL, tokens.timeSlotLabel);
+    ThemeManager.setIfChanged<string>(AppConstants.KEY_THEME_TIME_SLOT_ICON, tokens.timeSlotIcon);
   }
 
   /**

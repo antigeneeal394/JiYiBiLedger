@@ -49,18 +49,6 @@ import { RdbHelper } from './RdbHelper';
 import { RecurringDao } from './RecurringDao';
 import { TransactionDao } from './TransactionDao';
 
-interface SampleBillSpec {
-  daysAgo: number;
-  hour: number;
-  minute: number;
-  type: TransactionType;
-  categoryName: string;
-  accountIndex: number;
-  toAccountIndex: number;
-  amount: number;
-  note: string;
-}
-
 export class MonthHomeSnapshot {
   public monthlyExpense: number = 0;
   public monthlyIncome: number = 0;
@@ -773,7 +761,7 @@ export class LedgerRepository {
     return 5;
   }
 
-  // ==================== 账本总览 / 导出 / 示例数据 ====================
+  // ==================== 账本总览与 CSV 导出 ====================
 
   public async getLedgerOverview(): Promise<LedgerOverview> {
     const txs: TransactionItem[] = await this.transactionDao.getAllTransactions();
@@ -812,91 +800,6 @@ export class LedgerRepository {
       rows.push(row);
     }
     return CsvFormatter.buildCsvContent(rows);
-  }
-
-  /**
-   * 写入一批当月演示账单，便于首次打开体验明细、预算与统计图表
-   */
-  public async seedSampleTransactions(): Promise<number> {
-    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
-    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
-    if (accounts.length === 0 || categories.length === 0) {
-      return 0;
-    }
-
-    const catByName: Map<string, number> = new Map<string, number>();
-    for (let i: number = 0; i < categories.length; i++) {
-      catByName.set(categories[i].name, categories[i].id);
-    }
-
-    const fallbackExpenseCat: number = categories[0].id;
-    let fallbackIncomeCat: number = categories[0].id;
-    for (let i: number = 0; i < categories.length; i++) {
-      if (categories[i].transactionType === TransactionType.INCOME) {
-        fallbackIncomeCat = categories[i].id;
-        break;
-      }
-    }
-
-    const sampleSpecs: SampleBillSpec[] = [
-      { daysAgo: 0, hour: 12, minute: 25, type: TransactionType.EXPENSE, categoryName: '餐饮', accountIndex: 0, toAccountIndex: -1, amount: 36.50, note: '工作餐 · 轻食沙拉' },
-      { daysAgo: 0, hour: 9, minute: 10, type: TransactionType.EXPENSE, categoryName: '饮品零食', accountIndex: 1, toAccountIndex: -1, amount: 18.00, note: '美式咖啡' },
-      { daysAgo: 1, hour: 19, minute: 40, type: TransactionType.EXPENSE, categoryName: '日用购物', accountIndex: 1, toAccountIndex: -1, amount: 129.80, note: '超市采购水果日用品' },
-      { daysAgo: 1, hour: 8, minute: 30, type: TransactionType.EXPENSE, categoryName: '交通出行', accountIndex: 0, toAccountIndex: -1, amount: 8.00, note: '地铁通勤往返' },
-      { daysAgo: 2, hour: 20, minute: 15, type: TransactionType.EXPENSE, categoryName: '休闲娱乐', accountIndex: 4, toAccountIndex: -1, amount: 96.00, note: '周末电影票 2 张' },
-      { daysAgo: 3, hour: 18, minute: 50, type: TransactionType.EXPENSE, categoryName: '餐饮', accountIndex: 0, toAccountIndex: -1, amount: 168.00, note: '朋友聚餐火锅' },
-      { daysAgo: 4, hour: 10, minute: 0, type: TransactionType.INCOME, categoryName: '工资薪金', accountIndex: 2, toAccountIndex: -1, amount: 12500.00, note: '本月工资到账' },
-      { daysAgo: 4, hour: 10, minute: 30, type: TransactionType.TRANSFER, categoryName: '', accountIndex: 2, toAccountIndex: 1, amount: 1000.00, note: '转入支付宝日常开销' },
-      { daysAgo: 5, hour: 15, minute: 20, type: TransactionType.EXPENSE, categoryName: '居住水电', accountIndex: 1, toAccountIndex: -1, amount: 245.60, note: '本月电费与宽带' },
-      { daysAgo: 6, hour: 14, minute: 0, type: TransactionType.EXPENSE, categoryName: '学习办公', accountIndex: 4, toAccountIndex: -1, amount: 89.00, note: '鸿蒙开发技术书籍' },
-      { daysAgo: 7, hour: 16, minute: 45, type: TransactionType.INCOME, categoryName: '理财收益', accountIndex: 1, toAccountIndex: -1, amount: 186.40, note: '货币基金分红' },
-      { daysAgo: 8, hour: 11, minute: 15, type: TransactionType.EXPENSE, categoryName: '医疗健康', accountIndex: 0, toAccountIndex: -1, amount: 64.50, note: '药店常备药' }
-    ];
-
-    const now: Date = new Date();
-    let insertedCount: number = 0;
-
-    for (let i: number = 0; i < sampleSpecs.length; i++) {
-      const spec: SampleBillSpec = sampleSpecs[i];
-      const targetDay: number = Math.max(1, now.getDate() - spec.daysAgo);
-      const txDate: Date = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        targetDay,
-        spec.hour,
-        spec.minute,
-        0,
-        0
-      );
-
-      const tx: TransactionItem = new TransactionItem();
-      tx.transactionType = spec.type;
-      tx.amount = spec.amount;
-      tx.occurredAt = txDate.getTime();
-      tx.note = spec.note;
-
-      const srcAccIdx: number = spec.accountIndex < accounts.length ? spec.accountIndex : 0;
-      tx.accountId = accounts[srcAccIdx].id;
-
-      if (spec.type === TransactionType.TRANSFER) {
-        const dstIdx: number = spec.toAccountIndex >= 0 && spec.toAccountIndex < accounts.length
-          ? spec.toAccountIndex
-          : (accounts.length > 1 ? 1 : 0);
-        tx.toAccountId = accounts[dstIdx].id;
-        tx.categoryId = 0;
-      } else {
-        const fallbackCat: number = spec.type === TransactionType.INCOME ? fallbackIncomeCat : fallbackExpenseCat;
-        tx.categoryId = catByName.get(spec.categoryName) ?? fallbackCat;
-      }
-
-      await this.transactionDao.insertWithBalanceSync(tx);
-      insertedCount++;
-    }
-
-    await PreferencesManager.getInstance().setSeededDemo(true);
-    this.notifyDataChanged();
-    Logger.info('LedgerRepository', `Seeded ${insertedCount} sample transactions`);
-    return insertedCount;
   }
 
   public async clearAllTransactions(): Promise<void> {

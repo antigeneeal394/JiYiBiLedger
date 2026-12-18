@@ -53,7 +53,6 @@ export class AppConstants {
 
   // 默认配置
   public static readonly DEFAULT_CURRENCY_SYMBOL: string = '¥';
-  public static readonly DEFAULT_MONTHLY_BUDGET: number = 3000;
 
   // 预设主题色板（年轻化薄荷马卡龙色系，用于新建账户与自定义分类）
   public static readonly COLOR_PALETTE: string[] = [

@@ -343,14 +343,6 @@ export struct ProfileView {
     }
   }
 
-  private async seedSampleBills(): Promise<void> {
-    const count: number = await this.repo.seedSampleTransactions();
-    this.getUIContext().getPromptAction().showToast({
-      message: `已写入 ${count} 笔本月演示账单`,
-      duration: 1800
-    });
-  }
-
   private confirmClearAllBills(): void {
     this.getUIContext().showAlertDialog({
       title: '清空全部账单',
@@ -799,18 +791,6 @@ export struct ProfileView {
               trailingText: '',
               onTap: () => {
                 this.exportAllToCsv();
-              }
-            })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
-
-            ProfileMenuRow({
-              icon: IconRegistry.UI_SPARKLES,
-              accentColor: '#F5B727',
-              title: '生成本月演示账单',
-              subtitle: '一键写入 12 笔样例数据，快速体验图表与日历',
-              trailingText: '',
-              onTap: () => {
-                this.seedSampleBills();
               }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })

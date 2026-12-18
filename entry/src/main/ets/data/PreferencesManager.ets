@@ -14,7 +14,6 @@ const KEY_CURRENCY_SYMBOL: string = 'currency_symbol';
 const KEY_EXCHANGE_RATES_PREF: string = 'custom_exchange_rates_json';
 const KEY_LAST_BACKUP_AT_PREF: string = 'last_backup_at_ms';
 const KEY_DEFAULT_ACCOUNT_ID: string = 'default_account_id';
-const KEY_DEMO_SEEDED: string = 'demo_seeded';
 const KEY_APP_LOCK_PREF: string = 'app_lock_enabled';
 const KEY_ACTIVE_FORM_IDS: string = 'active_form_ids';
 const KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
@@ -186,22 +185,6 @@ export class PreferencesManager {
       return;
     }
     await this.pref.put(KEY_DEFAULT_ACCOUNT_ID, accountId);
-    await this.pref.flush();
-  }
-
-  public async hasSeededDemo(): Promise<boolean> {
-    if (this.pref === null) {
-      return false;
-    }
-    const val: preferences.ValueType = await this.pref.get(KEY_DEMO_SEEDED, false);
-    return typeof val === 'boolean' ? val : false;
-  }
-
-  public async setSeededDemo(seeded: boolean): Promise<void> {
-    if (this.pref === null) {
-      return;
-    }
-    await this.pref.put(KEY_DEMO_SEEDED, seeded);
     await this.pref.flush();
   }
 

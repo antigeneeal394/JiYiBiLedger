@@ -247,14 +247,6 @@ export struct LedgerHomeView {
     });
   }
 
-  private async seedDemoData(): Promise<void> {
-    const count: number = await this.repo.seedSampleTransactions();
-    this.getUIContext().getPromptAction().showToast({
-      message: `已生成 ${count} 笔本月演示账单`,
-      duration: 1800
-    });
-  }
-
   private getTxAmountPrefix(tx: TransactionItem): string {
     if (tx.transactionType === TransactionType.EXPENSE) {
       return '-';
@@ -1067,32 +1059,17 @@ export struct LedgerHomeView {
                 .fontSize(12)
                 .fontColor($r('app.color.text_tertiary'))
 
-              Row({ space: 12 }) {
-                Button('记第一笔账')
-                  .height(38)
-                  .padding({ left: 18, right: 18 })
-                  .borderRadius(19)
-                  .fontSize(13)
-                  .fontColor(Color.White)
-                  .backgroundColor(this.themePrimary)
-                  .onClick(() => {
-                    this.onRequestQuickRecord(TransactionType.EXPENSE);
-                  })
-
-                if (this.searchKeyword.length === 0 && this.selectedTypeFilter < 0 && this.selectedDateKey.length === 0) {
-                  Button('体验演示账单')
-                    .height(38)
-                    .padding({ left: 16, right: 16 })
-                    .borderRadius(19)
-                    .fontSize(13)
-                    .fontColor(this.themePrimary)
-                    .backgroundColor(this.themePrimarySoft)
-                    .onClick(() => {
-                      this.seedDemoData();
-                    })
-                }
-              }
-              .margin({ top: 8 })
+              Button('记第一笔账')
+                .height(38)
+                .padding({ left: 22, right: 22 })
+                .borderRadius(19)
+                .fontSize(13)
+                .fontColor(Color.White)
+                .backgroundColor(this.themePrimary)
+                .margin({ top: 8 })
+                .onClick(() => {
+                  this.onRequestQuickRecord(TransactionType.EXPENSE);
+                })
             }
             .width('100%')
             .padding({ left: 16, right: 16, bottom: 28 })

@@ -3,7 +3,6 @@ import { relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { DatabaseSchema } from '../common/constants/DatabaseSchema';
 import { AppConstants } from '../common/constants/AppConstants';
-import { DateUtils } from '../common/utils/DateUtils';
 import { Logger } from '../common/utils/Logger';
 import { AccountType } from '../model/AccountModel';
 import { PRESET_CATEGORIES, PresetCategorySpec } from '../model/CategoryModel';
@@ -23,7 +22,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
   {
     name: '微信零钱',
     accountType: AccountType.WECHAT,
-    balance: 1850.00,
+    balance: 0,
     icon: 'ic_acc_wechat',
     color: '#10C469',
     includeInNetWorth: 1,
@@ -33,7 +32,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
   {
     name: '支付宝',
     accountType: AccountType.ALIPAY,
-    balance: 2680.50,
+    balance: 0,
     icon: 'ic_acc_alipay',
     color: '#3BA3F6',
     includeInNetWorth: 1,
@@ -43,7 +42,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
   {
     name: '工资储蓄卡',
     accountType: AccountType.BANK_CARD,
-    balance: 18500.00,
+    balance: 0,
     icon: 'ic_acc_bank',
     color: '#12B896',
     includeInNetWorth: 1,
@@ -53,7 +52,7 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
   {
     name: '现金钱包',
     accountType: AccountType.CASH,
-    balance: 420.00,
+    balance: 0,
     icon: 'ic_acc_cash',
     color: '#F5B727',
     includeInNetWorth: 1,
@@ -63,11 +62,11 @@ const PRESET_ACCOUNTS: PresetAccountSeed[] = [
   {
     name: '信用卡',
     accountType: AccountType.CREDIT_CARD,
-    balance: -680.00,
+    balance: 0,
     icon: 'ic_acc_credit',
     color: '#F25C69',
     includeInNetWorth: 1,
-    note: '每月10日还款',
+    note: '信用卡消费与还款',
     sortOrder: 5
   }
 ];
@@ -230,19 +229,6 @@ export class RdbHelper {
         const error: BusinessError = err as BusinessError;
         Logger.error('RdbHelper', `Seed accounts failed: ${error.message}`);
       }
-    }
-
-    const budgetCount: number = await this.queryRowCount(store, DatabaseSchema.TABLE_BUDGETS);
-    if (budgetCount === 0) {
-      const today: Date = new Date(now);
-      const currentYm: string = DateUtils.formatYearMonth(today.getFullYear(), today.getMonth() + 1);
-      const bucket: relationalStore.ValuesBucket = {
-        'year_month': currentYm,
-        'category_id': 0,
-        'amount': AppConstants.DEFAULT_MONTHLY_BUDGET,
-        'updated_at': now
-      };
-      await store.insert(DatabaseSchema.TABLE_BUDGETS, bucket);
     }
   }
 }

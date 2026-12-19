@@ -179,10 +179,20 @@ export struct AccountEditSheet {
         Column({ space: 16 }) {
             // 账户类型选择（确定性 3 列网格，杜绝 FlexWrap 高度误算遮挡下方输入框）
             Column({ space: 8 }) {
-              Text('账户类型')
-                .fontSize(13)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(13)
+                  .borderRadius(2)
+                  .backgroundColor(this.themePrimary)
+                Text('账户类型')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
               Column({ space: 8 }) {
                 ForEach(this.getAccountTypeRows(), (rowIndices: number[], rowIdx: number) => {
                   Row({ space: 8 }) {
@@ -236,10 +246,20 @@ export struct AccountEditSheet {
 
           // 账户名称
           Column({ space: 6 }) {
-            Text('账户名称')
-              .fontSize(13)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
+            Row({ space: 6 }) {
+              Column()
+                .width(3.5)
+                .height(13)
+                .borderRadius(2)
+                .backgroundColor(this.themePrimary)
+              Text('账户名称')
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
             TextInput({ placeholder: '例如：招行储蓄卡 / 微信零钱', text: this.nameText })
               .height(44)
               .borderRadius(12)
@@ -256,15 +276,26 @@ export struct AccountEditSheet {
           // 当前余额
           Column({ space: 6 }) {
             Row() {
-              Text('当前余额')
-                .fontSize(13)
-                .fontColor($r('app.color.text_secondary'))
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(13)
+                  .borderRadius(2)
+                  .backgroundColor(this.themePrimary)
+                Text('当前余额')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
+              .alignItems(VerticalAlign.Center)
+
               Text('信用卡欠款可输入负数，如 -1200')
                 .fontSize(11)
                 .fontColor($r('app.color.text_tertiary'))
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
 
             TextInput({ placeholder: '0.00', text: this.balanceText })
               .height(44)
@@ -280,10 +311,20 @@ export struct AccountEditSheet {
 
           // 矢量图标与颜色全量展示（确定性 4×2 图标网格 + 10 色等分平铺，无需横向滚动）
           Column({ space: 8 }) {
-            Text('图标')
-              .fontSize(13)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
+            Row({ space: 6 }) {
+              Column()
+                .width(3.5)
+                .height(13)
+                .borderRadius(2)
+                .backgroundColor(this.themePrimary)
+              Text('选择图标')
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
             Column({ space: 10 }) {
               ForEach(this.getAccountIconGridRows(), (rowIndices: number[], rIdx: number) => {
                 Row() {
@@ -334,10 +375,20 @@ export struct AccountEditSheet {
           .width('100%')
 
           Column({ space: 8 }) {
-            Text('卡片主题色')
-              .fontSize(13)
-              .fontColor($r('app.color.text_secondary'))
-              .width('100%')
+            Row({ space: 6 }) {
+              Column()
+                .width(3.5)
+                .height(13)
+                .borderRadius(2)
+                .backgroundColor(this.themePrimary)
+              Text('卡片主题色')
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
             Row() {
               ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
                 Column() {

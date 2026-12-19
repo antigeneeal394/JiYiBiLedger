@@ -100,8 +100,16 @@ export struct TransactionDetailSheet {
                   : this.transaction.accountName
               )
                 .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_primary'))
+                .fontWeight(
+                  this.transaction.transactionType === TransactionType.TRANSFER
+                    ? FontWeight.Bold
+                    : FontWeight.Medium
+                )
+                .fontColor(
+                  this.transaction.transactionType === TransactionType.TRANSFER
+                    ? $r('app.color.transfer_color')
+                    : $r('app.color.text_primary')
+                )
                 .layoutWeight(1)
                 .textAlign(TextAlign.End)
                 .maxLines(2)

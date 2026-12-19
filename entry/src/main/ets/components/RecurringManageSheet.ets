@@ -152,6 +152,38 @@ export struct RecurringManageSheet {
     }
   }
 
+  private getSelectedFrequencySummary(): string {
+    if (this.selectedFrequency === RecurringFrequency.MONTHLY) {
+      return `每月 ${this.selectedDayOfPeriod} 日`;
+    }
+    if (this.selectedFrequency === RecurringFrequency.WEEKLY) {
+      const idx: number = this.selectedDayOfPeriod >= 0 && this.selectedDayOfPeriod < WEEKLY_LABELS.length
+        ? this.selectedDayOfPeriod
+        : 1;
+      return `每${WEEKLY_LABELS[idx]}`;
+    }
+    return '每天执行';
+  }
+
+  private getSelectedCategoryName(): string {
+    const cats: CategoryItem[] = this.getActiveCategories();
+    for (let i: number = 0; i < cats.length; i++) {
+      if (cats[i].id === this.selectedCategoryId) {
+        return cats[i].name;
+      }
+    }
+    return '未选择';
+  }
+
+  private getSelectedAccountName(): string {
+    for (let i: number = 0; i < this.accounts.length; i++) {
+      if (this.accounts[i].id === this.selectedAccountId) {
+        return this.accounts[i].name;
+      }
+    }
+    return '未选择';
+  }
+
   private async handleCreateRule(): Promise<void> {
     const title: string = this.titleInput.trim();
     if (title.length === 0) {
@@ -346,11 +378,29 @@ export struct RecurringManageSheet {
 
             // 重复周期与完整执行日网格（无横向滚动）
             Column({ space: 8 }) {
-              Text('重复频率与执行日')
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(3.5)
+                    .height(13)
+                    .borderRadius(2)
+                    .backgroundColor(this.themePrimary)
+                  Text('重复频率与执行日')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .alignItems(VerticalAlign.Center)
+
+                Text(this.getSelectedFrequencySummary())
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.themePrimary)
+                  .maxLines(1)
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
 
               Row({ space: 8 }) {
                 this.buildFreqChip('每月', RecurringFrequency.MONTHLY, 1)
@@ -410,12 +460,34 @@ export struct RecurringManageSheet {
             .backgroundColor($r('app.color.bg_input'))
 
             // 入账分类：固定 3 列网格全量展示（零横向滚动）
-            Column({ space: 8 }) {
-              Text('入账分类')
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+            Column({ space: 10 }) {
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(3.5)
+                    .height(13)
+                    .borderRadius(2)
+                    .backgroundColor(this.themePrimary)
+                  Text('入账分类')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .alignItems(VerticalAlign.Center)
+
+                Text(`已选：${this.getSelectedCategoryName()}`)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.themePrimary)
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.End)
+                  .margin({ left: 8 })
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
 
               Column({ space: 8 }) {
                 ForEach(this.getCategoryGridRows(), (row: CategoryItem[], rowIdx: number) => {
@@ -457,14 +529,45 @@ export struct RecurringManageSheet {
               }
               .width('100%')
             }
+            .width('100%')
+            .padding(12)
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_card_elevated'))
+            .border({ width: 1, color: $r('app.color.divider') })
 
             // 扣款 / 收款账户：固定 3 列网格全量展示（零横向滚动）
-            Column({ space: 8 }) {
-              Text('扣款 / 收款账户')
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+            Column({ space: 10 }) {
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(3.5)
+                    .height(13)
+                    .borderRadius(2)
+                    .backgroundColor(
+                      this.selectedType === TransactionType.INCOME
+                        ? $r('app.color.income_color')
+                        : $r('app.color.expense_color')
+                    )
+                  Text(this.selectedType === TransactionType.INCOME ? '收款账户' : '扣款账户')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .alignItems(VerticalAlign.Center)
+
+                Text(`已选：${this.getSelectedAccountName()}`)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.themePrimary)
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.End)
+                  .margin({ left: 8 })
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
 
               Column({ space: 8 }) {
                 ForEach(this.getAccountGridRows(), (row: AccountItem[], rowIdx: number) => {
@@ -506,6 +609,11 @@ export struct RecurringManageSheet {
               }
               .width('100%')
             }
+            .width('100%')
+            .padding(12)
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_card_elevated'))
+            .border({ width: 1, color: $r('app.color.divider') })
 
             TextInput({ placeholder: '备注（选填，留空则自动使用规则名称）', text: this.noteInput })
               .width('100%')

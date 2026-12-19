@@ -422,6 +422,20 @@ export struct CategoryManageSheet {
               .width('100%')
 
               // 矢量图标全量网格（确定性 5×5 展开全部 25 枚图标，无需横向滚动）
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(12)
+                  .borderRadius(2)
+                  .backgroundColor(this.themePrimary)
+                Text('选择图标')
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
               Column({ space: 8 }) {
                 ForEach(this.getCategoryIconGridRows(), (rowIndices: number[], rIdx: number) => {
                   Row() {
@@ -471,6 +485,20 @@ export struct CategoryManageSheet {
               .padding({ top: 2, bottom: 2 })
 
               // 颜色全量展示行（10 色等分平铺，无需横向滚动）
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(12)
+                  .borderRadius(2)
+                  .backgroundColor(this.themePrimary)
+                Text('选择配色')
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
               Row() {
                 ForEach(AppConstants.COLOR_PALETTE, (colorHex: string) => {
                   Column() {
@@ -659,11 +687,19 @@ export struct CategoryManageSheet {
                   .fontColor($r('app.color.text_secondary'))
                   .width('100%')
 
-                Text('选择迁入的目标分类：')
-                  .fontSize(12)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.text_primary'))
-                  .width('100%')
+                Row({ space: 6 }) {
+                  Column()
+                    .width(3.5)
+                    .height(13)
+                    .borderRadius(2)
+                    .backgroundColor(this.themePrimary)
+                  Text('选择迁入的目标分类')
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Center)
 
                 // 确定性 3 列网格（杜绝 FlexWrap 高度误算或截断按钮）
                 Scroll() {

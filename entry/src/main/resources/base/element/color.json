@@ -91,6 +91,14 @@
     {
       "name": "budget_configured_text",
       "value": "#A16207"
+    },
+    {
+      "name": "transfer_soft_bg",
+      "value": "#EBF5FF"
+    },
+    {
+      "name": "transfer_border",
+      "value": "#B7DCFD"
     }
   ]
 }

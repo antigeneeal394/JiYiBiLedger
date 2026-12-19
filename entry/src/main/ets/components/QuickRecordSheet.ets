@@ -223,6 +223,28 @@ export struct QuickRecordSheet {
     }
   }
 
+  private getAccountNameById(accountId: number): string {
+    for (let i: number = 0; i < this.accounts.length; i++) {
+      if (this.accounts[i].id === accountId) {
+        return this.accounts[i].name;
+      }
+    }
+    return '未选择';
+  }
+
+  private swapTransferAccounts(): void {
+    if (this.accounts.length < 2) {
+      this.getUIContext().getPromptAction().showToast({
+        message: '至少需要 2 个账户才可互换转出与转入方向',
+        duration: 1600
+      });
+      return;
+    }
+    const prevOut: number = this.selectedAccountId;
+    this.selectedAccountId = this.selectedToAccountId;
+    this.selectedToAccountId = prevOut;
+  }
+
   private getActiveCategories(): CategoryItem[] {
     return this.currentType === TransactionType.INCOME ? this.incomeCategories : this.expenseCategories;
   }
@@ -653,13 +675,47 @@ export struct QuickRecordSheet {
       // 中部：分类网格（确定性 5 列行布局 + 顶对齐均衡间距）或 转账固定卡片式账户选择
       if (this.currentType === TransactionType.TRANSFER) {
         Scroll() {
-          Column({ space: 12 }) {
-            Column({ space: 8 }) {
-              Text('转出账户')
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+          Column({ space: 10 }) {
+            // 转出账户独立强调卡片（蓝色语义条 + 扣款标签 + 当前已选高亮）
+            Column({ space: 10 }) {
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(4)
+                    .height(14)
+                    .borderRadius(2)
+                    .backgroundColor($r('app.color.transfer_color'))
+                  Text('转出账户')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('扣款')
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Color.White)
+                    .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                    .borderRadius(6)
+                    .backgroundColor($r('app.color.transfer_color'))
+                }
+                .alignItems(VerticalAlign.Center)
+
+                Text(`已选：${this.getAccountNameById(this.selectedAccountId)}`)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.transfer_color'))
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.End)
+                  .margin({ left: 8 })
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+              .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+              .borderRadius(10)
+              .backgroundColor($r('app.color.transfer_soft_bg'))
+              .border({ width: 0.5, color: $r('app.color.transfer_border') })
 
               // 固定 3 列卡片式账户选择（无横向滚动）
               Column({ space: 8 }) {
@@ -731,22 +787,98 @@ export struct QuickRecordSheet {
               .width('100%')
             }
             .width('100%')
+            .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_card_elevated'))
+            .border({ width: 1, color: $r('app.color.divider') })
 
-            Row() {
-              Text('↓ 资金划转至 ↓')
+            // 资金划转方向摘要条 + 一键互换按钮
+            Row({ space: 8 }) {
+              Text(
+                this.selectedAccountId === this.selectedToAccountId
+                  ? '转出与转入账户相同，请重新选择'
+                  : `${this.getAccountNameById(this.selectedAccountId)} → ${this.getAccountNameById(this.selectedToAccountId)}`
+              )
                 .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.transfer_color'))
+                .fontWeight(FontWeight.Bold)
+                .fontColor(
+                  this.selectedAccountId === this.selectedToAccountId
+                    ? $r('app.color.expense_color')
+                    : $r('app.color.transfer_color')
+                )
+                .layoutWeight(1)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+              Row({ space: 4 }) {
+                AppIcon({
+                  icon: IconRegistry.UI_TRANSFER,
+                  iconSize: 13,
+                  tintColor: Color.White
+                })
+                Text('互换')
+                  .fontSize(11)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+              }
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(9)
+              .backgroundColor($r('app.color.transfer_color'))
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => {
+                this.swapTransferAccounts();
+              })
             }
             .width('100%')
-            .justifyContent(FlexAlign.Center)
+            .padding({ left: 12, right: 8, top: 6, bottom: 6 })
+            .borderRadius(12)
+            .backgroundColor(
+              this.selectedAccountId === this.selectedToAccountId
+                ? $r('app.color.danger_soft')
+                : $r('app.color.bg_input')
+            )
+            .alignItems(VerticalAlign.Center)
 
-            Column({ space: 8 }) {
-              Text('转入账户')
-                .fontSize(12)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
+            // 转入账户独立强调卡片（主题色语义条 + 入账标签 + 当前已选高亮）
+            Column({ space: 10 }) {
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(4)
+                    .height(14)
+                    .borderRadius(2)
+                    .backgroundColor(this.themePrimary)
+                  Text('转入账户')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  Text('入账')
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Color.White)
+                    .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                    .borderRadius(6)
+                    .backgroundColor(this.themePrimary)
+                }
+                .alignItems(VerticalAlign.Center)
+
+                Text(`已选：${this.getAccountNameById(this.selectedToAccountId)}`)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.themePrimary)
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.End)
+                  .margin({ left: 8 })
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+              .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+              .borderRadius(10)
+              .backgroundColor(this.themePrimarySoft)
+              .border({ width: 0.5, color: this.themePrimary })
 
               // 固定 3 列卡片式账户选择（无横向滚动）
               Column({ space: 8 }) {
@@ -818,9 +950,13 @@ export struct QuickRecordSheet {
               .width('100%')
             }
             .width('100%')
+            .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_card_elevated'))
+            .border({ width: 1, color: $r('app.color.divider') })
           }
           .width('100%')
-          .padding({ left: 16, right: 16, top: 12, bottom: 10 })
+          .padding({ left: 14, right: 14, top: 10, bottom: 10 })
         }
         .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
@@ -938,6 +1074,34 @@ export struct QuickRecordSheet {
         Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
         Column({ space: 6 }) {
+          Row() {
+            Row({ space: 6 }) {
+              Column()
+                .width(3.5)
+                .height(12)
+                .borderRadius(2)
+                .backgroundColor(this.getAccentColor())
+              Text(this.currentType === TransactionType.INCOME ? '收款账户' : '付款账户')
+                .fontSize(13)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+            }
+            .alignItems(VerticalAlign.Center)
+
+            Text(`已选：${this.getAccountNameById(this.selectedAccountId)}`)
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.themePrimary)
+              .layoutWeight(1)
+              .textAlign(TextAlign.End)
+              .margin({ left: 8 })
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .width('100%')
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Center)
+
           ForEach(this.getAccountGridRows(), (rowIndices: number[], rIdx: number) => {
             Row({ space: 8 }) {
               ForEach(rowIndices, (accIdx: number, cIdx: number) => {
@@ -1004,7 +1168,7 @@ export struct QuickRecordSheet {
           }, (rowIndices: number[], rIdx: number) => this.getAccountRowKey('quick', this.selectedAccountId, rIdx))
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+        .padding({ left: 16, right: 16, top: 6, bottom: 7 })
       }
 
       // 日期时间选择单独占一整行（默认当日当时，点选弹窗无滚轮）

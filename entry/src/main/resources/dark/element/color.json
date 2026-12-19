@@ -99,6 +99,18 @@
     {
       "name": "transfer_border",
       "value": "#2B5A7E"
+    },
+    {
+      "name": "expense_border",
+      "value": "#6B2F38"
+    },
+    {
+      "name": "income_soft_bg",
+      "value": "#13382E"
+    },
+    {
+      "name": "income_border",
+      "value": "#246654"
     }
   ]
 }

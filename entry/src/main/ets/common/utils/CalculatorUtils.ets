@@ -158,6 +158,24 @@ export class CalculatorUtils {
     return fixed;
   }
 
+  /**
+   * 格式化金额展示文本：
+   * - 默认/清零状态始终展示 "0.00"（保留两位小数）
+   * - 处于编辑回显或刚完成等号求值（padToTwoDecimals = true）且不含加减运算符时，补齐两位小数（如 "50" -> "50.00"）
+   * - 用户正在逐位录入数字、小数点或加减算式时原样展示，确保输入流畅不干扰
+   */
+  public static formatDisplayExpression(expression: string, padToTwoDecimals: boolean = false): string {
+    const cleaned: string = expression.trim();
+    if (cleaned.length === 0 || cleaned === '0') {
+      return '0.00';
+    }
+    if (!padToTwoDecimals || CalculatorUtils.hasPendingOperator(cleaned) || cleaned.endsWith('.')) {
+      return cleaned;
+    }
+    const val: number = CalculatorUtils.evaluate(cleaned);
+    return val.toFixed(2);
+  }
+
   private static getLastNumberSegment(expression: string): string {
     let lastOpIdx: number = -1;
     for (let i: number = expression.length - 1; i >= 0; i--) {

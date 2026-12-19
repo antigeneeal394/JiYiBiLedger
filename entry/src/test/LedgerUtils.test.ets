@@ -58,6 +58,23 @@ export default function ledgerUtilsTest(): void {
       expect(CalculatorUtils.appendKey(expr, 'AC')).assertEqual('0');
     });
 
+    it('calculator_formats_default_two_decimals_and_active_input', 0, () => {
+      // 默认与清零状态固定显示两位小数 0.00
+      expect(CalculatorUtils.formatDisplayExpression('0', true)).assertEqual('0.00');
+      expect(CalculatorUtils.formatDisplayExpression('0', false)).assertEqual('0.00');
+      expect(CalculatorUtils.formatDisplayExpression('', true)).assertEqual('0.00');
+      // 编辑回显与等号求值完成态补齐两位小数
+      expect(CalculatorUtils.formatDisplayExpression('50', true)).assertEqual('50.00');
+      expect(CalculatorUtils.formatDisplayExpression('12.5', true)).assertEqual('12.50');
+      expect(CalculatorUtils.formatDisplayExpression('12.34', true)).assertEqual('12.34');
+      // 主动录入过程中保持原样回显，确保小数点与加减算式清晰可见
+      expect(CalculatorUtils.formatDisplayExpression('65', false)).assertEqual('65');
+      expect(CalculatorUtils.formatDisplayExpression('65.', false)).assertEqual('65.');
+      expect(CalculatorUtils.formatDisplayExpression('65.5', false)).assertEqual('65.5');
+      expect(CalculatorUtils.formatDisplayExpression('12+8', false)).assertEqual('12+8');
+      expect(CalculatorUtils.formatDisplayExpression('12+8', true)).assertEqual('12+8');
+    });
+
     it('format_currency_rounding_and_masking', 0, () => {
       expect(FormatUtils.roundCurrency(680.555)).assertEqual(680.56);
       expect(FormatUtils.roundCurrency(-680.555)).assertEqual(-680.56);

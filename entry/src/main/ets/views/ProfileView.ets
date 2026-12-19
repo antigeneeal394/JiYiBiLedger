@@ -76,6 +76,7 @@ export struct ProfileView {
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
   private lockRevertTimer: number = -1;
+  private clearConfirmTimer: number = -1;
 
   aboutToAppear(): void {
     this.lockSwitchOn = this.appLockEnabled;
@@ -89,9 +90,17 @@ export struct ProfileView {
       clearTimeout(this.lockRevertTimer);
       this.lockRevertTimer = -1;
     }
+    if (this.clearConfirmTimer >= 0) {
+      clearTimeout(this.clearConfirmTimer);
+      this.clearConfirmTimer = -1;
+    }
   }
 
   onActiveTabChange(): void {
+    if (!this.isActiveTab && this.clearConfirmTimer >= 0) {
+      clearTimeout(this.clearConfirmTimer);
+      this.clearConfirmTimer = -1;
+    }
     if (!this.isActiveTab && this.showCurrencyModal) {
       this.showCurrencyModal = false;
     }
@@ -354,16 +363,63 @@ export struct ProfileView {
         action: () => {}
       },
       secondaryButton: {
-        value: '确认清空',
+        value: '继续清空',
         fontColor: '#F25C69',
         action: () => {
-          this.repo.clearAllTransactions().then(() => {
-            this.getUIContext().getPromptAction().showToast({ message: '全部账单已清空', duration: 1600 });
-          }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '清空账单失败', duration: 1800 });
-          });
+          this.scheduleFinalClearAllBillsDialog();
         }
       }
+    });
+  }
+
+  private scheduleFinalClearAllBillsDialog(): void {
+    if (this.clearConfirmTimer >= 0) {
+      clearTimeout(this.clearConfirmTimer);
+    }
+    this.clearConfirmTimer = setTimeout(() => {
+      this.clearConfirmTimer = -1;
+      if (this.isActiveTab) {
+        this.showFinalClearAllBillsDialog();
+      }
+    }, 120);
+  }
+
+  private showFinalClearAllBillsDialog(): void {
+    const countHint: string = this.overview.transactionCount > 0
+      ? `（当前共 ${this.overview.transactionCount} 笔）`
+      : '';
+    this.getUIContext().showAlertDialog({
+      title: '再次确认：永久清空全部账单',
+      message:
+        `【重要提示】清空后所有历史账单${countHint}将被永久删除，且无法撤销恢复！\n\n` +
+        `建议先通过「导出账本备份 (JSON)」或「导出账单为 CSV」留存备份后再清空。确定要彻底清空吗？`,
+      autoCancel: false,
+      alignment: DialogAlignment.Center,
+      primaryButton: {
+        value: '暂不清空',
+        action: () => {}
+      },
+      secondaryButton: {
+        value: '确认永久清空',
+        fontColor: '#F25C69',
+        action: () => {
+          this.executeClearAllBills();
+        }
+      }
+    });
+  }
+
+  private executeClearAllBills(): void {
+    this.repo.clearAllTransactions().then(() => {
+      this.getUIContext().getPromptAction().showToast({
+        message: '全部账单已永久清空，各账户余额已回滚',
+        duration: 2000
+      });
+    }).catch((err: Error) => {
+      this.getUIContext().getPromptAction().showToast({
+        message: err.message || '清空账单失败',
+        duration: 1800
+      });
     });
   }
 

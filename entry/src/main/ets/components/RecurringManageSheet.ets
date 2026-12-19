@@ -13,8 +13,11 @@ import {
 import { TransactionType } from '../model/TransactionModel';
 import { AppIcon } from './AppIcon';
 
-const MONTHLY_DAYS: number[] = [
-  1, 2, 3, 5, 8, 10, 12, 15, 18, 20, 22, 25, 28
+const MONTHLY_DAY_ROWS: number[][] = [
+  [1, 2, 3, 4, 5, 6, 7],
+  [8, 9, 10, 11, 12, 13, 14],
+  [15, 16, 17, 18, 19, 20, 21],
+  [22, 23, 24, 25, 26, 27, 28]
 ];
 
 const WEEKLY_LABELS: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -71,6 +74,57 @@ export struct RecurringManageSheet {
 
   private getActiveCategories(): CategoryItem[] {
     return this.selectedType === TransactionType.INCOME ? this.incomeCategories : this.expenseCategories;
+  }
+
+  private getCategoryGridRows(): CategoryItem[][] {
+    const cats: CategoryItem[] = this.getActiveCategories();
+    const cols: number = 3;
+    const rows: CategoryItem[][] = [];
+    for (let i: number = 0; i < cats.length; i += cols) {
+      const row: CategoryItem[] = [];
+      for (let j: number = 0; j < cols && (i + j) < cats.length; j++) {
+        row.push(cats[i + j]);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private getAccountGridRows(): AccountItem[][] {
+    const cols: number = 3;
+    const rows: AccountItem[][] = [];
+    for (let i: number = 0; i < this.accounts.length; i += cols) {
+      const row: AccountItem[] = [];
+      for (let j: number = 0; j < cols && (i + j) < this.accounts.length; j++) {
+        row.push(this.accounts[i + j]);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private getTrailingSpacerIndices(rowLen: number, cols: number): number[] {
+    const res: number[] = [];
+    for (let i: number = rowLen; i < cols; i++) {
+      res.push(i);
+    }
+    return res;
+  }
+
+  private buildCategoryRowKey(row: CategoryItem[], rowIdx: number): string {
+    let key: string = `rc_crow_${this.selectedType}_${rowIdx}_${this.selectedCategoryId}`;
+    for (let i: number = 0; i < row.length; i++) {
+      key += `|${row[i].id}:${row[i].name}:${row[i].icon}:${row[i].color}`;
+    }
+    return key;
+  }
+
+  private buildAccountRowKey(row: AccountItem[], rowIdx: number): string {
+    let key: string = `rc_arow_${rowIdx}_${this.selectedAccountId}_${this.themePrimary}`;
+    for (let i: number = 0; i < row.length; i++) {
+      key += `|${row[i].id}:${row[i].name}:${row[i].icon}:${row[i].color}`;
+    }
+    return key;
   }
 
   private ensureFormDefaults(): void {
@@ -181,11 +235,13 @@ export struct RecurringManageSheet {
   @Builder
   private buildFreqChip(label: string, freq: RecurringFrequency, defaultDay: number) {
     Text(label)
+      .layoutWeight(1)
+      .textAlign(TextAlign.Center)
       .fontSize(12)
       .fontWeight(this.selectedFrequency === freq ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.selectedFrequency === freq ? Color.White : $r('app.color.text_secondary'))
-      .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-      .borderRadius(14)
+      .padding({ top: 7, bottom: 7 })
+      .borderRadius(12)
       .backgroundColor(this.selectedFrequency === freq ? this.themePrimary : $r('app.color.bg_card'))
       .onClick(() => {
         this.selectedFrequency = freq;
@@ -264,7 +320,7 @@ export struct RecurringManageSheet {
 
             // 名称与金额
             Row({ space: 10 }) {
-              TextInput({ placeholder: '规则名称（如：房租、工资）', text: this.titleInput })
+              TextInput({ placeholder: '规则名称（如房租/工资）', text: this.titleInput })
                 .layoutWeight(1)
                 .height(42)
                 .borderRadius(12)
@@ -276,7 +332,7 @@ export struct RecurringManageSheet {
                 .onChange((v: string) => { this.titleInput = v; })
 
               TextInput({ placeholder: '金额', text: this.amountInput })
-                .width(116)
+                .width(104)
                 .height(42)
                 .borderRadius(12)
                 .fontSize(14)
@@ -288,7 +344,7 @@ export struct RecurringManageSheet {
             }
             .width('100%')
 
-            // 重复周期
+            // 重复周期与完整执行日网格（无横向滚动）
             Column({ space: 8 }) {
               Text('重复频率与执行日')
                 .fontSize(12)
@@ -304,42 +360,47 @@ export struct RecurringManageSheet {
               .width('100%')
 
               if (this.selectedFrequency === RecurringFrequency.MONTHLY) {
-                Scroll() {
-                  Row({ space: 6 }) {
-                    ForEach(MONTHLY_DAYS, (day: number) => {
-                      Text(`${day}日`)
-                        .fontSize(12)
-                        .fontColor(this.selectedDayOfPeriod === day ? Color.White : $r('app.color.text_primary'))
-                        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                        .borderRadius(10)
-                        .backgroundColor(
-                          this.selectedDayOfPeriod === day ? this.themePrimary : $r('app.color.bg_card')
-                        )
-                        .onClick(() => { this.selectedDayOfPeriod = day; })
-                    }, (day: number) => `md_${day}_${this.selectedDayOfPeriod === day}_${this.themePrimary}`)
-                  }
+                Column({ space: 6 }) {
+                  ForEach(MONTHLY_DAY_ROWS, (rowDays: number[], rIdx: number) => {
+                    Row({ space: 4 }) {
+                      ForEach(rowDays, (day: number) => {
+                        Text(`${day}日`)
+                          .layoutWeight(1)
+                          .textAlign(TextAlign.Center)
+                          .fontSize(11)
+                          .fontWeight(this.selectedDayOfPeriod === day ? FontWeight.Bold : FontWeight.Normal)
+                          .fontColor(this.selectedDayOfPeriod === day ? Color.White : $r('app.color.text_primary'))
+                          .padding({ top: 6, bottom: 6 })
+                          .borderRadius(8)
+                          .backgroundColor(
+                            this.selectedDayOfPeriod === day ? this.themePrimary : $r('app.color.bg_card')
+                          )
+                          .maxLines(1)
+                          .onClick(() => { this.selectedDayOfPeriod = day; })
+                      }, (day: number) => `md_${day}_${this.selectedDayOfPeriod === day}_${this.themePrimary}`)
+                    }
+                    .width('100%')
+                  }, (_rowDays: number[], rIdx: number) => `md_row_${rIdx}_${this.selectedDayOfPeriod}_${this.themePrimary}`)
                 }
-                .scrollable(ScrollDirection.Horizontal)
-                .scrollBar(BarState.Off)
                 .width('100%')
               } else if (this.selectedFrequency === RecurringFrequency.WEEKLY) {
-                Scroll() {
-                  Row({ space: 6 }) {
-                    ForEach(WEEKLY_LABELS, (label: string, idx: number) => {
-                      Text(label)
-                        .fontSize(12)
-                        .fontColor(this.selectedDayOfPeriod === idx ? Color.White : $r('app.color.text_primary'))
-                        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                        .borderRadius(10)
-                        .backgroundColor(
-                          this.selectedDayOfPeriod === idx ? this.themePrimary : $r('app.color.bg_card')
-                        )
-                        .onClick(() => { this.selectedDayOfPeriod = idx; })
-                    }, (label: string, idx: number) => `wd_${idx}_${label}_${this.selectedDayOfPeriod === idx}_${this.themePrimary}`)
-                  }
+                Row({ space: 4 }) {
+                  ForEach(WEEKLY_LABELS, (label: string, idx: number) => {
+                    Text(label)
+                      .layoutWeight(1)
+                      .textAlign(TextAlign.Center)
+                      .fontSize(11)
+                      .fontWeight(this.selectedDayOfPeriod === idx ? FontWeight.Bold : FontWeight.Normal)
+                      .fontColor(this.selectedDayOfPeriod === idx ? Color.White : $r('app.color.text_primary'))
+                      .padding({ top: 7, bottom: 7 })
+                      .borderRadius(9)
+                      .backgroundColor(
+                        this.selectedDayOfPeriod === idx ? this.themePrimary : $r('app.color.bg_card')
+                      )
+                      .maxLines(1)
+                      .onClick(() => { this.selectedDayOfPeriod = idx; })
+                  }, (label: string, idx: number) => `wd_${idx}_${label}_${this.selectedDayOfPeriod === idx}_${this.themePrimary}`)
                 }
-                .scrollable(ScrollDirection.Horizontal)
-                .scrollBar(BarState.Off)
                 .width('100%')
               }
             }
@@ -348,75 +409,101 @@ export struct RecurringManageSheet {
             .borderRadius(14)
             .backgroundColor($r('app.color.bg_input'))
 
-            // 分类选择
+            // 入账分类：固定 3 列网格全量展示（零横向滚动）
             Column({ space: 8 }) {
               Text('入账分类')
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
                 .width('100%')
-              Scroll() {
-                Row({ space: 8 }) {
-                  ForEach(this.getActiveCategories(), (cat: CategoryItem) => {
-                    Row({ space: 5 }) {
-                      AppIcon({
-                        icon: cat.icon,
-                        iconSize: 14,
-                        tintColor: this.selectedCategoryId === cat.id ? Color.White : cat.color
-                      })
-                      Text(cat.name)
-                        .fontSize(12)
-                        .fontColor(this.selectedCategoryId === cat.id ? Color.White : $r('app.color.text_primary'))
-                    }
-                    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                    .borderRadius(12)
-                    .backgroundColor(
-                      this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input')
+
+              Column({ space: 8 }) {
+                ForEach(this.getCategoryGridRows(), (row: CategoryItem[], rowIdx: number) => {
+                  Row({ space: 8 }) {
+                    ForEach(row, (cat: CategoryItem) => {
+                      Row({ space: 4 }) {
+                        AppIcon({
+                          icon: cat.icon,
+                          iconSize: 14,
+                          tintColor: this.selectedCategoryId === cat.id ? Color.White : cat.color
+                        })
+                        Text(cat.name)
+                          .fontSize(12)
+                          .fontWeight(this.selectedCategoryId === cat.id ? FontWeight.Medium : FontWeight.Normal)
+                          .fontColor(this.selectedCategoryId === cat.id ? Color.White : $r('app.color.text_primary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                      .layoutWeight(1)
+                      .padding({ left: 6, right: 6, top: 8, bottom: 8 })
+                      .borderRadius(12)
+                      .backgroundColor(
+                        this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input')
+                      )
+                      .justifyContent(FlexAlign.Center)
+                      .alignItems(VerticalAlign.Center)
+                      .onClick(() => { this.selectedCategoryId = cat.id; })
+                    }, (cat: CategoryItem) =>
+                      `rc_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
                     )
-                    .alignItems(VerticalAlign.Center)
-                    .onClick(() => { this.selectedCategoryId = cat.id; })
-                  }, (cat: CategoryItem) =>
-                    `rc_cat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
-                  )
-                }
+
+                    ForEach(this.getTrailingSpacerIndices(row.length, 3), (spIdx: number) => {
+                      Column()
+                        .layoutWeight(1)
+                    }, (spIdx: number) => `rc_csp_${this.selectedType}_${rowIdx}_${spIdx}`)
+                  }
+                  .width('100%')
+                }, (row: CategoryItem[], rowIdx: number) => this.buildCategoryRowKey(row, rowIdx))
               }
-              .scrollable(ScrollDirection.Horizontal)
-              .scrollBar(BarState.Off)
               .width('100%')
             }
 
-            // 账户选择
+            // 扣款 / 收款账户：固定 3 列网格全量展示（零横向滚动）
             Column({ space: 8 }) {
               Text('扣款 / 收款账户')
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.text_secondary'))
                 .width('100%')
-              Scroll() {
-                Row({ space: 8 }) {
-                  ForEach(this.accounts, (acc: AccountItem) => {
-                    Row({ space: 5 }) {
-                      AppIcon({
-                        icon: acc.icon,
-                        iconSize: 14,
-                        tintColor: this.selectedAccountId === acc.id ? Color.White : acc.color
-                      })
-                      Text(acc.name)
-                        .fontSize(12)
-                        .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
-                    }
-                    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                    .borderRadius(12)
-                    .backgroundColor(
-                      this.selectedAccountId === acc.id ? this.themePrimary : $r('app.color.bg_input')
+
+              Column({ space: 8 }) {
+                ForEach(this.getAccountGridRows(), (row: AccountItem[], rowIdx: number) => {
+                  Row({ space: 8 }) {
+                    ForEach(row, (acc: AccountItem) => {
+                      Row({ space: 4 }) {
+                        AppIcon({
+                          icon: acc.icon,
+                          iconSize: 14,
+                          tintColor: this.selectedAccountId === acc.id ? Color.White : acc.color
+                        })
+                        Text(acc.name)
+                          .fontSize(12)
+                          .fontWeight(this.selectedAccountId === acc.id ? FontWeight.Medium : FontWeight.Normal)
+                          .fontColor(this.selectedAccountId === acc.id ? Color.White : $r('app.color.text_primary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                      .layoutWeight(1)
+                      .padding({ left: 6, right: 6, top: 8, bottom: 8 })
+                      .borderRadius(12)
+                      .backgroundColor(
+                        this.selectedAccountId === acc.id ? this.themePrimary : $r('app.color.bg_input')
+                      )
+                      .justifyContent(FlexAlign.Center)
+                      .alignItems(VerticalAlign.Center)
+                      .onClick(() => { this.selectedAccountId = acc.id; })
+                    }, (acc: AccountItem) =>
+                      `rc_acc_${acc.id}_${acc.name}_${acc.icon}_${acc.color}_${this.selectedAccountId === acc.id}_${this.themePrimary}`
                     )
-                    .alignItems(VerticalAlign.Center)
-                    .onClick(() => { this.selectedAccountId = acc.id; })
-                  }, (acc: AccountItem) => `rc_acc_${acc.id}_${acc.icon}_${this.selectedAccountId === acc.id}_${this.themePrimary}`)
-                }
+
+                    ForEach(this.getTrailingSpacerIndices(row.length, 3), (spIdx: number) => {
+                      Column()
+                        .layoutWeight(1)
+                    }, (spIdx: number) => `rc_asp_${rowIdx}_${spIdx}`)
+                  }
+                  .width('100%')
+                }, (row: AccountItem[], rowIdx: number) => this.buildAccountRowKey(row, rowIdx))
               }
-              .scrollable(ScrollDirection.Horizontal)
-              .scrollBar(BarState.Off)
               .width('100%')
             }
 

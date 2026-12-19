@@ -100,7 +100,7 @@ export struct LedgerCalendarView {
               Column({ space: 1 }) {
                 if (cell.dayOfMonth > 0) {
                   Text(`${cell.dayOfMonth}`)
-                    .fontSize(13)
+                    .fontSize(12.5)
                     .fontWeight(cell.isToday || this.isSelected(cell) ? FontWeight.Bold : FontWeight.Medium)
                     .fontColor(this.getDayTextColor(cell))
 
@@ -130,8 +130,8 @@ export struct LedgerCalendarView {
                 }
               }
               .layoutWeight(1)
-              .height(44)
-              .padding({ top: 3, bottom: 3, left: 2, right: 2 })
+              .height(46)
+              .padding({ top: 3, bottom: 2, left: 2, right: 2 })
               .borderRadius(10)
               .backgroundColor(this.getCellBgColor(cell))
               .justifyContent(FlexAlign.Start)

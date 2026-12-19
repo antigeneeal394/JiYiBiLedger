@@ -47,6 +47,29 @@ export class RecurringRuleItem {
   public categoryColor: string = '#12B896';
   public accountName: string = '默认账户';
   public toAccountName: string = '';
+
+  public clone(): RecurringRuleItem {
+    const copy: RecurringRuleItem = new RecurringRuleItem();
+    copy.id = this.id;
+    copy.title = this.title;
+    copy.transactionType = this.transactionType;
+    copy.amount = this.amount;
+    copy.categoryId = this.categoryId;
+    copy.accountId = this.accountId;
+    copy.toAccountId = this.toAccountId;
+    copy.note = this.note;
+    copy.frequency = this.frequency;
+    copy.dayOfPeriod = this.dayOfPeriod;
+    copy.nextRunAt = this.nextRunAt;
+    copy.enabled = this.enabled;
+    copy.createdAt = this.createdAt;
+    copy.categoryName = this.categoryName;
+    copy.categoryIcon = this.categoryIcon;
+    copy.categoryColor = this.categoryColor;
+    copy.accountName = this.accountName;
+    copy.toAccountName = this.toAccountName;
+    return copy;
+  }
 }
 
 /**

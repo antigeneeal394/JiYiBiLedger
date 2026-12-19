@@ -7,12 +7,17 @@ import { AppIcon } from '../components/AppIcon';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { LedgerCalendarView } from '../components/LedgerCalendarView';
 import { PeriodGridPickerModal } from '../components/PeriodGridPickerModal';
+import { RecurringManageSheet } from '../components/RecurringManageSheet';
 import { TransactionDetailSheet } from '../components/TransactionDetailSheet';
 import { LedgerRepository, MonthHomeSnapshot } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 import { BudgetProgress } from '../model/BudgetModel';
-import { CalendarDayCell } from '../model/RecurringModel';
+import {
+  CalendarDayCell,
+  getFrequencyLabel,
+  RecurringRuleItem
+} from '../model/RecurringModel';
 import {
   DailyTransactionGroup,
   TransactionItem,
@@ -20,7 +25,7 @@ import {
 } from '../model/TransactionModel';
 
 /**
- * 首页：收支明细、月度汇总、预算进度、记账日历、宫格年月选择与快捷筛选
+ * 首页：收支明细、月度汇总、预算进度、周期固定账单、完整记账日历、宫格年月选择与快捷筛选
  */
 @Component
 export struct LedgerHomeView {
@@ -52,14 +57,19 @@ export struct LedgerHomeView {
   @State budgetProgress: BudgetProgress = new BudgetProgress();
   @State categoryBudgets: BudgetProgress[] = [];
   @State isCategoryBudgetsExpanded: boolean = true;
+  @State recurringRules: RecurringRuleItem[] = [];
+  @State isRecurringExpanded: boolean = true;
   @State isLoading: boolean = false;
 
   @State showDetailSheet: boolean = false;
   @State selectedTransaction: TransactionItem = new TransactionItem();
   @State showBudgetSheet: boolean = false;
+  @State showRecurringSheet: boolean = false;
+  @State recurringInitialCreate: boolean = false;
   @State showMonthPickerModal: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private listScroller: Scroller = new Scroller();
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
   private searchTimer: number = -1;
@@ -93,6 +103,34 @@ export struct LedgerHomeView {
     }
   }
 
+  private scrollListToTop(): void {
+    try {
+      this.listScroller.scrollToIndex(0, false);
+    } catch (_err) {
+      // 首次冷启动尚未挂载 List 时忽略
+    }
+  }
+
+  private ensureCalendarSkeleton(): void {
+    const expectedPrefix: string = DateUtils.formatYearMonth(this.currentYear, this.currentMonth);
+    let matchesCurrentMonth: boolean = false;
+    for (let i: number = 0; i < this.calendarCells.length; i++) {
+      if (this.calendarCells[i].dayOfMonth > 0) {
+        matchesCurrentMonth = this.calendarCells[i].dateKey.startsWith(expectedPrefix);
+        break;
+      }
+    }
+    if (!matchesCurrentMonth) {
+      this.calendarCells = DateUtils.buildMonthCalendarCells(
+        this.currentYear,
+        this.currentMonth,
+        new Map<string, number>(),
+        new Map<string, number>(),
+        new Map<string, number>()
+      );
+    }
+  }
+
   private applyOpenCalendarIntent(shouldReload: boolean): void {
     this.lastHandledCalTrigger = this.openCalendarTrigger;
     const targetDate: string = AppStorage.get<string>(AppConstants.KEY_OPEN_CALENDAR_DATE) ?? '';
@@ -112,6 +150,8 @@ export struct LedgerHomeView {
       this.currentMonth = now.getMonth() + 1;
       this.selectedDateKey = '';
     }
+    this.ensureCalendarSkeleton();
+    this.scrollListToTop();
     if (shouldReload) {
       if (this.isActiveTab) {
         this.reloadData();
@@ -165,6 +205,7 @@ export struct LedgerHomeView {
         this.isCalendarMode,
         this.selectedDateKey
       );
+      const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
       if (seq !== this.loadSeq) {
         return;
       }
@@ -176,6 +217,7 @@ export struct LedgerHomeView {
       }
       this.budgetProgress = snapshot.budgetProgress;
       this.categoryBudgets = snapshot.categoryBudgets;
+      this.recurringRules = rules;
     } finally {
       if (seq === this.loadSeq) {
         this.isLoading = false;
@@ -196,6 +238,10 @@ export struct LedgerHomeView {
     this.currentYear = targetYear;
     this.currentMonth = targetMonth;
     this.selectedDateKey = '';
+    if (this.isCalendarMode) {
+      this.ensureCalendarSkeleton();
+      this.scrollListToTop();
+    }
     this.reloadData();
   }
 
@@ -213,6 +259,10 @@ export struct LedgerHomeView {
     this.currentYear = now.getFullYear();
     this.currentMonth = now.getMonth() + 1;
     this.selectedDateKey = '';
+    if (this.isCalendarMode) {
+      this.ensureCalendarSkeleton();
+      this.scrollListToTop();
+    }
     this.reloadData();
   }
 
@@ -307,6 +357,71 @@ export struct LedgerHomeView {
       `${bp.isWarning}_${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`;
   }
 
+  private toggleRecurringExpanded(): void {
+    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+      this.isRecurringExpanded = !this.isRecurringExpanded;
+    });
+  }
+
+  private openRecurringSheet(openCreate: boolean): void {
+    this.recurringInitialCreate = openCreate;
+    this.showRecurringSheet = true;
+  }
+
+  private getEnabledRecurringCount(): number {
+    let count: number = 0;
+    for (let i: number = 0; i < this.recurringRules.length; i++) {
+      if (this.recurringRules[i].enabled) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private getRecurringExpenseTotal(): number {
+    let sum: number = 0;
+    for (let i: number = 0; i < this.recurringRules.length; i++) {
+      const r: RecurringRuleItem = this.recurringRules[i];
+      if (r.enabled && r.transactionType === TransactionType.EXPENSE) {
+        sum += r.amount;
+      }
+    }
+    return FormatUtils.roundCurrency(sum);
+  }
+
+  private getRecurringIncomeTotal(): number {
+    let sum: number = 0;
+    for (let i: number = 0; i < this.recurringRules.length; i++) {
+      const r: RecurringRuleItem = this.recurringRules[i];
+      if (r.enabled && r.transactionType === TransactionType.INCOME) {
+        sum += r.amount;
+      }
+    }
+    return FormatUtils.roundCurrency(sum);
+  }
+
+  private getNearestRecurringNextRunLabel(): string {
+    let nearest: number = 0;
+    for (let i: number = 0; i < this.recurringRules.length; i++) {
+      const r: RecurringRuleItem = this.recurringRules[i];
+      if (r.enabled && r.nextRunAt > 0) {
+        if (nearest === 0 || r.nextRunAt < nearest) {
+          nearest = r.nextRunAt;
+        }
+      }
+    }
+    if (nearest <= 0) {
+      return '';
+    }
+    return `最近 ${DateUtils.formatShortDate(nearest)}`;
+  }
+
+  private buildRecurringRuleKey(rule: RecurringRuleItem): string {
+    return `home_rec_${rule.id}_${rule.title}_${rule.transactionType}_${rule.amount}_${rule.frequency}_` +
+      `${rule.dayOfPeriod}_${rule.nextRunAt}_${rule.enabled}_${rule.categoryName}_${rule.categoryIcon}_` +
+      `${rule.categoryColor}_${rule.accountName}_${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`;
+  }
+
   @Builder
   private buildFilterChip(label: string, filterVal: number) {
     Text(label)
@@ -372,6 +487,17 @@ export struct LedgerHomeView {
       month: this.currentMonth,
       onDismiss: () => {
         this.showBudgetSheet = false;
+      }
+    })
+  }
+
+  @Builder
+  private buildRecurringSheetContent() {
+    RecurringManageSheet({
+      initialShowCreateForm: this.recurringInitialCreate,
+      onDismiss: () => {
+        this.showRecurringSheet = false;
+        this.recurringInitialCreate = false;
       }
     })
   }
@@ -517,11 +643,12 @@ export struct LedgerHomeView {
         backgroundColor: $r('app.color.bg_card')
       })
 
-      // 统一可滚动主列表：汇总区 + 预算卡 + 搜索筛选 + 日历卡片 + 账单分组，杜绝日历遮挡或挤压底部账单
-      List({ space: 10 }) {
-        // 头部汇总区 + 预算卡 + 搜索与类型筛选栏
+      // 统一可滚动主列表：列表模式展示汇总/月度预算/周期固定账单与明细；日历模式切为紧凑汇总+完整月历，确保整张日历一屏完整展示
+      List({ space: 10, scroller: this.listScroller }) {
+        // 头部区域（列表模式：汇总+预算+周期固定账单；日历模式：单行紧凑汇总）+ 搜索与类型筛选栏
         ListItem() {
           Column() {
+            if (!this.isCalendarMode) {
             // 无缝衔接的月度收支汇总区（方案 D 清爽薄荷渐变 + 三色马卡龙便签点缀）
             Column({ space: 12 }) {
               Column({ space: 4 }) {
@@ -887,8 +1014,359 @@ export struct LedgerHomeView {
             .margin({ top: -10 })
             .zIndex(2)
 
+            // 周期固定账单卡片（紧跟月度预算下方，采用完全一致的卡片+可展开/收起交互）
+            Column() {
+              Column() {
+                // 上半区：周期固定账单总览（点击打开管理/新建半模态）
+                Column({ space: 6 }) {
+                  Row() {
+                    Row({ space: 6 }) {
+                      AppIcon({
+                        icon: IconRegistry.UI_RECURRING,
+                        iconSize: 16,
+                        tintColor: this.themePrimary
+                      })
+                      Text('周期固定账单')
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor($r('app.color.text_primary'))
+                    }
+                    .alignItems(VerticalAlign.Center)
+
+                    if (this.recurringRules.length > 0) {
+                      Text(
+                        this.getEnabledRecurringCount() > 0
+                          ? `启用 ${this.getEnabledRecurringCount()} / ${this.recurringRules.length} 条 ›`
+                          : `全部已暂停 · 管理 ›`
+                      )
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(
+                          this.getEnabledRecurringCount() > 0
+                            ? this.themePrimary
+                            : $r('app.color.text_tertiary')
+                        )
+                    } else {
+                      Text('未设置 · 点击新增 ›')
+                        .fontSize(12)
+                        .fontColor(this.themePrimary)
+                    }
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.SpaceBetween)
+                  .alignItems(VerticalAlign.Center)
+
+                  if (this.recurringRules.length > 0) {
+                    Row() {
+                      Row({ space: 10 }) {
+                        if (this.getRecurringExpenseTotal() > 0) {
+                          Text(`固定支 ${FormatUtils.formatCurrency(this.getRecurringExpenseTotal(), this.currencySymbol, this.hideAmount)}`)
+                            .fontSize(11)
+                            .fontColor($r('app.color.text_secondary'))
+                        }
+                        if (this.getRecurringIncomeTotal() > 0) {
+                          Text(`固定收 ${FormatUtils.formatCurrency(this.getRecurringIncomeTotal(), this.currencySymbol, this.hideAmount)}`)
+                            .fontSize(11)
+                            .fontColor($r('app.color.income_color'))
+                        }
+                        if (this.getRecurringExpenseTotal() === 0 && this.getRecurringIncomeTotal() === 0) {
+                          Text('当前规则已全部暂停，点击可重新启用')
+                            .fontSize(11)
+                            .fontColor($r('app.color.text_tertiary'))
+                        }
+                      }
+                      .layoutWeight(1)
+                      .alignItems(VerticalAlign.Center)
+
+                      if (this.getNearestRecurringNextRunLabel().length > 0) {
+                        Text(this.getNearestRecurringNextRunLabel())
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_secondary'))
+                      }
+                    }
+                    .width('100%')
+                    .justifyContent(FlexAlign.SpaceBetween)
+                    .alignItems(VerticalAlign.Center)
+                  }
+                }
+                .width('100%')
+                .padding({ left: 16, right: 16, top: 13, bottom: 11 })
+                .onClick(() => {
+                  this.openRecurringSheet(this.recurringRules.length === 0);
+                })
+
+                Divider()
+                  .color($r('app.color.divider'))
+                  .strokeWidth(0.5)
+                  .margin({ left: 16, right: 16 })
+
+                // 下半区标题行：固定账单摘要 + 展开/收起按钮（独立点击区，不冒泡触发管理弹窗）
+                Row() {
+                  Row({ space: 6 }) {
+                    Text('固定账单')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_secondary'))
+
+                    if (this.recurringRules.length > 0) {
+                      Text(`${this.recurringRules.length} 项`)
+                        .fontSize(10)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor($r('app.color.text_secondary'))
+                        .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                        .borderRadius(8)
+                        .backgroundColor($r('app.color.bg_input'))
+
+                      if (this.getEnabledRecurringCount() > 0) {
+                        Text(`${this.getEnabledRecurringCount()} 项自动入账`)
+                          .fontSize(10)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.themePrimary)
+                          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                          .borderRadius(8)
+                          .backgroundColor(this.themePrimarySoft)
+                      }
+                    } else {
+                      Text('未设置')
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_tertiary'))
+                    }
+                  }
+                  .alignItems(VerticalAlign.Center)
+
+                  Row({ space: 3 }) {
+                    Text(this.isRecurringExpanded ? '收起' : '展开')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.themePrimary)
+                    AppIcon({
+                      icon: IconRegistry.UI_ARROW_DOWN,
+                      iconSize: 13,
+                      tintColor: this.themePrimary
+                    })
+                      .rotate({ angle: this.isRecurringExpanded ? 180 : 0 })
+                  }
+                  .padding({ left: 9, right: 7, top: 4, bottom: 4 })
+                  .borderRadius(12)
+                  .backgroundColor(this.themePrimarySoft)
+                  .alignItems(VerticalAlign.Center)
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+                .padding({
+                  left: 16,
+                  right: 16,
+                  top: 9,
+                  bottom: this.isRecurringExpanded ? 8 : 11
+                })
+                .onClick(() => {
+                  this.toggleRecurringExpanded();
+                })
+
+                // 可展开/收缩的周期固定账单列表
+                if (this.isRecurringExpanded) {
+                  if (this.recurringRules.length === 0) {
+                    Column() {
+                      Row({ space: 8 }) {
+                        Text('暂未设置周期固定账单，支持房租、月薪、订阅等到期自动入账')
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_tertiary'))
+                          .layoutWeight(1)
+                        Text('去新增 ›')
+                          .fontSize(11)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.themePrimary)
+                          .padding({ left: 6, right: 2, top: 2, bottom: 2 })
+                      }
+                      .width('100%')
+                      .padding({ left: 12, right: 10, top: 9, bottom: 9 })
+                      .borderRadius(12)
+                      .backgroundColor($r('app.color.bg_input'))
+                      .alignItems(VerticalAlign.Center)
+                      .onClick(() => {
+                        this.openRecurringSheet(true);
+                      })
+                    }
+                    .width('100%')
+                    .padding({ left: 16, right: 16, bottom: 12 })
+                  } else {
+                    Column({ space: 8 }) {
+                      ForEach(this.recurringRules, (rule: RecurringRuleItem) => {
+                        Column({ space: 4 }) {
+                          Row({ space: 8 }) {
+                            Row({ space: 7 }) {
+                              Stack({ alignContent: Alignment.Center }) {
+                                Column()
+                                  .width(22)
+                                  .height(22)
+                                  .borderRadius(11)
+                                  .backgroundColor(rule.categoryColor)
+                                  .opacity(rule.enabled ? 0.16 : 0.08)
+                                AppIcon({
+                                  icon: rule.categoryIcon,
+                                  iconSize: 13,
+                                  tintColor: rule.enabled ? rule.categoryColor : $r('app.color.text_tertiary')
+                                })
+                              }
+                              Text(rule.title)
+                                .fontSize(13)
+                                .fontWeight(FontWeight.Medium)
+                                .fontColor(
+                                  rule.enabled ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+                                )
+                                .maxLines(1)
+                                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                                .constraintSize({ maxWidth: '64%' })
+                              Text(getFrequencyLabel(rule.frequency, rule.dayOfPeriod))
+                                .fontSize(10)
+                                .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
+                                .padding({ left: 6, right: 6, top: 1, bottom: 1 })
+                                .borderRadius(6)
+                                .backgroundColor(rule.enabled ? this.themePrimarySoft : $r('app.color.bg_card'))
+                            }
+                            .layoutWeight(1)
+                            .alignItems(VerticalAlign.Center)
+
+                            Text(
+                              `${rule.transactionType === TransactionType.INCOME ? '+' : '-'}` +
+                              `${FormatUtils.formatCurrency(rule.amount, this.currencySymbol, this.hideAmount)}`
+                            )
+                              .fontSize(12)
+                              .fontWeight(FontWeight.Medium)
+                              .fontColor(
+                                !rule.enabled
+                                  ? $r('app.color.text_tertiary')
+                                  : (rule.transactionType === TransactionType.INCOME
+                                    ? $r('app.color.income_color')
+                                    : $r('app.color.expense_color'))
+                              )
+                          }
+                          .width('100%')
+                          .justifyContent(FlexAlign.SpaceBetween)
+                          .alignItems(VerticalAlign.Center)
+
+                          Row({ space: 8 }) {
+                            Text(`${rule.categoryName} · ${rule.accountName}`)
+                              .fontSize(11)
+                              .fontColor($r('app.color.text_tertiary'))
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .layoutWeight(1)
+
+                            Text(
+                              rule.enabled
+                                ? `下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`
+                                : '已暂停'
+                            )
+                              .fontSize(11)
+                              .fontColor(rule.enabled ? $r('app.color.text_secondary') : $r('app.color.text_tertiary'))
+                          }
+                          .width('100%')
+                          .justifyContent(FlexAlign.SpaceBetween)
+                          .alignItems(VerticalAlign.Center)
+                        }
+                        .width('100%')
+                        .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+                        .borderRadius(12)
+                        .backgroundColor($r('app.color.bg_input'))
+                        .onClick(() => {
+                          this.openRecurringSheet(false);
+                        })
+                      }, (rule: RecurringRuleItem) => this.buildRecurringRuleKey(rule))
+
+                      Row() {
+                        Text('管理 / 新增周期账单 ›')
+                          .fontSize(11)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.themePrimary)
+                      }
+                      .width('100%')
+                      .justifyContent(FlexAlign.End)
+                      .padding({ top: 2 })
+                      .onClick(() => {
+                        this.openRecurringSheet(false);
+                      })
+                    }
+                    .width('100%')
+                    .padding({ left: 16, right: 16, bottom: 12 })
+                  }
+                }
+              }
+              .width('100%')
+              .borderRadius(20)
+              .backgroundColor($r('app.color.bg_card'))
+              .shadow({ radius: 14, color: '#1610B290', offsetX: 0, offsetY: 4 })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16 })
+            .margin({ top: 10 })
+            .zIndex(2)
+            } else {
+              // 日历模式紧凑月度汇总条：释放首屏高度，让 5~6 行完整日历一屏完全展示
+              Row() {
+                Row({ space: 4 }) {
+                  Text('支')
+                    .fontSize(11)
+                    .fontColor('#D8FFFFFF')
+                  Text(FormatUtils.formatCurrency(this.monthlyExpense, this.currencySymbol, this.hideAmount))
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Color.White)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .layoutWeight(1)
+                .alignItems(VerticalAlign.Center)
+
+                Row({ space: 4 }) {
+                  Text('收')
+                    .fontSize(11)
+                    .fontColor('#D8FFFFFF')
+                  Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Color.White)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .layoutWeight(1)
+                .justifyContent(FlexAlign.Center)
+                .alignItems(VerticalAlign.Center)
+
+                Row({ space: 4 }) {
+                  Text('余')
+                    .fontSize(11)
+                    .fontColor('#D8FFFFFF')
+                  Text(
+                    FormatUtils.formatCurrency(
+                      FormatUtils.roundCurrency(this.monthlyIncome - this.monthlyExpense),
+                      this.currencySymbol,
+                      this.hideAmount
+                    )
+                  )
+                    .fontSize(13)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(Color.White)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                }
+                .layoutWeight(1)
+                .justifyContent(FlexAlign.End)
+                .alignItems(VerticalAlign.Center)
+              }
+              .width('100%')
+              .padding({ left: 20, right: 20, top: 2, bottom: 12 })
+              .linearGradient({
+                direction: GradientDirection.Bottom,
+                colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.52], [this.themeGradEnd, 1.0]]
+              })
+              .borderRadius({ bottomLeft: 20, bottomRight: 20 })
+              .zIndex(1)
+            }
+
             // 搜索与类型筛选栏
-            Column({ space: 8 }) {
+            Column({ space: this.isCalendarMode ? 6 : 8 }) {
               Row({ space: 8 }) {
                 Row({ space: 6 }) {
                   AppIcon({
@@ -898,7 +1376,7 @@ export struct LedgerHomeView {
                   })
                   TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
                     .layoutWeight(1)
-                    .height(36)
+                    .height(34)
                     .fontSize(13)
                     .backgroundColor(Color.Transparent)
                     .fontColor($r('app.color.text_primary'))
@@ -910,9 +1388,9 @@ export struct LedgerHomeView {
                     })
                 }
                 .layoutWeight(1)
-                .height(36)
+                .height(34)
                 .padding({ left: 12, right: 8 })
-                .borderRadius(18)
+                .borderRadius(17)
                 .backgroundColor($r('app.color.bg_card'))
                 .alignItems(VerticalAlign.Center)
 
@@ -965,6 +1443,7 @@ export struct LedgerHomeView {
                         this.isCalendarMode = false;
                         this.selectedDateKey = '';
                       });
+                      this.scrollListToTop();
                       this.reloadData();
                     }
                   })
@@ -987,9 +1466,11 @@ export struct LedgerHomeView {
                   .animation({ duration: 180, curve: Curve.EaseOut })
                   .onClick(() => {
                     if (!this.isCalendarMode) {
+                      this.ensureCalendarSkeleton();
                       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
                         this.isCalendarMode = true;
                       });
+                      this.scrollListToTop();
                       this.reloadData();
                     }
                   })
@@ -1003,7 +1484,12 @@ export struct LedgerHomeView {
               .alignItems(VerticalAlign.Center)
             }
             .width('100%')
-            .padding({ left: 16, right: 16, top: 12, bottom: 2 })
+            .padding({
+              left: 16,
+              right: 16,
+              top: this.isCalendarMode ? 8 : 12,
+              bottom: this.isCalendarMode ? 0 : 2
+            })
             .zIndex(1)
           }
           .width('100%')
@@ -1176,6 +1662,10 @@ export struct LedgerHomeView {
               this.currentYear = pickedYear;
               this.currentMonth = pickedMonth;
               this.selectedDateKey = '';
+              if (this.isCalendarMode) {
+                this.ensureCalendarSkeleton();
+                this.scrollListToTop();
+              }
               this.reloadData();
             }
           },
@@ -1188,5 +1678,14 @@ export struct LedgerHomeView {
     }
     .width('100%')
     .height('100%')
+    .bindSheet($$this.showRecurringSheet, this.buildRecurringSheetContent(), {
+      height: SheetSize.LARGE,
+      showClose: false,
+      dragBar: true,
+      backgroundColor: $r('app.color.bg_card'),
+      onDisappear: () => {
+        this.recurringInitialCreate = false;
+      }
+    })
   }
 }

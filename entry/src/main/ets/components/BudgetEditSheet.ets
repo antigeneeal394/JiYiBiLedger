@@ -41,14 +41,113 @@ export struct BudgetEditSheet {
       return;
     }
     this.totalProgress = await this.repo.getMonthlyBudgetProgress(this.year, this.month);
-    this.totalBudgetInput = this.totalProgress.budgetAmount > 0
-      ? this.totalProgress.budgetAmount.toFixed(0)
-      : '';
+    this.totalBudgetInput = this.formatEditableAmount(this.totalProgress.budgetAmount);
     this.categoryBudgets = await this.repo.getCategoryBudgetProgressList(this.year, this.month);
     this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-    if (this.selectedCategoryId === 0 && this.expenseCategories.length > 0) {
+
+    let selectedExists: boolean = false;
+    for (let i: number = 0; i < this.expenseCategories.length; i++) {
+      if (this.expenseCategories[i].id === this.selectedCategoryId) {
+        selectedExists = true;
+        break;
+      }
+    }
+    if (!selectedExists && this.expenseCategories.length > 0) {
       this.selectedCategoryId = this.expenseCategories[0].id;
     }
+    this.categoryBudgetInput = this.formatEditableAmount(this.getCategoryBudgetAmount(this.selectedCategoryId));
+  }
+
+  private formatEditableAmount(amount: number): string {
+    if (amount <= 0) {
+      return '';
+    }
+    if (Math.abs(amount - Math.round(amount)) < 0.005) {
+      return Math.round(amount).toFixed(0);
+    }
+    return amount.toFixed(2);
+  }
+
+  private getCategoryBudgetAmount(categoryId: number): number {
+    for (let i: number = 0; i < this.categoryBudgets.length; i++) {
+      if (this.categoryBudgets[i].categoryId === categoryId) {
+        return this.categoryBudgets[i].budgetAmount;
+      }
+    }
+    return 0;
+  }
+
+  private hasCategoryBudget(categoryId: number): boolean {
+    return this.getCategoryBudgetAmount(categoryId) > 0;
+  }
+
+  private getSelectedCategoryName(): string {
+    for (let i: number = 0; i < this.expenseCategories.length; i++) {
+      if (this.expenseCategories[i].id === this.selectedCategoryId) {
+        return this.expenseCategories[i].name;
+      }
+    }
+    return '该分类';
+  }
+
+  private selectCategory(categoryId: number): void {
+    this.selectedCategoryId = categoryId;
+    this.categoryBudgetInput = this.formatEditableAmount(this.getCategoryBudgetAmount(categoryId));
+  }
+
+  private getCategoryChipBg(cat: CategoryItem): ResourceColor {
+    if (this.selectedCategoryId === cat.id) {
+      return cat.color;
+    }
+    if (this.hasCategoryBudget(cat.id)) {
+      return $r('app.color.budget_configured_bg');
+    }
+    return $r('app.color.bg_input');
+  }
+
+  private getCategoryChipBorder(cat: CategoryItem): ResourceColor {
+    if (this.selectedCategoryId === cat.id) {
+      return cat.color;
+    }
+    if (this.hasCategoryBudget(cat.id)) {
+      return $r('app.color.budget_configured_border');
+    }
+    return Color.Transparent;
+  }
+
+  private getExpenseCategoryGridRows(): CategoryItem[][] {
+    const cols: number = 3;
+    const rows: CategoryItem[][] = [];
+    for (let i: number = 0; i < this.expenseCategories.length; i += cols) {
+      const row: CategoryItem[] = [];
+      for (let j: number = 0; j < cols && (i + j) < this.expenseCategories.length; j++) {
+        row.push(this.expenseCategories[i + j]);
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  private getTrailingSpacerIndices(rowLen: number): number[] {
+    const res: number[] = [];
+    for (let i: number = rowLen; i < 3; i++) {
+      res.push(i);
+    }
+    return res;
+  }
+
+  private buildCategoryCellKey(cat: CategoryItem): string {
+    const configured: number = this.getCategoryBudgetAmount(cat.id);
+    return `bcat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}_${configured}_${this.currencySymbol}_${this.themePrimary}`;
+  }
+
+  private buildCategoryRowKey(row: CategoryItem[], rowIdx: number): string {
+    let key: string = `brow_${rowIdx}_${this.selectedCategoryId}_${this.currencySymbol}_${this.themePrimary}`;
+    for (let i: number = 0; i < row.length; i++) {
+      const c: CategoryItem = row[i];
+      key += `|${c.id}:${c.name}:${c.icon}:${c.color}:${this.getCategoryBudgetAmount(c.id)}`;
+    }
+    return key;
   }
 
   private async saveTotalBudget(): Promise<void> {
@@ -84,7 +183,6 @@ export struct BudgetEditSheet {
       return;
     }
     await this.repo.saveBudget(this.year, this.month, this.selectedCategoryId, amount);
-    this.categoryBudgetInput = '';
     await this.loadBudgetData();
     this.getUIContext().getPromptAction().showToast({ message: '分类预算已保存', duration: 1500 });
   }
@@ -154,24 +252,24 @@ export struct BudgetEditSheet {
             }
             .width('100%')
 
-            // 快捷金额预设（支持横向滚动适配窄屏）
-            Scroll() {
-              Row({ space: 8 }) {
-                ForEach(this.quickPresets, (preset: number) => {
-                  Text(`${this.currencySymbol}${preset}`)
-                    .fontSize(12)
-                    .fontColor(this.themePrimary)
-                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                    .borderRadius(14)
-                    .backgroundColor(this.themePrimarySoft)
-                    .onClick(() => {
-                      this.totalBudgetInput = `${preset}`;
-                    })
-                }, (preset: number) => `preset_${preset}_${this.currencySymbol}_${this.themePrimary}`)
-              }
+            // 快捷金额预设（单行 5 等分布局，零横向滚动）
+            Row({ space: 6 }) {
+              ForEach(this.quickPresets, (preset: number) => {
+                Text(`${this.currencySymbol}${preset}`)
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.Center)
+                  .fontSize(11)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.themePrimary)
+                  .padding({ top: 6, bottom: 6 })
+                  .borderRadius(12)
+                  .backgroundColor(this.themePrimarySoft)
+                  .maxLines(1)
+                  .onClick(() => {
+                    this.totalBudgetInput = `${preset}`;
+                  })
+              }, (preset: number) => `preset_${preset}_${this.currencySymbol}_${this.themePrimary}`)
             }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
             .width('100%')
           }
           .width('100%')
@@ -179,47 +277,126 @@ export struct BudgetEditSheet {
           .borderRadius(16)
           .backgroundColor($r('app.color.bg_card_elevated'))
 
-          // 添加/更新分类预算卡片
+          // 添加/更新分类预算卡片（全部支出分类固定 3 列网格全显示 + 已设置分类异色填充区分）
           Column({ space: 12 }) {
-            Text('分类专项预算')
-              .fontSize(15)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.text_primary'))
-              .width('100%')
+            Row() {
+              Text('分类专项预算')
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
 
-            Scroll() {
-              Row({ space: 8 }) {
-                ForEach(this.expenseCategories, (cat: CategoryItem) => {
-                  Row({ space: 5 }) {
-                    AppIcon({
-                      icon: cat.icon,
-                      iconSize: 14,
-                      tintColor: this.selectedCategoryId === cat.id ? Color.White : cat.color
-                    })
-                    Text(cat.name)
-                      .fontSize(12)
-                      .fontColor(this.selectedCategoryId === cat.id ? Color.White : $r('app.color.text_primary'))
-                  }
-                  .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                  .borderRadius(14)
-                  .backgroundColor(
-                    this.selectedCategoryId === cat.id ? cat.color : $r('app.color.bg_input')
-                  )
-                  .alignItems(VerticalAlign.Center)
-                  .onClick(() => {
-                    this.selectedCategoryId = cat.id;
-                  })
-                }, (cat: CategoryItem) =>
-                  `bcat_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`
-                )
+              Row({ space: 6 }) {
+                Row({ space: 4 }) {
+                  Column()
+                    .width(7)
+                    .height(7)
+                    .borderRadius(4)
+                    .backgroundColor($r('app.color.budget_configured_border'))
+                  Text(`已设 ${this.categoryBudgets.length} 项`)
+                    .fontSize(10)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.budget_configured_text'))
+                }
+                .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+                .borderRadius(10)
+                .backgroundColor($r('app.color.budget_configured_bg'))
+                .border({ width: 0.5, color: $r('app.color.budget_configured_border') })
+                .alignItems(VerticalAlign.Center)
+
+                Row({ space: 4 }) {
+                  Column()
+                    .width(7)
+                    .height(7)
+                    .borderRadius(4)
+                    .backgroundColor($r('app.color.text_tertiary'))
+                  Text('未设')
+                    .fontSize(10)
+                    .fontColor($r('app.color.text_tertiary'))
+                }
+                .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+                .borderRadius(10)
+                .backgroundColor($r('app.color.bg_input'))
+                .alignItems(VerticalAlign.Center)
               }
+              .alignItems(VerticalAlign.Center)
             }
-            .scrollable(ScrollDirection.Horizontal)
-            .scrollBar(BarState.Off)
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
+
+            // 全量支出分类 3 列确定性网格（无横向滚动，点击即回填当前预算值）
+            Column({ space: 8 }) {
+              ForEach(this.getExpenseCategoryGridRows(), (row: CategoryItem[], rowIdx: number) => {
+                Row({ space: 8 }) {
+                  ForEach(row, (cat: CategoryItem) => {
+                    Column({ space: 3 }) {
+                      Row({ space: 4 }) {
+                        AppIcon({
+                          icon: cat.icon,
+                          iconSize: 14,
+                          tintColor: this.selectedCategoryId === cat.id ? Color.White : cat.color
+                        })
+                        Text(cat.name)
+                          .fontSize(12)
+                          .fontWeight(
+                            this.selectedCategoryId === cat.id || this.hasCategoryBudget(cat.id)
+                              ? FontWeight.Medium
+                              : FontWeight.Normal
+                          )
+                          .fontColor(
+                            this.selectedCategoryId === cat.id
+                              ? Color.White
+                              : $r('app.color.text_primary')
+                          )
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                      .alignItems(VerticalAlign.Center)
+                      .justifyContent(FlexAlign.Center)
+
+                      Text(
+                        this.hasCategoryBudget(cat.id)
+                          ? `${this.currencySymbol}${FormatUtils.formatCompact(this.getCategoryBudgetAmount(cat.id))}`
+                          : '未设置'
+                      )
+                        .fontSize(10)
+                        .fontWeight(this.hasCategoryBudget(cat.id) ? FontWeight.Medium : FontWeight.Normal)
+                        .fontColor(
+                          this.selectedCategoryId === cat.id
+                            ? '#EEFFFFFF'
+                            : (this.hasCategoryBudget(cat.id)
+                              ? $r('app.color.budget_configured_text')
+                              : $r('app.color.text_tertiary'))
+                        )
+                        .maxLines(1)
+                    }
+                    .layoutWeight(1)
+                    .padding({ left: 6, right: 6, top: 8, bottom: 7 })
+                    .borderRadius(12)
+                    .backgroundColor(this.getCategoryChipBg(cat))
+                    .border({ width: 1, color: this.getCategoryChipBorder(cat) })
+                    .alignItems(HorizontalAlign.Center)
+                    .justifyContent(FlexAlign.Center)
+                    .onClick(() => {
+                      this.selectCategory(cat.id);
+                    })
+                  }, (cat: CategoryItem) => this.buildCategoryCellKey(cat))
+
+                  ForEach(this.getTrailingSpacerIndices(row.length), (spIdx: number) => {
+                    Column()
+                      .layoutWeight(1)
+                  }, (spIdx: number) => `bspacer_${rowIdx}_${spIdx}`)
+                }
+                .width('100%')
+              }, (row: CategoryItem[], rowIdx: number) => this.buildCategoryRowKey(row, rowIdx))
+            }
             .width('100%')
 
             Row({ space: 10 }) {
-              TextInput({ placeholder: '输入该分类月预算金额', text: this.categoryBudgetInput })
+              TextInput({
+                placeholder: `输入「${this.getSelectedCategoryName()}」月预算金额`,
+                text: this.categoryBudgetInput
+              })
                 .type(InputType.NUMBER_DECIMAL)
                 .layoutWeight(1)
                 .height(40)
@@ -231,7 +408,7 @@ export struct BudgetEditSheet {
                   this.categoryBudgetInput = val;
                 })
 
-              Button('设置')
+              Button(this.hasCategoryBudget(this.selectedCategoryId) ? '更新' : '设置')
                 .height(40)
                 .padding({ left: 18, right: 18 })
                 .borderRadius(10)
@@ -243,13 +420,13 @@ export struct BudgetEditSheet {
             .width('100%')
 
             if (this.categoryBudgets.length === 0) {
-              Text('暂未设置分类预算，可在上方按需为餐饮、购物等分类单独控费')
+              Text('暂未设置分类预算，点击上方任意分类即可单独控费')
                 .fontSize(12)
                 .fontColor($r('app.color.text_tertiary'))
                 .width('100%')
-                .padding({ top: 6, bottom: 4 })
+                .padding({ top: 4, bottom: 4 })
             } else {
-              Column({ space: 12 }) {
+              Column({ space: 10 }) {
                 ForEach(this.categoryBudgets, (bp: BudgetProgress) => {
                   Column({ space: 6 }) {
                     Row() {
@@ -284,6 +461,7 @@ export struct BudgetEditSheet {
                         Text('移除')
                           .fontSize(12)
                           .fontColor($r('app.color.expense_color'))
+                          .padding({ left: 6, right: 2, top: 3, bottom: 3 })
                           .onClick(() => this.removeCategoryBudget(bp.categoryId))
                       }
                     }
@@ -305,12 +483,24 @@ export struct BudgetEditSheet {
                       .backgroundColor($r('app.color.divider'))
                   }
                   .width('100%')
+                  .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+                  .borderRadius(12)
+                  .backgroundColor($r('app.color.budget_configured_bg'))
+                  .border({
+                    width: this.selectedCategoryId === bp.categoryId ? 1 : 0.5,
+                    color: this.selectedCategoryId === bp.categoryId
+                      ? bp.categoryColor
+                      : $r('app.color.budget_configured_border')
+                  })
+                  .onClick(() => {
+                    this.selectCategory(bp.categoryId);
+                  })
                 }, (bp: BudgetProgress) =>
-                  `cbp_${bp.categoryId}_${bp.categoryName}_${bp.categoryIcon}_${bp.categoryColor}_${bp.budgetAmount}_${bp.spentAmount}_${this.currencySymbol}`
+                  `cbp_${bp.categoryId}_${bp.categoryName}_${bp.categoryIcon}_${bp.categoryColor}_${bp.budgetAmount}_${bp.spentAmount}_${this.selectedCategoryId === bp.categoryId}_${this.currencySymbol}`
                 )
               }
               .width('100%')
-              .padding({ top: 6 })
+              .padding({ top: 4 })
             }
           }
           .width('100%')

@@ -79,6 +79,18 @@
     {
       "name": "keypad_btn",
       "value": "#212E34"
+    },
+    {
+      "name": "budget_configured_bg",
+      "value": "#3A2E17"
+    },
+    {
+      "name": "budget_configured_border",
+      "value": "#946B22"
+    },
+    {
+      "name": "budget_configured_text",
+      "value": "#FCD34D"
     }
   ]
 }

@@ -24,6 +24,7 @@ const WEEKLY_LABELS: string[] = ['周日', '周一', '周二', '周三', '周四
  */
 @Component
 export struct RecurringManageSheet {
+  @Prop initialShowCreateForm: boolean = false;
   onDismiss: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
@@ -50,6 +51,9 @@ export struct RecurringManageSheet {
   private repo: LedgerRepository = LedgerRepository.getInstance();
 
   aboutToAppear(): void {
+    if (this.initialShowCreateForm) {
+      this.showCreateForm = true;
+    }
     this.loadData();
   }
 

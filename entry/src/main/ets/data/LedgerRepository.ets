@@ -71,6 +71,7 @@ export class LedgerRepository {
   private onDataChangedHook: (() => void) | null = null;
   private cachedAccounts: AccountItem[] | null = null;
   private cachedCategories: CategoryItem[] | null = null;
+  private cachedRecurringRules: RecurringRuleItem[] | null = null;
   private metaCacheVersion: number = 0;
 
   private constructor() {}
@@ -87,6 +88,7 @@ export class LedgerRepository {
     this.metaCacheVersion++;
     this.cachedAccounts = null;
     this.cachedCategories = null;
+    this.cachedRecurringRules = null;
   }
 
   /**
@@ -1098,8 +1100,25 @@ export class LedgerRepository {
   // ==================== 周期固定账单 ====================
 
   public async getRecurringRules(): Promise<RecurringRuleItem[]> {
-    const rawRules: RecurringRuleItem[] = await this.recurringDao.getAllRules();
-    return await this.enrichRecurringRules(rawRules);
+    const raw: RecurringRuleItem[] = await this.getRecurringRulesInternal();
+    const result: RecurringRuleItem[] = [];
+    for (let i: number = 0; i < raw.length; i++) {
+      result.push(raw[i].clone());
+    }
+    return result;
+  }
+
+  private async getRecurringRulesInternal(): Promise<RecurringRuleItem[]> {
+    if (this.cachedRecurringRules === null) {
+      const ver: number = this.metaCacheVersion;
+      const rawRules: RecurringRuleItem[] = await this.recurringDao.getAllRules();
+      const enriched: RecurringRuleItem[] = await this.enrichRecurringRules(rawRules);
+      if (ver === this.metaCacheVersion) {
+        this.cachedRecurringRules = enriched;
+      }
+      return enriched;
+    }
+    return this.cachedRecurringRules;
   }
 
   public async saveRecurringRule(rule: RecurringRuleItem): Promise<number> {
@@ -1236,6 +1255,8 @@ export class LedgerRepository {
     if (postedCount > 0) {
       this.notifyDataChanged();
       Logger.info('LedgerRepository', `Auto-posted ${postedCount} recurring bills`);
+    } else {
+      this.invalidateMetaCache();
     }
     return postedCount;
   }

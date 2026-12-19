@@ -1118,7 +1118,7 @@ export struct LedgerHomeView {
                         .backgroundColor($r('app.color.bg_input'))
 
                       if (this.getEnabledRecurringCount() > 0) {
-                        Text(`${this.getEnabledRecurringCount()} 项自动入账`)
+                        Text(`${this.getEnabledRecurringCount()} 项自动记账`)
                           .fontSize(10)
                           .fontWeight(FontWeight.Medium)
                           .fontColor(this.themePrimary)
@@ -1169,7 +1169,7 @@ export struct LedgerHomeView {
                   if (this.recurringRules.length === 0) {
                     Column() {
                       Row({ space: 8 }) {
-                        Text('暂未设置周期固定账单，支持房租、月薪、订阅等到期自动入账')
+                        Text('暂未设置周期固定账单，支持房租、月薪、订阅等到期自动记账')
                           .fontSize(11)
                           .fontColor($r('app.color.text_tertiary'))
                           .layoutWeight(1)

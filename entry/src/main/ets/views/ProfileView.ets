@@ -29,6 +29,7 @@ import { RecurringManageSheet } from '../components/RecurringManageSheet';
 import { ThemeSettingsSheet } from '../components/ThemeSettingsSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
+import { PreviewDataSeeder, PreviewSeedSummary } from '../data/PreviewDataSeeder';
 import { RdbHelper } from '../data/RdbHelper';
 import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
@@ -423,6 +424,30 @@ export struct ProfileView {
     });
   }
 
+  // [PREVIEW_ONLY_DATA] 仅用于开发测试期快速随机生成多月/跨年预览数据，打包上架前删除
+  private async generatePreviewDataAction(): Promise<void> {
+    if (this.isBusy) {
+      return;
+    }
+    this.isBusy = true;
+    try {
+      const summary: PreviewSeedSummary = await PreviewDataSeeder.generateRandomPreviewData(true);
+      await this.reloadOverview();
+      this.getUIContext().getPromptAction().showToast({
+        message: `已随机生成 ${summary.transactionCount} 笔账单、${summary.budgetCount} 项预算`,
+        duration: 2200
+      });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '生成预览数据失败';
+      this.getUIContext().getPromptAction().showToast({
+        message: msg,
+        duration: 1800
+      });
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
   @Builder
   private buildBudgetSheetContent() {
     BudgetEditSheet({
@@ -676,7 +701,7 @@ export struct ProfileView {
               icon: IconRegistry.UI_RECURRING,
               accentColor: '#3B9EFF',
               title: '周期固定账单',
-              subtitle: '房租、月薪、会员订阅到期自动入账',
+              subtitle: '房租、月薪、会员订阅到期自动记账',
               trailingText: `${this.recurringCount} 条`,
               onTap: () => {
                 this.showRecurringSheet = true;
@@ -847,6 +872,19 @@ export struct ProfileView {
               trailingText: '',
               onTap: () => {
                 this.exportAllToCsv();
+              }
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            // [PREVIEW_ONLY_DATA] 临时预览数据入口，正式打包上架前移除
+            ProfileMenuRow({
+              icon: IconRegistry.UI_SPARKLES,
+              accentColor: '#F5B727',
+              title: '随机生成预览数据（上线前删除）',
+              subtitle: '重置并随机生成跨月/跨年账单、预算与周期规则以便查看效果',
+              trailingText: this.isBusy ? '生成中...' : '重新生成',
+              onTap: () => {
+                this.generatePreviewDataAction();
               }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })

@@ -23,7 +23,7 @@ const MONTHLY_DAY_ROWS: number[][] = [
 const WEEKLY_LABELS: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 /**
- * 周期固定账单管理半模态页（支持房租/工资/订阅等按月、按周、按日自动入账）
+ * 周期固定账单管理半模态页（支持房租/工资/订阅等按月、按周、按日自动记账）
  */
 @Component
 export struct RecurringManageSheet {
@@ -223,7 +223,7 @@ export struct RecurringManageSheet {
       this.amountInput = '';
       this.noteInput = '';
       this.showCreateForm = false;
-      this.getUIContext().getPromptAction().showToast({ message: '周期账单已创建，到期将自动入账', duration: 1800 });
+      this.getUIContext().getPromptAction().showToast({ message: '周期账单已创建，到期将自动记账', duration: 1800 });
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '创建失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
@@ -234,11 +234,11 @@ export struct RecurringManageSheet {
     try {
       await this.repo.triggerRecurringRuleNow(rule.id);
       this.getUIContext().getPromptAction().showToast({
-        message: `已立即入账「${rule.title}」`,
+        message: `已立即记账「${rule.title}」`,
         duration: 1600
       });
     } catch (err) {
-      const msg: string = err instanceof Error ? err.message : '入账失败';
+      const msg: string = err instanceof Error ? err.message : '记账失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
     }
   }
@@ -246,7 +246,7 @@ export struct RecurringManageSheet {
   private confirmDeleteRule(rule: RecurringRuleItem): void {
     this.getUIContext().showAlertDialog({
       title: '删除周期账单',
-      message: `确认删除规则「${rule.title}」？已入账的历史账单不受影响。`,
+      message: `确认删除规则「${rule.title}」？已生成的历史账单不受影响。`,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: { value: '取消', action: () => {} },
@@ -350,29 +350,103 @@ export struct RecurringManageSheet {
             }
             .width('100%')
 
-            // 名称与金额
-            Row({ space: 10 }) {
-              TextInput({ placeholder: '规则名称（如房租/工资）', text: this.titleInput })
-                .layoutWeight(1)
+            // 规则名称（独立整行）
+            Column({ space: 6 }) {
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(13)
+                  .borderRadius(2)
+                  .backgroundColor(this.themePrimary)
+                Text('规则名称')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
+              TextInput({
+                placeholder: this.selectedType === TransactionType.INCOME
+                  ? '例如：月薪发放 / 理财收益 / 兼职收入'
+                  : '例如：房租 / 话费 / 会员订阅',
+                text: this.titleInput
+              })
+                .width('100%')
                 .height(42)
                 .borderRadius(12)
                 .fontSize(14)
+                .padding({ left: 12, right: 12 })
                 .backgroundColor($r('app.color.bg_input'))
                 .fontColor($r('app.color.text_primary'))
                 .placeholderColor($r('app.color.text_tertiary'))
                 .maxLength(20)
                 .onChange((v: string) => { this.titleInput = v; })
+            }
+            .width('100%')
 
-              TextInput({ placeholder: '金额', text: this.amountInput })
-                .width(104)
-                .height(42)
-                .borderRadius(12)
-                .fontSize(14)
-                .type(InputType.NUMBER_DECIMAL)
-                .backgroundColor($r('app.color.bg_input'))
-                .fontColor($r('app.color.text_primary'))
-                .placeholderColor($r('app.color.text_tertiary'))
-                .onChange((v: string) => { this.amountInput = v; })
+            // 固定金额（独立整行，采用与收支类型一致的同色浅底边框样式）
+            Column({ space: 6 }) {
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(13)
+                  .borderRadius(2)
+                  .backgroundColor(
+                    this.selectedType === TransactionType.INCOME
+                      ? $r('app.color.income_color')
+                      : $r('app.color.expense_color')
+                  )
+                Text(this.selectedType === TransactionType.INCOME ? '收入金额' : '支出金额')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
+              .width('100%')
+              .alignItems(VerticalAlign.Center)
+
+              Row({ space: 8 }) {
+                Text(this.currencySymbol)
+                  .fontSize(18)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(
+                    this.selectedType === TransactionType.INCOME
+                      ? $r('app.color.income_color')
+                      : $r('app.color.expense_color')
+                  )
+
+                TextInput({ placeholder: '0.00', text: this.amountInput })
+                  .layoutWeight(1)
+                  .height(42)
+                  .fontSize(18)
+                  .fontWeight(FontWeight.Bold)
+                  .type(InputType.NUMBER_DECIMAL)
+                  .backgroundColor(Color.Transparent)
+                  .fontColor(
+                    this.selectedType === TransactionType.INCOME
+                      ? $r('app.color.income_color')
+                      : $r('app.color.expense_color')
+                  )
+                  .placeholderColor($r('app.color.text_tertiary'))
+                  .padding({ left: 0, right: 0, top: 0, bottom: 0 })
+                  .onChange((v: string) => { this.amountInput = v; })
+              }
+              .width('100%')
+              .height(46)
+              .padding({ left: 14, right: 14 })
+              .borderRadius(12)
+              .backgroundColor(
+                this.selectedType === TransactionType.INCOME
+                  ? $r('app.color.income_soft_bg')
+                  : $r('app.color.danger_soft')
+              )
+              .border({
+                width: 1.2,
+                color: this.selectedType === TransactionType.INCOME
+                  ? $r('app.color.income_border')
+                  : $r('app.color.expense_border')
+              })
+              .alignItems(VerticalAlign.Center)
             }
             .width('100%')
 
@@ -459,7 +533,7 @@ export struct RecurringManageSheet {
             .borderRadius(14)
             .backgroundColor($r('app.color.bg_input'))
 
-            // 入账分类：固定 3 列网格全量展示（零横向滚动）
+            // 消费分类 / 收入分类：固定 3 列网格全量展示（零横向滚动）
             Column({ space: 10 }) {
               Row() {
                 Row({ space: 6 }) {
@@ -467,8 +541,12 @@ export struct RecurringManageSheet {
                     .width(3.5)
                     .height(13)
                     .borderRadius(2)
-                    .backgroundColor(this.themePrimary)
-                  Text('入账分类')
+                    .backgroundColor(
+                      this.selectedType === TransactionType.INCOME
+                        ? $r('app.color.income_color')
+                        : $r('app.color.expense_color')
+                    )
+                  Text(this.selectedType === TransactionType.INCOME ? '收入分类' : '消费分类')
                     .fontSize(14)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
@@ -615,16 +693,35 @@ export struct RecurringManageSheet {
             .backgroundColor($r('app.color.bg_card_elevated'))
             .border({ width: 1, color: $r('app.color.divider') })
 
-            TextInput({ placeholder: '备注（选填，留空则自动使用规则名称）', text: this.noteInput })
+            // 备注说明（独立整行）
+            Column({ space: 6 }) {
+              Row({ space: 6 }) {
+                Column()
+                  .width(3.5)
+                  .height(13)
+                  .borderRadius(2)
+                  .backgroundColor(this.themePrimary)
+                Text('备注说明（选填）')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+              }
               .width('100%')
-              .height(40)
-              .borderRadius(12)
-              .fontSize(13)
-              .backgroundColor($r('app.color.bg_input'))
-              .fontColor($r('app.color.text_primary'))
-              .placeholderColor($r('app.color.text_tertiary'))
-              .maxLength(36)
-              .onChange((v: string) => { this.noteInput = v; })
+              .alignItems(VerticalAlign.Center)
+
+              TextInput({ placeholder: '留空则自动使用规则名称作为账单备注', text: this.noteInput })
+                .width('100%')
+                .height(42)
+                .borderRadius(12)
+                .fontSize(13)
+                .padding({ left: 12, right: 12 })
+                .backgroundColor($r('app.color.bg_input'))
+                .fontColor($r('app.color.text_primary'))
+                .placeholderColor($r('app.color.text_tertiary'))
+                .maxLength(36)
+                .onChange((v: string) => { this.noteInput = v; })
+            }
+            .width('100%')
 
             Button('保存周期规则')
               .width('100%')
@@ -643,7 +740,7 @@ export struct RecurringManageSheet {
         .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
       } else {
-        Text('开启后的周期规则会在到期打开 App 时自动入账并同步账户余额，也可随时点击「立即入账」。')
+        Text('开启后的周期规则会在到期打开 App 时自动记账并同步账户余额，也可随时点击「立即记账」。')
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')
@@ -741,13 +838,13 @@ export struct RecurringManageSheet {
                             this.repo.toggleRecurringRule(rule.id, isOn);
                           }
                         })
-                      Text(rule.enabled ? '自动入账中' : '已暂停')
+                      Text(rule.enabled ? '自动记账中' : '已暂停')
                         .fontSize(12)
                         .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
                     }
 
                     Row({ space: 8 }) {
-                      Button('立即入账')
+                      Button('立即记账')
                         .height(28)
                         .padding({ left: 10, right: 10 })
                         .borderRadius(14)

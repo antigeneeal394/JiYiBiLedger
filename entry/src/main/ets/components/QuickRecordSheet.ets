@@ -408,7 +408,7 @@ export struct QuickRecordSheet {
       const converted: number = this.getConvertedBaseAmount(raw);
       return `${rateHint} · 折合 ${FormatUtils.formatCurrency(converted, baseMeta.symbol, false)}`;
     }
-    return `外币入账（${rateHint}），保存自动折算为${baseMeta.name}`;
+    return `外币记账（${rateHint}），保存自动折算为${baseMeta.name}`;
   }
 
   private openDateTimePicker(): void {
@@ -503,7 +503,7 @@ export struct QuickRecordSheet {
           message: this.editingTransaction !== null
             ? '账单已更新'
             : (usingForeign
-              ? `已按汇率折算入账 ${FormatUtils.formatCurrency(finalAmount, this.currencySymbol, false)}`
+              ? `已按汇率折算记账 ${FormatUtils.formatCurrency(finalAmount, this.currencySymbol, false)}`
               : '已记一笔'),
           duration: 1700
         });
@@ -878,109 +878,143 @@ export struct QuickRecordSheet {
         .layoutWeight(1)
         .width('100%')
       } else {
-        Scroll() {
-          Column({ space: 6 }) {
-            ForEach(this.getCategoryGridRows(), (rowSlots: number[], rIdx: number) => {
-              Row({ space: 6 }) {
-                ForEach(rowSlots, (slotIdx: number, cIdx: number) => {
-                  if (slotIdx >= 0 && slotIdx < this.getActiveCategories().length) {
-                    Column({ space: 5 }) {
-                      Stack({ alignContent: Alignment.Center }) {
-                        Circle()
-                          .width(42)
-                          .height(42)
-                          .fill(
-                            this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
-                              ? this.getActiveCategories()[slotIdx].color
-                              : $r('app.color.bg_input')
-                          )
-                        AppIcon({
-                          icon: this.getActiveCategories()[slotIdx].icon,
-                          iconSize: 20,
-                          tintColor: this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
-                            ? Color.White
-                            : this.getActiveCategories()[slotIdx].color
-                        })
-                      }
+        Column() {
+          // 消费分类 / 收入分类标题行（与下方付款/收款账户样式完全一致）
+          Row() {
+            Row({ space: 6 }) {
+              Column()
+                .width(3.5)
+                .height(12)
+                .borderRadius(2)
+                .backgroundColor(this.getAccentColor())
+              Text(this.currentType === TransactionType.INCOME ? '收入分类' : '消费分类')
+                .fontSize(13)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.text_primary'))
+            }
+            .alignItems(VerticalAlign.Center)
 
-                      Text(this.getActiveCategories()[slotIdx].name)
-                        .fontSize(12)
-                        .fontWeight(
-                          this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
-                            ? FontWeight.Bold
-                            : FontWeight.Normal
-                        )
-                        .fontColor(
-                          this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
-                            ? this.getActiveCategories()[slotIdx].color
-                            : $r('app.color.text_secondary')
-                        )
-                        .maxLines(1)
-                        .textOverflow({ overflow: TextOverflow.Ellipsis })
-                    }
-                    .layoutWeight(1)
-                    .padding({ top: 5, bottom: 5, left: 2, right: 2 })
-                    .alignItems(HorizontalAlign.Center)
-                    .onClick(() => {
-                      const cats: CategoryItem[] = this.getActiveCategories();
-                      if (slotIdx >= 0 && slotIdx < cats.length) {
-                        if (this.selectedCategoryId !== cats[slotIdx].id) {
-                          this.clearAutoPickedNoteOnCategorySwitch();
-                          this.selectedCategoryId = cats[slotIdx].id;
-                          this.refreshRecentNotesFromCache();
-                        }
-                      }
-                    })
-                  } else if (slotIdx === this.getActiveCategories().length) {
-                    // 快捷入口：直接管理/改名/增删当前类型分类
-                    Column({ space: 5 }) {
-                      Stack({ alignContent: Alignment.Center }) {
-                        Circle()
-                          .width(42)
-                          .height(42)
-                          .fill($r('app.color.bg_input'))
-                        AppIcon({
-                          icon: IconRegistry.UI_SETTINGS,
-                          iconSize: 19,
-                          tintColor: $r('app.color.text_secondary')
-                        })
-                      }
-
-                      Text('管理')
-                        .fontSize(12)
-                        .fontColor($r('app.color.text_secondary'))
-                        .maxLines(1)
-                    }
-                    .layoutWeight(1)
-                    .padding({ top: 5, bottom: 5, left: 2, right: 2 })
-                    .alignItems(HorizontalAlign.Center)
-                    .onClick(() => {
-                      this.showInputCurrencyPicker = false;
-                      this.showDateTimePicker = false;
-                      this.showNoteHistoryModal = false;
-                      this.showCategoryManager = true;
-                    })
-                  } else {
-                    Column()
-                      .layoutWeight(1)
-                  }
-                }, (slotIdx: number, cIdx: number) => {
-                  const cats: CategoryItem[] = this.getActiveCategories();
-                  if (slotIdx >= 0 && slotIdx < cats.length) {
-                    const cat: CategoryItem = cats[slotIdx];
-                    return `cat_${rIdx}_${cIdx}_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`;
-                  }
-                  return `cat_slot_${rIdx}_${cIdx}_${slotIdx}`;
-                })
-              }
-              .width('100%')
-            }, (rowSlots: number[], rIdx: number) => this.getCategoryRowKey(rIdx))
+            Text(`已选：${this.getCurrentCategoryLabel()}`)
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.themePrimary)
+              .layoutWeight(1)
+              .textAlign(TextAlign.End)
+              .margin({ left: 8 })
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .width('100%')
-          .padding({ left: 14, right: 14, top: 8, bottom: 8 })
+          .padding({ left: 16, right: 16, top: 8, bottom: 2 })
+          .justifyContent(FlexAlign.SpaceBetween)
+          .alignItems(VerticalAlign.Center)
+
+          Scroll() {
+            Column({ space: 6 }) {
+              ForEach(this.getCategoryGridRows(), (rowSlots: number[], rIdx: number) => {
+                Row({ space: 6 }) {
+                  ForEach(rowSlots, (slotIdx: number, cIdx: number) => {
+                    if (slotIdx >= 0 && slotIdx < this.getActiveCategories().length) {
+                      Column({ space: 5 }) {
+                        Stack({ alignContent: Alignment.Center }) {
+                          Circle()
+                            .width(42)
+                            .height(42)
+                            .fill(
+                              this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                                ? this.getActiveCategories()[slotIdx].color
+                                : $r('app.color.bg_input')
+                            )
+                          AppIcon({
+                            icon: this.getActiveCategories()[slotIdx].icon,
+                            iconSize: 20,
+                            tintColor: this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                              ? Color.White
+                              : this.getActiveCategories()[slotIdx].color
+                          })
+                        }
+
+                        Text(this.getActiveCategories()[slotIdx].name)
+                          .fontSize(12)
+                          .fontWeight(
+                            this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                              ? FontWeight.Bold
+                              : FontWeight.Normal
+                          )
+                          .fontColor(
+                            this.selectedCategoryId === this.getActiveCategories()[slotIdx].id
+                              ? this.getActiveCategories()[slotIdx].color
+                              : $r('app.color.text_secondary')
+                          )
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
+                      .layoutWeight(1)
+                      .padding({ top: 4, bottom: 4, left: 2, right: 2 })
+                      .alignItems(HorizontalAlign.Center)
+                      .onClick(() => {
+                        const cats: CategoryItem[] = this.getActiveCategories();
+                        if (slotIdx >= 0 && slotIdx < cats.length) {
+                          if (this.selectedCategoryId !== cats[slotIdx].id) {
+                            this.clearAutoPickedNoteOnCategorySwitch();
+                            this.selectedCategoryId = cats[slotIdx].id;
+                            this.refreshRecentNotesFromCache();
+                          }
+                        }
+                      })
+                    } else if (slotIdx === this.getActiveCategories().length) {
+                      // 快捷入口：直接管理/改名/增删当前类型分类
+                      Column({ space: 5 }) {
+                        Stack({ alignContent: Alignment.Center }) {
+                          Circle()
+                            .width(42)
+                            .height(42)
+                            .fill($r('app.color.bg_input'))
+                          AppIcon({
+                            icon: IconRegistry.UI_SETTINGS,
+                            iconSize: 19,
+                            tintColor: $r('app.color.text_secondary')
+                          })
+                        }
+
+                        Text('管理')
+                          .fontSize(12)
+                          .fontColor($r('app.color.text_secondary'))
+                          .maxLines(1)
+                      }
+                      .layoutWeight(1)
+                      .padding({ top: 4, bottom: 4, left: 2, right: 2 })
+                      .alignItems(HorizontalAlign.Center)
+                      .onClick(() => {
+                        this.showInputCurrencyPicker = false;
+                        this.showDateTimePicker = false;
+                        this.showNoteHistoryModal = false;
+                        this.showCategoryManager = true;
+                      })
+                    } else {
+                      Column()
+                        .layoutWeight(1)
+                    }
+                  }, (slotIdx: number, cIdx: number) => {
+                    const cats: CategoryItem[] = this.getActiveCategories();
+                    if (slotIdx >= 0 && slotIdx < cats.length) {
+                      const cat: CategoryItem = cats[slotIdx];
+                      return `cat_${rIdx}_${cIdx}_${cat.id}_${cat.name}_${cat.icon}_${cat.color}_${this.selectedCategoryId === cat.id}`;
+                    }
+                    return `cat_slot_${rIdx}_${cIdx}_${slotIdx}`;
+                  })
+                }
+                .width('100%')
+              }, (rowSlots: number[], rIdx: number) => this.getCategoryRowKey(rIdx))
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 4, bottom: 6 })
+          }
+          .align(Alignment.TopStart)
+          .scrollBar(BarState.Off)
+          .layoutWeight(1)
+          .width('100%')
         }
-        .align(Alignment.TopStart)
-        .scrollBar(BarState.Off)
         .layoutWeight(1)
         .width('100%')
       }

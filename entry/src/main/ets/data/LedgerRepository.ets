@@ -1129,7 +1129,7 @@ export class LedgerRepository {
       throw new Error('周期账单金额必须大于 0');
     }
     if (rule.accountId <= 0) {
-      throw new Error('请选择扣款/入账账户');
+      throw new Error(rule.transactionType === TransactionType.INCOME ? '请选择收款账户' : '请选择扣款账户');
     }
     if (rule.nextRunAt <= 0) {
       rule.nextRunAt = DateUtils.computeNextRecurringRun(

@@ -385,8 +385,8 @@ export struct ProfileView {
   }
 
   private showFinalClearAllBillsDialog(): void {
-    const countHint: string = this.overview.transactionCount > 0
-      ? `（当前共 ${this.overview.transactionCount} 笔）`
+    const countHint: string = this.overview.totalRecordCount > 0
+      ? `（当前共 ${this.overview.totalRecordCount} 笔）`
       : '';
     this.getUIContext().showAlertDialog({
       title: '再次确认：永久清空全部账单',

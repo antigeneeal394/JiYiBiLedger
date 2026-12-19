@@ -559,117 +559,6 @@ export struct QuickRecordSheet {
       .alignItems(VerticalAlign.Center)
       .padding({ left: 16, right: 16, top: 10, bottom: 8 })
 
-      // 金额显示条（左侧币种胶囊支持一键切换外币并按离线汇率实时折算）
-      Column({ space: 6 }) {
-        Row() {
-          Row({ space: 3 }) {
-            Text(this.getInputCurrencyMeta().symbol)
-              .fontSize(this.getInputCurrencyMeta().symbol.length >= 3 ? 16 : 20)
-              .fontWeight(FontWeight.Bold)
-              .fontColor(this.isUsingForeignCurrency() ? this.themePrimary : this.getAccentColor())
-            AppIcon({
-              icon: IconRegistry.UI_ARROW_DOWN,
-              iconSize: 12,
-              tintColor: this.isUsingForeignCurrency() ? this.themePrimary : $r('app.color.text_tertiary')
-            })
-          }
-          .height(32)
-          .padding({ left: 9, right: 7 })
-          .borderRadius(10)
-          .backgroundColor(this.isUsingForeignCurrency() ? this.themePrimarySoft : $r('app.color.bg_input'))
-          .alignItems(VerticalAlign.Center)
-          .margin({ right: 8 })
-          .onClick(() => {
-            this.showInputCurrencyPicker = !this.showInputCurrencyPicker;
-          })
-
-          Text(this.amountExpr)
-            .fontSize(32)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.getAccentColor())
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-            .textAlign(TextAlign.End)
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Center)
-
-        // 外币输入实时汇率折算条
-        if (this.isUsingForeignCurrency()) {
-          Row({ space: 8 }) {
-            Text(this.getForeignPreviewText())
-              .fontSize(11)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.themePrimary)
-              .layoutWeight(1)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-
-            Text('切回主币种')
-              .fontSize(11)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.text_secondary'))
-              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-              .borderRadius(7)
-              .backgroundColor($r('app.color.bg_card'))
-              .onClick(() => {
-                this.inputCurrencyCode = this.getBaseCurrencyMeta().code;
-                this.showInputCurrencyPicker = false;
-              })
-          }
-          .width('100%')
-          .padding({ left: 10, right: 8, top: 5, bottom: 5 })
-          .borderRadius(9)
-          .backgroundColor(this.themePrimarySoft)
-          .alignItems(VerticalAlign.Center)
-        }
-
-        // 内联 4×2 币种快选格（无横向滚动，点选即切外币按汇率折算）
-        if (this.showInputCurrencyPicker) {
-          Column({ space: 6 }) {
-            ForEach(QUICK_CURRENCY_ROWS, (rowIndices: number[], rIdx: number) => {
-              Row({ space: 6 }) {
-                ForEach(rowIndices, (optIdx: number) => {
-                  Text(`${CURRENCY_OPTIONS[optIdx].symbol} ${CURRENCY_OPTIONS[optIdx].name}`)
-                    .layoutWeight(1)
-                    .height(30)
-                    .textAlign(TextAlign.Center)
-                    .fontSize(11)
-                    .fontWeight(
-                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code ? FontWeight.Bold : FontWeight.Medium
-                    )
-                    .fontColor(
-                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code
-                        ? Color.White
-                        : $r('app.color.text_primary')
-                    )
-                    .borderRadius(8)
-                    .backgroundColor(
-                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code
-                        ? this.themePrimary
-                        : $r('app.color.bg_input')
-                    )
-                    .maxLines(1)
-                    .onClick(() => {
-                      this.inputCurrencyCode = CURRENCY_OPTIONS[optIdx].code;
-                      this.showInputCurrencyPicker = false;
-                    })
-                }, (optIdx: number) =>
-                  `qcur_${optIdx}_${this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code}_${this.themePrimary}`
-                )
-              }
-              .width('100%')
-            }, (_row: number[], rIdx: number) => `qcur_row_${rIdx}_${this.inputCurrencyCode}_${this.themePrimary}`)
-          }
-          .width('100%')
-          .padding({ top: 4, bottom: 2 })
-        }
-      }
-      .width('100%')
-      .padding({ left: 16, right: 20, top: 6, bottom: 8 })
-      .backgroundColor($r('app.color.bg_card'))
-
       Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
       // 中部：分类网格（确定性 5 列行布局 + 顶对齐均衡间距）或 转账固定卡片式账户选择
@@ -1040,6 +929,7 @@ export struct QuickRecordSheet {
                     .padding({ top: 5, bottom: 5, left: 2, right: 2 })
                     .alignItems(HorizontalAlign.Center)
                     .onClick(() => {
+                      this.showInputCurrencyPicker = false;
                       this.showDateTimePicker = false;
                       this.showNoteHistoryModal = false;
                       this.showCategoryManager = true;
@@ -1171,7 +1061,120 @@ export struct QuickRecordSheet {
         .padding({ left: 16, right: 16, top: 6, bottom: 7 })
       }
 
-      // 日期时间选择单独占一整行（默认当日当时，点选弹窗无滚轮）
+      Divider().color($r('app.color.divider')).strokeWidth(0.5)
+
+      // 金额显示条（紧贴记账时间与键盘上方，左侧币种胶囊支持一键切换外币并按离线汇率实时折算）
+      Column({ space: 6 }) {
+        Row() {
+          Row({ space: 3 }) {
+            Text(this.getInputCurrencyMeta().symbol)
+              .fontSize(this.getInputCurrencyMeta().symbol.length >= 3 ? 16 : 20)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.isUsingForeignCurrency() ? this.themePrimary : this.getAccentColor())
+            AppIcon({
+              icon: IconRegistry.UI_ARROW_DOWN,
+              iconSize: 12,
+              tintColor: this.isUsingForeignCurrency() ? this.themePrimary : $r('app.color.text_tertiary')
+            })
+          }
+          .height(32)
+          .padding({ left: 9, right: 7 })
+          .borderRadius(10)
+          .backgroundColor(this.isUsingForeignCurrency() ? this.themePrimarySoft : $r('app.color.bg_input'))
+          .alignItems(VerticalAlign.Center)
+          .margin({ right: 8 })
+          .onClick(() => {
+            this.showInputCurrencyPicker = !this.showInputCurrencyPicker;
+          })
+
+          Text(this.amountExpr)
+            .fontSize(32)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.getAccentColor())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .layoutWeight(1)
+            .textAlign(TextAlign.End)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+
+        // 外币输入实时汇率折算条
+        if (this.isUsingForeignCurrency()) {
+          Row({ space: 8 }) {
+            Text(this.getForeignPreviewText())
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.themePrimary)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+            Text('切回主币种')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.text_secondary'))
+              .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+              .borderRadius(7)
+              .backgroundColor($r('app.color.bg_card'))
+              .onClick(() => {
+                this.inputCurrencyCode = this.getBaseCurrencyMeta().code;
+                this.showInputCurrencyPicker = false;
+              })
+          }
+          .width('100%')
+          .padding({ left: 10, right: 8, top: 5, bottom: 5 })
+          .borderRadius(9)
+          .backgroundColor(this.themePrimarySoft)
+          .alignItems(VerticalAlign.Center)
+        }
+
+        // 内联 4×2 币种快选格（无横向滚动，点选即切外币按汇率折算）
+        if (this.showInputCurrencyPicker) {
+          Column({ space: 6 }) {
+            ForEach(QUICK_CURRENCY_ROWS, (rowIndices: number[], rIdx: number) => {
+              Row({ space: 6 }) {
+                ForEach(rowIndices, (optIdx: number) => {
+                  Text(`${CURRENCY_OPTIONS[optIdx].symbol} ${CURRENCY_OPTIONS[optIdx].name}`)
+                    .layoutWeight(1)
+                    .height(30)
+                    .textAlign(TextAlign.Center)
+                    .fontSize(11)
+                    .fontWeight(
+                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code ? FontWeight.Bold : FontWeight.Medium
+                    )
+                    .fontColor(
+                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code
+                        ? Color.White
+                        : $r('app.color.text_primary')
+                    )
+                    .borderRadius(8)
+                    .backgroundColor(
+                      this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code
+                        ? this.themePrimary
+                        : $r('app.color.bg_input')
+                    )
+                    .maxLines(1)
+                    .onClick(() => {
+                      this.inputCurrencyCode = CURRENCY_OPTIONS[optIdx].code;
+                      this.showInputCurrencyPicker = false;
+                    })
+                }, (optIdx: number) =>
+                  `qcur_${optIdx}_${this.inputCurrencyCode === CURRENCY_OPTIONS[optIdx].code}_${this.themePrimary}`
+                )
+              }
+              .width('100%')
+            }, (_row: number[], rIdx: number) => `qcur_row_${rIdx}_${this.inputCurrencyCode}_${this.themePrimary}`)
+          }
+          .width('100%')
+          .padding({ top: 4, bottom: 2 })
+        }
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 6, bottom: 6 })
+      .backgroundColor($r('app.color.bg_card'))
+
+      // 日期时间选择单独占一整行（默认当日当时，点选弹窗无滚轮，行高与下方备注栏统一为 38vp）
       Row() {
         Row() {
           Row({ space: 6 }) {
@@ -1181,7 +1184,7 @@ export struct QuickRecordSheet {
               tintColor: this.themePrimary
             })
             Text('记账时间')
-              .fontSize(12)
+              .fontSize(13)
               .fontColor($r('app.color.text_secondary'))
           }
           .alignItems(VerticalAlign.Center)
@@ -1200,7 +1203,7 @@ export struct QuickRecordSheet {
           .alignItems(VerticalAlign.Center)
         }
         .width('100%')
-        .height(34)
+        .height(38)
         .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
         .padding({ left: 12, right: 12 })
@@ -1212,17 +1215,17 @@ export struct QuickRecordSheet {
       .padding({ left: 16, right: 16 })
       .margin({ bottom: 6 })
 
-      // 备注输入行（无固定默认文字、无横排预设条；仅当用户在当前分类下亲手填写保存过备注时显示「历史 ▾」）
+      // 备注输入行（无固定默认文字、无横排预设条；行高 38vp 与记账时间一致，仅保存过备注时显示「历史 ▾」）
       Row({ space: 8 }) {
         TextInput({ placeholder: '添加备注（选填）', text: this.noteText })
           .layoutWeight(1)
-          .height(36)
+          .height(38)
           .fontSize(13)
           .fontColor($r('app.color.text_primary'))
           .placeholderColor($r('app.color.text_tertiary'))
           .backgroundColor($r('app.color.bg_input'))
           .borderRadius(10)
-          .padding({ left: 12, right: 12 })
+          .padding({ left: 12, right: 12, top: 0, bottom: 0 })
           .maxLength(40)
           .onChange((val: string) => {
             this.noteText = val;
@@ -1243,7 +1246,7 @@ export struct QuickRecordSheet {
               tintColor: this.themePrimary
             })
           }
-          .height(36)
+          .height(38)
           .padding({ left: 10, right: 8 })
           .borderRadius(10)
           .backgroundColor(this.themePrimarySoft)

@@ -3,8 +3,8 @@
  */
 export class AppConstants {
   public static readonly APP_NAME: string = '记一笔账';
-  public static readonly APP_VERSION: string = '1.2.0';
-  public static readonly APP_VERSION_CODE: number = 1020000;
+  public static readonly APP_VERSION: string = '1.3.0';
+  public static readonly APP_VERSION_CODE: number = 1030000;
   public static readonly BUNDLE_NAME: string = 'com.jiyibi.ledger';
 
   // 跨 Ability 共享的 Preferences 存储名与键名（PreferencesManager 与 EntryBackupAbility 单一真源）

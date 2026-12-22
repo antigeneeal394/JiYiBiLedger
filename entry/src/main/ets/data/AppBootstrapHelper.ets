@@ -4,9 +4,8 @@ import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
 import { LedgerRepository } from './LedgerRepository';
 import { PreferencesManager } from './PreferencesManager';
-import { PreviewDataSeeder } from './PreviewDataSeeder';
 import { RdbHelper } from './RdbHelper';
-import { UpgradeGuardResult, UpgradeSafetyHelper } from './UpgradeSafetyHelper';
+import { UpgradeSafetyHelper } from './UpgradeSafetyHelper';
 
 /**
  * 合规启动引导管理器：
@@ -30,9 +29,7 @@ export class AppBootstrapHelper {
 
   private static async runInit(context: common.Context): Promise<void> {
     await RdbHelper.getInstance().init(context);
-    const guard: UpgradeGuardResult = await UpgradeSafetyHelper.runPreUpgradeGuard(context);
-    // [PREVIEW_ONLY_DATA] 仅开发预览期对全新空白安装自动生成随机样本，绝不干扰升级或已有数据的账本；正式打包上架前删除此行及 PreviewDataSeeder.ets
-    await PreviewDataSeeder.seedOnStartupIfSparse(guard.isAppUpgrade || guard.hasExistingUserData);
+    await UpgradeSafetyHelper.runPreUpgradeGuard(context);
     LedgerRepository.getInstance().setOnDataChangedHook(() => {
       FormSyncManager.syncAllWidgets();
     });

@@ -6,10 +6,11 @@ import { LedgerRepository } from './LedgerRepository';
 import { PreferencesManager } from './PreferencesManager';
 import { PreviewDataSeeder } from './PreviewDataSeeder';
 import { RdbHelper } from './RdbHelper';
+import { UpgradeGuardResult, UpgradeSafetyHelper } from './UpgradeSafetyHelper';
 
 /**
  * 合规启动引导管理器：
- * 严格保证用户同意《隐私政策与用户协议》后才初始化本地业务数据库、周期记账任务与桌面卡片同步
+ * 严格保证用户同意《隐私政策与用户协议》后才初始化本地业务数据库、升级数据保护快照、周期记账任务与桌面卡片同步
  */
 export class AppBootstrapHelper {
   private static initInFlight: Promise<void> | null = null;
@@ -29,8 +30,9 @@ export class AppBootstrapHelper {
 
   private static async runInit(context: common.Context): Promise<void> {
     await RdbHelper.getInstance().init(context);
-    // [PREVIEW_ONLY_DATA] 仅开发预览期自动生成随机样本，正式打包上架前删除此行及 PreviewDataSeeder.ets
-    await PreviewDataSeeder.seedOnStartupIfSparse();
+    const guard: UpgradeGuardResult = await UpgradeSafetyHelper.runPreUpgradeGuard(context);
+    // [PREVIEW_ONLY_DATA] 仅开发预览期对全新空白安装自动生成随机样本，绝不干扰升级或已有数据的账本；正式打包上架前删除此行及 PreviewDataSeeder.ets
+    await PreviewDataSeeder.seedOnStartupIfSparse(guard.isAppUpgrade || guard.hasExistingUserData);
     LedgerRepository.getInstance().setOnDataChangedHook(() => {
       FormSyncManager.syncAllWidgets();
     });

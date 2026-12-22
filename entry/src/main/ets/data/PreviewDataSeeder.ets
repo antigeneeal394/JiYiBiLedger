@@ -119,16 +119,27 @@ export class PreviewDataSeeder {
   }
 
   /**
-   * 仅在预览模式下、当账本记录数少于 5 笔时自动生成一套随机预览数据，便于立刻查看明细、日历、预算、统计与资产效果
+   * 仅在预览模式下、且为全新空白安装（非老版本升级、无历史账单、无周期规则、无非零账户余额）时才自动生成随机预览数据，
+   * 绝不覆盖或干扰任何已有用户账本或版本升级用户的数据
    */
-  public static async seedOnStartupIfSparse(): Promise<PreviewSeedSummary | null> {
-    if (!PreviewDataSeeder.enabledForStartup) {
+  public static async seedOnStartupIfSparse(isExistingOrUpgrade: boolean = false): Promise<PreviewSeedSummary | null> {
+    if (!PreviewDataSeeder.enabledForStartup || isExistingOrUpgrade) {
       return null;
     }
     const repo: LedgerRepository = LedgerRepository.getInstance();
     const overview: LedgerOverview = await repo.getLedgerOverview();
-    if (overview.totalRecordCount >= 5) {
+    if (overview.totalRecordCount > 0) {
       return null;
+    }
+    const rules: RecurringRuleItem[] = await repo.getRecurringRules();
+    if (rules.length > 0) {
+      return null;
+    }
+    const accounts: AccountItem[] = await repo.getAccounts();
+    for (let i: number = 0; i < accounts.length; i++) {
+      if (Math.abs(accounts[i].balance) > 0.005) {
+        return null;
+      }
     }
     return await PreviewDataSeeder.generateRandomPreviewData(false);
   }

@@ -22,6 +22,8 @@ const KEY_THEME_PALETTE_PREF: string = 'theme_palette_id';
 const KEY_THEME_APPEARANCE_PREF: string = 'theme_appearance_mode';
 const KEY_PRIVACY_AGREED_PREF: string = 'privacy_policy_agreed';
 const KEY_FEEDBACK_HISTORY: string = 'feedback_history_json';
+const KEY_LAST_APP_VERSION_CODE: string = 'last_app_version_code';
+const KEY_LAST_UPGRADE_BACKUP_AT: string = 'last_upgrade_backup_at_ms';
 
 interface UserCategoryNoteBucket {
   categoryId: number;
@@ -56,6 +58,7 @@ export class PreferencesManager {
       const currencySymbol: string = await this.getCurrencySymbol();
       const exchangeRatesJson: string = await this.getCustomExchangeRatesJson();
       const lastBackupAt: number = await this.getLastBackupAt();
+      const lastUpgradeBackupAt: number = await this.getLastUpgradeBackupAt();
       const appLockEnabled: boolean = await this.getAppLockEnabled();
       const themePalette: string = await this.getThemePalette();
       const appearanceMode: string = await this.getAppearanceMode();
@@ -66,6 +69,7 @@ export class PreferencesManager {
       AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
       AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, exchangeRatesJson);
       AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, lastBackupAt);
+      AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, lastUpgradeBackupAt);
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
       ThemeRuntimeHelper.applyTheme(context, themePalette, appearanceMode, systemIsDark);
       Logger.info('PreferencesManager', 'Preferences initialized');
@@ -671,5 +675,55 @@ export class PreferencesManager {
     }
     await this.pref.put(KEY_LAST_BACKUP_AT_PREF, safeTs);
     await this.pref.flush();
+  }
+
+  public async getLastAppVersionCode(): Promise<number> {
+    if (this.pref === null) {
+      return 0;
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_LAST_APP_VERSION_CODE, 0);
+    return typeof val === 'number' && val > 0 ? Math.floor(val) : 0;
+  }
+
+  public async setLastAppVersionCode(versionCode: number): Promise<void> {
+    if (this.pref === null || !Number.isFinite(versionCode) || versionCode <= 0) {
+      return;
+    }
+    const safeCode: number = Math.floor(versionCode);
+    await this.pref.put(KEY_LAST_APP_VERSION_CODE, safeCode);
+    await this.pref.flush();
+  }
+
+  public async getLastUpgradeBackupAt(): Promise<number> {
+    if (this.pref === null) {
+      return 0;
+    }
+    const val: preferences.ValueType = await this.pref.get(KEY_LAST_UPGRADE_BACKUP_AT, 0);
+    return typeof val === 'number' && val > 0 ? Math.floor(val) : 0;
+  }
+
+  public async setLastUpgradeBackupAt(timestampMs: number): Promise<void> {
+    const safeTs: number = timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
+    AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, safeTs);
+    if (this.pref === null) {
+      return;
+    }
+    await this.pref.put(KEY_LAST_UPGRADE_BACKUP_AT, safeTs);
+    await this.pref.flush();
+  }
+
+  /**
+   * 退后台或进程销毁前强制将 Preferences 缓存落盘，防止覆盖更新中断丢失最新偏好设置
+   */
+  public async flushSafely(): Promise<void> {
+    if (this.pref === null) {
+      return;
+    }
+    try {
+      await this.pref.flush();
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('PreferencesManager', `flushSafely skipped: ${error.message}`);
+    }
   }
 }

@@ -31,6 +31,7 @@ import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { PreviewDataSeeder, PreviewSeedSummary } from '../data/PreviewDataSeeder';
 import { RdbHelper } from '../data/RdbHelper';
+import { UpgradeSafetyHelper } from '../data/UpgradeSafetyHelper';
 import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
@@ -46,6 +47,7 @@ export struct ProfileView {
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_LAST_BACKUP_AT) lastBackupAt: number = 0;
+  @StorageProp(AppConstants.KEY_UPGRADE_BACKUP_AT) lastUpgradeBackupAt: number = 0;
   @StorageProp(AppConstants.KEY_APP_LOCK_ENABLED) @Watch('onAppLockStorageChange') appLockEnabled: boolean = false;
   @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
@@ -243,6 +245,13 @@ export struct ProfileView {
     return '已就绪';
   }
 
+  private getUpgradeSafetyTrailingText(): string {
+    if (this.lastUpgradeBackupAt > 0) {
+      return `已保护 ${DateUtils.formatShortDate(this.lastUpgradeBackupAt).slice(5)}`;
+    }
+    return '自动保护';
+  }
+
   private async exportJsonBackup(customFileName?: string): Promise<void> {
     if (this.isBusy) {
       return;
@@ -293,7 +302,7 @@ export struct ProfileView {
         message:
           `检测到备份包含 ${preview.accounts.length} 个账户、${preview.categories.length} 个分类、` +
           `${preview.transactions.length} 笔账单、${preview.recurringRules.length} 条周期规则。` +
-          `恢复将覆盖当前本机账本，是否继续？`,
+          `恢复前会自动留存当前本机安全快照，是否继续覆盖恢复？`,
         autoCancel: true,
         alignment: DialogAlignment.Center,
         primaryButton: { value: '取消', action: () => {} },
@@ -301,14 +310,88 @@ export struct ProfileView {
           value: '立即恢复',
           fontColor: '#12B896',
           action: () => {
+            UpgradeSafetyHelper.createLocalSafetyBackupNow(context)
+              .catch(() => false)
+              .then(() => this.repo.restoreFromBackupJson(content))
+              .then((txCount: number) => {
+                this.getUIContext().getPromptAction().showToast({
+                  message: `备份恢复成功（共 ${txCount} 笔账单）`,
+                  duration: 2200
+                });
+              })
+              .catch((err: Error) => {
+                this.getUIContext().getPromptAction().showToast({
+                  message: err.message || '恢复失败',
+                  duration: 2200
+                });
+              });
+          }
+        }
+      });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '读取备份文件失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+    } finally {
+      this.isBusy = false;
+    }
+  }
+
+  private async handleLocalSafetySnapshotAction(): Promise<void> {
+    if (this.isBusy) {
+      return;
+    }
+    if (!RdbHelper.getInstance().isReady()) {
+      this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
+      return;
+    }
+    this.isBusy = true;
+    try {
+      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const content: string | null = UpgradeSafetyHelper.readLocalSafetyBackup(context);
+      if (content === null) {
+        const created: boolean = await UpgradeSafetyHelper.createLocalSafetyBackupNow(context);
+        this.getUIContext().getPromptAction().showToast({
+          message: created ? '已立即生成本机升级安全快照' : '暂无可快照数据，记账或升级时将自动保护',
+          duration: 2200
+        });
+        return;
+      }
+      const preview: BackupSnapshot = BackupUtils.parseBackup(content);
+      const timeText: string = DateUtils.formatFullDateTime(
+        this.lastUpgradeBackupAt > 0 ? this.lastUpgradeBackupAt : preview.exportedAt
+      );
+      this.getUIContext().showAlertDialog({
+        title: '本机升级安全快照',
+        message:
+          `快照时间：${timeText}（版本 v${preview.appVersion}）\n` +
+          `包含 ${preview.accounts.length} 个账户、${preview.categories.length} 个分类、` +
+          `${preview.transactions.length} 笔账单、${preview.recurringRules.length} 条周期规则。\n\n` +
+          `点击「立即恢复」将用此本机快照无损还原账本；若当前账本正常，点击「更新快照」可立即刷新最新安全快照。`,
+        autoCancel: true,
+        alignment: DialogAlignment.Center,
+        primaryButton: {
+          value: '更新快照',
+          action: () => {
+            UpgradeSafetyHelper.createLocalSafetyBackupNow(context).then((ok: boolean) => {
+              this.getUIContext().getPromptAction().showToast({
+                message: ok ? '已刷新最新本机安全快照' : '刷新安全快照失败',
+                duration: 2000
+              });
+            }).catch(() => {});
+          }
+        },
+        secondaryButton: {
+          value: '立即恢复',
+          fontColor: '#12B896',
+          action: () => {
             this.repo.restoreFromBackupJson(content).then((txCount: number) => {
               this.getUIContext().getPromptAction().showToast({
-                message: `备份恢复成功（共 ${txCount} 笔账单）`,
+                message: `已从升级安全快照恢复（共 ${txCount} 笔账单）`,
                 duration: 2200
               });
             }).catch((err: Error) => {
               this.getUIContext().getPromptAction().showToast({
-                message: err.message || '恢复失败',
+                message: err.message || '从安全快照恢复失败',
                 duration: 2200
               });
             });
@@ -316,7 +399,7 @@ export struct ProfileView {
         }
       });
     } catch (err) {
-      const msg: string = err instanceof Error ? err.message : '读取备份文件失败';
+      const msg: string = err instanceof Error ? err.message : '读取安全快照失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
     } finally {
       this.isBusy = false;
@@ -848,6 +931,18 @@ export struct ProfileView {
               trailingText: '',
               onTap: () => {
                 this.importJsonBackup();
+              }
+            })
+            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
+
+            ProfileMenuRow({
+              icon: IconRegistry.UI_SHIELD,
+              accentColor: '#12B896',
+              title: '本机升级安全快照',
+              subtitle: '覆盖更新与每日自动留存保护快照，随时刷新或一键无损恢复',
+              trailingText: this.getUpgradeSafetyTrailingText(),
+              onTap: () => {
+                this.handleLocalSafetySnapshotAction();
               }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })

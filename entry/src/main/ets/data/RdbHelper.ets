@@ -109,15 +109,41 @@ export class RdbHelper {
 
     try {
       const store: relationalStore.RdbStore = await relationalStore.getRdbStore(context, config);
-      this.rdbStore = store;
 
-      await this.createSchema(store);
-      if (store.version < DatabaseSchema.DB_VERSION) {
-        await this.migrate(store, store.version, DatabaseSchema.DB_VERSION);
+      const currentVersion: number = store.version;
+      if (currentVersion === 0) {
+        await this.createSchema(store);
         store.version = DatabaseSchema.DB_VERSION;
+      } else if (currentVersion < DatabaseSchema.DB_VERSION) {
+        await this.backupBeforeMigrationSafely(store, currentVersion);
+        store.beginTransaction();
+        try {
+          await this.migrate(store, currentVersion, DatabaseSchema.DB_VERSION);
+          store.commit();
+        } catch (migrateErr) {
+          store.rollBack();
+          const mErr: BusinessError = migrateErr as BusinessError;
+          Logger.error(
+            'RdbHelper',
+            `Migration v${currentVersion}->v${DatabaseSchema.DB_VERSION} rolled back: ${mErr.message}`
+          );
+          throw new Error(mErr.message || '数据库升级迁移失败，已自动回滚保留原数据');
+        }
+        store.version = DatabaseSchema.DB_VERSION;
+        await this.createSchema(store);
+      } else if (currentVersion > DatabaseSchema.DB_VERSION) {
+        // 降级保护：绝不回退版本号、绝不删表清库，仅以兼容模式保留现有数据
+        Logger.warn(
+          'RdbHelper',
+          `Database v${currentVersion} is newer than app schema v${DatabaseSchema.DB_VERSION}; preserving data without downgrade`
+        );
+        await this.createSchema(store);
+      } else {
+        await this.createSchema(store);
       }
 
       await this.seedInitialPresetsIfNeeded(store);
+      this.rdbStore = store;
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_DB_READY, true);
       Logger.info('RdbHelper', `Database ready: ${DatabaseSchema.DB_NAME} (v${store.version})`);
     } catch (err) {
@@ -138,6 +164,119 @@ export class RdbHelper {
     return this.rdbStore !== null;
   }
 
+  /**
+   * 主动将 SQLite WAL 日志合并回主库文件，防止退后台或覆盖更新前尚有未落盘事务
+   */
+  public async checkpointSafely(truncate: boolean = false): Promise<void> {
+    if (this.rdbStore === null) {
+      return;
+    }
+    const mode: string = truncate ? 'TRUNCATE' : 'PASSIVE';
+    try {
+      const rs: relationalStore.ResultSet = await this.rdbStore.querySql(`PRAGMA wal_checkpoint(${mode})`);
+      try {
+        if (rs.goToFirstRow()) {
+          const busy: number = rs.getLong(0);
+          const logPages: number = rs.getLong(1);
+          const checkpointed: number = rs.getLong(2);
+          Logger.info(
+            'RdbHelper',
+            `WAL checkpoint(${mode}) ok: busy=${busy}, log=${logPages}, checkpointed=${checkpointed}`
+          );
+        }
+      } finally {
+        rs.close();
+      }
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('RdbHelper', `WAL checkpoint(${mode}) skipped: ${error.message}`);
+    }
+  }
+
+  /**
+   * 校验当前 SQLite 数据库物理完整性
+   */
+  public async verifyIntegrity(): Promise<boolean> {
+    if (this.rdbStore === null) {
+      return false;
+    }
+    try {
+      const rs: relationalStore.ResultSet = await this.rdbStore.querySql('PRAGMA integrity_check');
+      try {
+        if (rs.goToFirstRow()) {
+          const val: string = rs.getString(0).trim().toLowerCase();
+          return val === 'ok';
+        }
+        return false;
+      } finally {
+        rs.close();
+      }
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('RdbHelper', `verifyIntegrity skipped: ${error.message}`);
+      return false;
+    }
+  }
+
+  private async backupBeforeMigrationSafely(store: relationalStore.RdbStore, fromVersion: number): Promise<void> {
+    const backupName: string = `jiyibi_ledger_pre_v${fromVersion}.db`;
+    try {
+      await store.backup(backupName);
+      Logger.info('RdbHelper', `Created pre-migration SQLite backup: ${backupName}`);
+    } catch (err) {
+      const error: BusinessError = err as BusinessError;
+      Logger.warn('RdbHelper', `Pre-migration backup (${backupName}) skipped: ${error.message}`);
+    }
+  }
+
+  private isSafeSqlIdentifier(identifier: string): boolean {
+    return /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(identifier);
+  }
+
+  /**
+   * 检查数据表是否已存在指定列（用于未来 v3+ 版本幂等增列迁移，避免重复 ALTER TABLE 失败）
+   */
+  private async hasColumn(store: relationalStore.RdbStore, tableName: string, columnName: string): Promise<boolean> {
+    if (!this.isSafeSqlIdentifier(tableName) || !this.isSafeSqlIdentifier(columnName)) {
+      return false;
+    }
+    const rs: relationalStore.ResultSet = await store.querySql(`PRAGMA table_info(${tableName})`);
+    try {
+      let hasRow: boolean = rs.goToFirstRow();
+      while (hasRow) {
+        const nameIdx: number = rs.getColumnIndex('name');
+        if (rs.getString(nameIdx) === columnName) {
+          return true;
+        }
+        hasRow = rs.goToNextRow();
+      }
+      return false;
+    } finally {
+      rs.close();
+    }
+  }
+
+  /**
+   * 幂等新增列工具方法（未来 schema v3+ 扩展字段时调用，绝不丢弃旧版本数据）
+   */
+  public async addColumnIfMissing(
+    store: relationalStore.RdbStore,
+    tableName: string,
+    columnName: string,
+    columnDefinition: string
+  ): Promise<boolean> {
+    if (!this.isSafeSqlIdentifier(tableName) || !this.isSafeSqlIdentifier(columnName)) {
+      throw new Error('非法的数据库表名或列名');
+    }
+    const exists: boolean = await this.hasColumn(store, tableName, columnName);
+    if (exists) {
+      return false;
+    }
+    await store.executeSql(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDefinition}`);
+    Logger.info('RdbHelper', `Added column ${tableName}.${columnName}`);
+    return true;
+  }
+
   private async createSchema(store: relationalStore.RdbStore): Promise<void> {
     await store.executeSql(DatabaseSchema.SQL_CREATE_ACCOUNTS);
     await store.executeSql(DatabaseSchema.SQL_CREATE_CATEGORIES);
@@ -151,6 +290,10 @@ export class RdbHelper {
     await store.executeSql(DatabaseSchema.SQL_INDEX_RECURRING_NEXT);
   }
 
+  /**
+   * 增量无损版本迁移：
+   * 严格遵循「只增不删、幂等可重入、事务原子提交」原则，确保任意历史版本升级不丢用户数据
+   */
   private async migrate(store: relationalStore.RdbStore, oldVersion: number, newVersion: number): Promise<void> {
     Logger.info('RdbHelper', `Migrating database from v${oldVersion} to v${newVersion}`);
     if (oldVersion < 1 && newVersion >= 1) {

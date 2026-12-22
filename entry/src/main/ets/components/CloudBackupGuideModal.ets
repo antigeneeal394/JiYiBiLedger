@@ -187,11 +187,11 @@ export struct CloudBackupGuideModal {
                     .borderRadius(11)
                     .backgroundColor(this.themePrimary)
                   Column({ space: 2 }) {
-                    Text('换新机 / 重装自动无损还原')
+                    Text('覆盖更新与换机自动无损保护')
                       .fontSize(13)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
-                    Text('已深度接入 BackupExtensionAbility 与 SQLite WAL 落盘保护，使用华为「手机克隆」或云备份恢复时，账本数据自动完整迁入新机。')
+                    Text('应用更新时自动执行 SQLite 事务迁移、WAL 落盘与本机安全快照，全部账单、账户、分类与设置完整保留；换新机或重装可通过华为「手机克隆」或云备份自动还原。')
                       .fontSize(11)
                       .lineHeight(17)
                       .fontColor($r('app.color.text_secondary'))

@@ -39,6 +39,8 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<number>(AppConstants.KEY_BOTTOM_AVOID_PX, 0);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, false);
     AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, AppConstants.DEFAULT_CURRENCY_SYMBOL);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, 0);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, 0);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
@@ -87,6 +89,10 @@ export default class EntryAbility extends UIAbility {
 
   public onDestroy(): void {
     LedgerRepository.getInstance().setOnDataChangedHook(null);
+    if (RdbHelper.getInstance().isReady()) {
+      RdbHelper.getInstance().checkpointSafely(true).catch(() => {});
+    }
+    PreferencesManager.getInstance().flushSafely().catch(() => {});
     Logger.info('EntryAbility', 'onDestroy');
   }
 
@@ -158,6 +164,10 @@ export default class EntryAbility extends UIAbility {
 
   public onBackground(): void {
     this.lastBackgroundAt = Date.now();
+    if (RdbHelper.getInstance().isReady()) {
+      RdbHelper.getInstance().checkpointSafely(false).catch(() => {});
+    }
+    PreferencesManager.getInstance().flushSafely().catch(() => {});
     Logger.info('EntryAbility', 'onBackground');
   }
 

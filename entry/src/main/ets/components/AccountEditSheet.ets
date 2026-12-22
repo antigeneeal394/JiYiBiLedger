@@ -117,6 +117,9 @@ export struct AccountEditSheet {
         duration: 1500
       });
       this.onDismiss();
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '保存账户失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
     } finally {
       this.isSaving = false;
     }

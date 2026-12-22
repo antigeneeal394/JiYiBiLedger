@@ -105,23 +105,6 @@ export class DateUtils {
   }
 
   /**
-   * 将用户新选中的日期与原有时间（时/分）合并
-   */
-  public static combineDateWithTime(selectedDate: Date, referenceMs: number): number {
-    const ref: Date = new Date(referenceMs);
-    const combined: Date = new Date(
-      selectedDate.getFullYear(),
-      selectedDate.getMonth(),
-      selectedDate.getDate(),
-      ref.getHours(),
-      ref.getMinutes(),
-      0,
-      0
-    );
-    return combined.getTime();
-  }
-
-  /**
    * 保留原有日期，更新时/分
    */
   public static combineTimeWithDate(referenceMs: number, hour: number, minute: number): number {

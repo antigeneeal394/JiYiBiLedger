@@ -55,6 +55,8 @@ export struct AppLockOverlay {
       } else {
         this.hintMessage = '身份验证未通过或已取消，点击下方按钮重试';
       }
+    } catch (_err) {
+      this.hintMessage = '身份验证异常，请点击下方按钮重试';
     } finally {
       this.isAuthenticating = false;
     }

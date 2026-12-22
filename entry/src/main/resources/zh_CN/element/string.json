@@ -13,22 +13,6 @@
       "value": "记一笔账"
     },
     {
-      "name": "tab_ledger",
-      "value": "明细"
-    },
-    {
-      "name": "tab_statistics",
-      "value": "统计"
-    },
-    {
-      "name": "tab_assets",
-      "value": "资产"
-    },
-    {
-      "name": "tab_profile",
-      "value": "我的"
-    },
-    {
       "name": "EntryFormAbility_label",
       "value": "记一笔账桌面卡片"
     },

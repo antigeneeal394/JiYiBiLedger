@@ -218,6 +218,10 @@ export struct LedgerHomeView {
       this.budgetProgress = snapshot.budgetProgress;
       this.categoryBudgets = snapshot.categoryBudgets;
       this.recurringRules = rules;
+    } catch (_err) {
+      if (seq === this.loadSeq) {
+        this.isDirty = true;
+      }
     } finally {
       if (seq === this.loadSeq) {
         this.isLoading = false;

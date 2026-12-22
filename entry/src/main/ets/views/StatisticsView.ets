@@ -111,39 +111,45 @@ export struct StatisticsView {
       return;
     }
     const seq: number = ++this.loadSeq;
-    if (this.viewMode === VIEW_MODE_COMPARE) {
-      const yearA: number = this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
-      const monthA: number = this.compareIsYearly ? 1 : this.cmpMonthA;
-      const yearB: number = this.compareIsYearly ? this.cmpYearOnlyB : this.cmpYearB;
-      const monthB: number = this.compareIsYearly ? 1 : this.cmpMonthB;
-      const nextCmp: PeriodComparisonResult = await this.repo.getPeriodComparison(
-        this.compareIsYearly,
-        yearA,
-        monthA,
-        yearB,
-        monthB,
-        this.activeType
-      );
-      if (seq !== this.loadSeq) {
-        return;
+    try {
+      if (this.viewMode === VIEW_MODE_COMPARE) {
+        const yearA: number = this.compareIsYearly ? this.cmpYearOnlyA : this.cmpYearA;
+        const monthA: number = this.compareIsYearly ? 1 : this.cmpMonthA;
+        const yearB: number = this.compareIsYearly ? this.cmpYearOnlyB : this.cmpYearB;
+        const monthB: number = this.compareIsYearly ? 1 : this.cmpMonthB;
+        const nextCmp: PeriodComparisonResult = await this.repo.getPeriodComparison(
+          this.compareIsYearly,
+          yearA,
+          monthA,
+          yearB,
+          monthB,
+          this.activeType
+        );
+        if (seq !== this.loadSeq) {
+          return;
+        }
+        this.isDirty = false;
+        this.hasLoadedOnce = true;
+        this.comparison = nextCmp;
+      } else {
+        const isYearly: boolean = this.viewMode === VIEW_MODE_YEAR;
+        const nextStats: PeriodStatistics = await this.repo.getPeriodStatistics(
+          isYearly,
+          this.currentYear,
+          this.currentMonth,
+          this.activeType
+        );
+        if (seq !== this.loadSeq) {
+          return;
+        }
+        this.isDirty = false;
+        this.hasLoadedOnce = true;
+        this.stats = nextStats;
       }
-      this.isDirty = false;
-      this.hasLoadedOnce = true;
-      this.comparison = nextCmp;
-    } else {
-      const isYearly: boolean = this.viewMode === VIEW_MODE_YEAR;
-      const nextStats: PeriodStatistics = await this.repo.getPeriodStatistics(
-        isYearly,
-        this.currentYear,
-        this.currentMonth,
-        this.activeType
-      );
-      if (seq !== this.loadSeq) {
-        return;
+    } catch (_err) {
+      if (seq === this.loadSeq) {
+        this.isDirty = true;
       }
-      this.isDirty = false;
-      this.hasLoadedOnce = true;
-      this.stats = nextStats;
     }
   }
 

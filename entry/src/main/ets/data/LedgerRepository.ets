@@ -154,6 +154,14 @@ export class LedgerRepository {
   }
 
   public async saveAccount(account: AccountItem): Promise<number> {
+    const trimmedName: string = account.name.trim();
+    if (trimmedName.length === 0) {
+      throw new Error('账户名称不能为空');
+    }
+    if (!Number.isFinite(account.balance)) {
+      throw new Error('账户余额格式无效');
+    }
+    account.name = trimmedName;
     let resultId: number = account.id;
     if (account.id > 0) {
       await this.accountDao.updateAccount(account);
@@ -165,7 +173,15 @@ export class LedgerRepository {
   }
 
   public async deleteAccount(accountId: number): Promise<void> {
+    const accounts: AccountItem[] = await this.getAccountsInternal();
+    if (accounts.length <= 1) {
+      throw new Error('至少需要保留 1 个记账账户');
+    }
     await this.accountDao.deleteAccount(accountId);
+    const defaultId: number = await PreferencesManager.getInstance().getDefaultAccountId();
+    if (defaultId === accountId) {
+      await PreferencesManager.getInstance().setDefaultAccountId(0);
+    }
     this.notifyDataChanged();
   }
 
@@ -766,17 +782,17 @@ export class LedgerRepository {
   // ==================== 账本总览与 CSV 导出 ====================
 
   public async getLedgerOverview(): Promise<LedgerOverview> {
-    const txs: TransactionItem[] = await this.transactionDao.getAllTransactions();
-    const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
-    const categories: CategoryItem[] = await this.categoryDao.getAllCategories();
+    const timestamps: number[] = await this.transactionDao.queryAllOccurredTimestamps();
+    const accounts: AccountItem[] = await this.getAccountsInternal();
+    const categories: CategoryItem[] = await this.getCategoriesInternal();
 
     const daySet: Set<string> = new Set<string>();
-    for (let i: number = 0; i < txs.length; i++) {
-      daySet.add(DateUtils.formatDateKey(txs[i].occurredAt));
+    for (let i: number = 0; i < timestamps.length; i++) {
+      daySet.add(DateUtils.formatDateKey(timestamps[i]));
     }
 
     const overview: LedgerOverview = new LedgerOverview();
-    overview.totalRecordCount = txs.length;
+    overview.totalRecordCount = timestamps.length;
     overview.activeDaysCount = daySet.size;
     overview.accountCount = accounts.length;
     overview.categoryCount = categories.length;
@@ -812,14 +828,7 @@ export class LedgerRepository {
   // ==================== 下钻查询、日历聚合与常用备注 ====================
 
   public async getAccountTransactions(accountId: number): Promise<TransactionItem[]> {
-    const rawList: TransactionItem[] = await this.transactionDao.getAllTransactions();
-    const matched: TransactionItem[] = [];
-    for (let i: number = 0; i < rawList.length; i++) {
-      const tx: TransactionItem = rawList[i];
-      if (tx.accountId === accountId || tx.toAccountId === accountId) {
-        matched.push(tx);
-      }
-    }
+    const matched: TransactionItem[] = await this.transactionDao.queryByAccountId(accountId);
     return await this.enrichTransactions(matched);
   }
 

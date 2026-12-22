@@ -31,6 +31,7 @@ export struct AccountDetailSheet {
   @State totalOutflow: number = 0;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
     this.liveAccount = this.account.clone();
@@ -42,28 +43,40 @@ export struct AccountDetailSheet {
   }
 
   private async reload(): Promise<void> {
-    const accounts: AccountItem[] = await this.repo.getAccounts();
-    for (let i: number = 0; i < accounts.length; i++) {
-      if (accounts[i].id === this.account.id) {
-        this.liveAccount = accounts[i];
-        break;
+    const seq: number = ++this.loadSeq;
+    try {
+      const accounts: AccountItem[] = await this.repo.getAccounts();
+      let matchedAcc: AccountItem | null = null;
+      for (let i: number = 0; i < accounts.length; i++) {
+        if (accounts[i].id === this.account.id) {
+          matchedAcc = accounts[i];
+          break;
+        }
       }
-    }
 
-    const list: TransactionItem[] = await this.repo.getAccountTransactions(this.account.id);
-    let inflow: number = 0;
-    let outflow: number = 0;
-    for (let i: number = 0; i < list.length; i++) {
-      const tx: TransactionItem = list[i];
-      if (this.isInflowForAccount(tx)) {
-        inflow += tx.amount;
-      } else {
-        outflow += tx.amount;
+      const list: TransactionItem[] = await this.repo.getAccountTransactions(this.account.id);
+      if (seq !== this.loadSeq) {
+        return;
       }
+      if (matchedAcc !== null) {
+        this.liveAccount = matchedAcc;
+      }
+      let inflow: number = 0;
+      let outflow: number = 0;
+      for (let i: number = 0; i < list.length; i++) {
+        const tx: TransactionItem = list[i];
+        if (this.isInflowForAccount(tx)) {
+          inflow += tx.amount;
+        } else {
+          outflow += tx.amount;
+        }
+      }
+      this.transactions = list;
+      this.totalInflow = FormatUtils.roundCurrency(inflow);
+      this.totalOutflow = FormatUtils.roundCurrency(outflow);
+    } catch (_err) {
+      // 忽略瞬态查询异常，保持当前展示状态
     }
-    this.transactions = list;
-    this.totalInflow = FormatUtils.roundCurrency(inflow);
-    this.totalOutflow = FormatUtils.roundCurrency(outflow);
   }
 
   private isInflowForAccount(tx: TransactionItem): boolean {

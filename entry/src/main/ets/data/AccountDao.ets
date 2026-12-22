@@ -1,7 +1,7 @@
 import { relationalStore } from '@kit.ArkData';
 import { DatabaseSchema } from '../common/constants/DatabaseSchema';
 import { FormatUtils } from '../common/utils/FormatUtils';
-import { AccountItem, AccountSummary, AccountType } from '../model/AccountModel';
+import { AccountItem, AccountType } from '../model/AccountModel';
 import { RdbHelper } from './RdbHelper';
 
 /**
@@ -28,23 +28,6 @@ export class AccountDao {
       resultSet.close();
     }
     return list;
-  }
-
-  public async getAccountById(id: number): Promise<AccountItem | null> {
-    const store: relationalStore.RdbStore = this.getStore();
-    const predicates: relationalStore.RdbPredicates =
-      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_ACCOUNTS);
-    predicates.equalTo('id', id);
-
-    const resultSet: relationalStore.ResultSet = await store.query(predicates);
-    try {
-      if (resultSet.goToFirstRow()) {
-        return this.parseRow(resultSet);
-      }
-      return null;
-    } finally {
-      resultSet.close();
-    }
   }
 
   public async insertAccount(account: AccountItem): Promise<number> {
@@ -101,31 +84,6 @@ export class AccountDao {
       new relationalStore.RdbPredicates(DatabaseSchema.TABLE_ACCOUNTS);
     predicates.equalTo('id', id);
     return await store.delete(predicates);
-  }
-
-  public async getSummary(): Promise<AccountSummary> {
-    const accounts: AccountItem[] = await this.getAllAccounts();
-    const summary: AccountSummary = new AccountSummary();
-    summary.accountCount = accounts.length;
-    let assets: number = 0;
-    let liabilities: number = 0;
-
-    for (let i: number = 0; i < accounts.length; i++) {
-      const acc: AccountItem = accounts[i];
-      if (!acc.includeInNetWorth) {
-        continue;
-      }
-      if (acc.balance >= 0) {
-        assets += acc.balance;
-      } else {
-        liabilities += Math.abs(acc.balance);
-      }
-    }
-
-    summary.totalAssets = FormatUtils.roundCurrency(assets);
-    summary.totalLiabilities = FormatUtils.roundCurrency(liabilities);
-    summary.netWorth = FormatUtils.roundCurrency(assets - liabilities);
-    return summary;
   }
 
   private parseRow(rs: relationalStore.ResultSet): AccountItem {

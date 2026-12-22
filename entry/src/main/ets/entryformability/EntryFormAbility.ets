@@ -176,9 +176,16 @@ export default class EntryFormAbility extends FormExtensionAbility {
   private registerAndRefreshAsync(formId: string): void {
     PreferencesManager.getInstance()
       .init(this.context)
-      .then(() => PreferencesManager.getInstance().addFormId(formId))
-      .then(() => RdbHelper.getInstance().init(this.context))
-      .then(() => FormSyncManager.syncSingleWidget(formId))
+      .then(async () => {
+        await PreferencesManager.getInstance().addFormId(formId);
+        const privacyAgreed: boolean = await PreferencesManager.getInstance().getPrivacyAgreed();
+        if (!privacyAgreed) {
+          Logger.info('EntryFormAbility', 'Deferred widget RDB sync until privacy policy consent');
+          return;
+        }
+        await RdbHelper.getInstance().init(this.context);
+        await FormSyncManager.syncSingleWidget(formId);
+      })
       .catch((err: Error) => {
         Logger.warn('EntryFormAbility', `Async widget refresh failed: ${err.message}`);
       });

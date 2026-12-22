@@ -78,6 +78,7 @@ export struct ProfileView {
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
+  private loadSeq: number = 0;
   private lockRevertTimer: number = -1;
   private clearConfirmTimer: number = -1;
 
@@ -134,11 +135,22 @@ export struct ProfileView {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    this.isDirty = false;
-    this.hasLoadedOnce = true;
-    this.overview = await this.repo.getLedgerOverview();
-    const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
-    this.recurringCount = rules.length;
+    const seq: number = ++this.loadSeq;
+    try {
+      const nextOverview: LedgerOverview = await this.repo.getLedgerOverview();
+      const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
+      if (seq !== this.loadSeq) {
+        return;
+      }
+      this.isDirty = false;
+      this.hasLoadedOnce = true;
+      this.overview = nextOverview;
+      this.recurringCount = rules.length;
+    } catch (_err) {
+      if (seq === this.loadSeq) {
+        this.isDirty = true;
+      }
+    }
   }
 
   private selectCurrencyOption(option: CurrencyOptionMeta): void {
@@ -202,6 +214,12 @@ export struct ProfileView {
           duration: 1800
         });
       }
+    } catch (_err) {
+      this.scheduleLockSwitchRevert();
+      this.getUIContext().getPromptAction().showToast({
+        message: '身份验证异常，设置未更改',
+        duration: 1800
+      });
     } finally {
       this.isTogglingLock = false;
     }

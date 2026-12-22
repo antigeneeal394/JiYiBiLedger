@@ -7,6 +7,12 @@ export class AppConstants {
   public static readonly APP_VERSION_CODE: number = 1020000;
   public static readonly BUNDLE_NAME: string = 'com.jiyibi.ledger';
 
+  // 跨 Ability 共享的 Preferences 存储名与键名（PreferencesManager 与 EntryBackupAbility 单一真源）
+  public static readonly PREFS_STORE_NAME: string = 'jiyibi_ledger_prefs';
+  public static readonly PREF_KEY_ACTIVE_FORM_IDS: string = 'active_form_ids';
+  public static readonly PREF_KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
+  public static readonly PREF_KEY_LAST_BACKUP_AT: string = 'last_backup_at_ms';
+
   // AppStorage 同步键名
   public static readonly KEY_DATA_VERSION: string = 'ledgerDataVersion';
   public static readonly KEY_TOP_AVOID_PX: string = 'topAvoidAreaPx';

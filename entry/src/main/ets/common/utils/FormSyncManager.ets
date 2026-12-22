@@ -7,16 +7,47 @@ import { WidgetSummaryData } from '../../model/RecurringModel';
 import { Logger } from './Logger';
 
 /**
- * 桌面卡片数据同步管理器：将最新月度支出与预算进度推送到全部已添加的 2x2 / 2x4 桌面服务卡片
+ * 桌面卡片数据同步管理器：将最新月度支出、净资产、统计与热力日历推送到全部已添加桌面服务卡片
+ * 内置单飞合并防抖机制，批量导入或连续修改账单时避免触发并发 SQLite/IPC 同步风暴
  */
 export class FormSyncManager {
+  private static syncAllInFlight: Promise<void> | null = null;
+  private static pendingSyncAll: boolean = false;
+
   public static async syncAllWidgets(): Promise<void> {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
+    if (FormSyncManager.syncAllInFlight !== null) {
+      FormSyncManager.pendingSyncAll = true;
+      return FormSyncManager.syncAllInFlight;
+    }
+    const task: Promise<void> = FormSyncManager.runSyncAllLoop();
+    FormSyncManager.syncAllInFlight = task;
     try {
-      const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
+      await task;
+    } finally {
+      FormSyncManager.syncAllInFlight = null;
+    }
+  }
+
+  private static async runSyncAllLoop(): Promise<void> {
+    do {
+      FormSyncManager.pendingSyncAll = false;
+      await FormSyncManager.doSyncAllOnce();
+    } while (FormSyncManager.pendingSyncAll);
+  }
+
+  private static async doSyncAllOnce(): Promise<void> {
+    if (!RdbHelper.getInstance().isReady()) {
+      return;
+    }
+    try {
       const prefs: PreferencesManager = PreferencesManager.getInstance();
+      if (!(await prefs.getPrivacyAgreed())) {
+        return;
+      }
+      const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
       await prefs.setWidgetSnapshotJson(JSON.stringify(summary));
 
       const formIds: string[] = await prefs.getActiveFormIds();
@@ -50,8 +81,12 @@ export class FormSyncManager {
       return;
     }
     try {
+      const prefs: PreferencesManager = PreferencesManager.getInstance();
+      if (!(await prefs.getPrivacyAgreed())) {
+        return;
+      }
       const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
-      await PreferencesManager.getInstance().setWidgetSnapshotJson(JSON.stringify(summary));
+      await prefs.setWidgetSnapshotJson(JSON.stringify(summary));
       const bindingData: formBindingData.FormBindingData = formBindingData.createFormBindingData(summary);
       await formProvider.updateForm(formId, bindingData);
     } catch (err) {

@@ -40,6 +40,7 @@ export struct CategoryManageSheet {
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private scroller: Scroller = new Scroller();
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
     this.activeType = this.initialType === TransactionType.INCOME
@@ -49,16 +50,26 @@ export struct CategoryManageSheet {
   }
 
   private async loadCategories(): Promise<void> {
-    if (!RdbHelper.getInstance().isReady()) {
-      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
-      if (hostCtx !== undefined) {
-        await RdbHelper.getInstance().init(hostCtx);
-      } else {
+    const seq: number = ++this.loadSeq;
+    try {
+      if (!RdbHelper.getInstance().isReady()) {
+        const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+        if (hostCtx !== undefined) {
+          await RdbHelper.getInstance().init(hostCtx);
+        } else {
+          return;
+        }
+      }
+      const nextCats: CategoryItem[] = await this.repo.getCategoriesByType(this.activeType);
+      const nextCounts: Map<number, number> = await this.repo.getCategoryTransactionCountMap();
+      if (seq !== this.loadSeq) {
         return;
       }
+      this.categories = nextCats;
+      this.txCountMap = nextCounts;
+    } catch (_err) {
+      // 忽略瞬态加载异常
     }
-    this.categories = await this.repo.getCategoriesByType(this.activeType);
-    this.txCountMap = await this.repo.getCategoryTransactionCountMap();
   }
 
   private switchTab(type: TransactionType): void {

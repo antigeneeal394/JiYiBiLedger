@@ -1,3 +1,5 @@
+import { AppConstants } from './AppConstants';
+
 /**
  * 《记一笔账》离线隐私政策、用户服务协议与权限清单常量（严格遵循华为应用市场 HarmonyOS NEXT 隐私合规规范）
  */
@@ -14,8 +16,7 @@ export interface PermissionDisclosureItem {
 }
 
 export class PrivacyPolicyContent {
-  public static readonly EFFECTIVE_DATE: string = '2026年12月16日';
-  public static readonly DEVELOPER_NAME: string = '记一笔账开发者团队';
+  public static readonly EFFECTIVE_DATE: string = AppConstants.PRIVACY_POLICY_VERSION;
   public static readonly CONTACT_CHANNEL: string = 'GitHub Issues: https://github.com/antigeneeal394/JiYiBiLedger/issues';
 
   public static readonly CONSENT_SUMMARY_POINTS: string[] = [

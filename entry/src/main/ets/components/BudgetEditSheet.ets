@@ -30,6 +30,7 @@ export struct BudgetEditSheet {
   @State isSaving: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private loadSeq: number = 0;
   private readonly quickPresets: number[] = [2000, 3000, 5000, 8000, 12000];
 
   aboutToAppear(): void {
@@ -40,22 +41,33 @@ export struct BudgetEditSheet {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    this.totalProgress = await this.repo.getMonthlyBudgetProgress(this.year, this.month);
-    this.totalBudgetInput = this.formatEditableAmount(this.totalProgress.budgetAmount);
-    this.categoryBudgets = await this.repo.getCategoryBudgetProgressList(this.year, this.month);
-    this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-
-    let selectedExists: boolean = false;
-    for (let i: number = 0; i < this.expenseCategories.length; i++) {
-      if (this.expenseCategories[i].id === this.selectedCategoryId) {
-        selectedExists = true;
-        break;
+    const seq: number = ++this.loadSeq;
+    try {
+      const nextTotal: BudgetProgress = await this.repo.getMonthlyBudgetProgress(this.year, this.month);
+      const nextCatBudgets: BudgetProgress[] = await this.repo.getCategoryBudgetProgressList(this.year, this.month);
+      const nextExpCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+      if (seq !== this.loadSeq) {
+        return;
       }
+      this.totalProgress = nextTotal;
+      this.totalBudgetInput = this.formatEditableAmount(this.totalProgress.budgetAmount);
+      this.categoryBudgets = nextCatBudgets;
+      this.expenseCategories = nextExpCats;
+
+      let selectedExists: boolean = false;
+      for (let i: number = 0; i < this.expenseCategories.length; i++) {
+        if (this.expenseCategories[i].id === this.selectedCategoryId) {
+          selectedExists = true;
+          break;
+        }
+      }
+      if (!selectedExists && this.expenseCategories.length > 0) {
+        this.selectedCategoryId = this.expenseCategories[0].id;
+      }
+      this.categoryBudgetInput = this.formatEditableAmount(this.getCategoryBudgetAmount(this.selectedCategoryId));
+    } catch (_err) {
+      // 忽略瞬态查询异常
     }
-    if (!selectedExists && this.expenseCategories.length > 0) {
-      this.selectedCategoryId = this.expenseCategories[0].id;
-    }
-    this.categoryBudgetInput = this.formatEditableAmount(this.getCategoryBudgetAmount(this.selectedCategoryId));
   }
 
   private formatEditableAmount(amount: number): string {
@@ -167,12 +179,18 @@ export struct BudgetEditSheet {
         message: amount > 0 ? '月度总预算已更新' : '已清除本月总预算',
         duration: 1600
       });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '保存月度预算失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
     } finally {
       this.isSaving = false;
     }
   }
 
   private async saveCategoryBudget(): Promise<void> {
+    if (this.isSaving) {
+      return;
+    }
     if (this.selectedCategoryId <= 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请选择支出分类', duration: 1600 });
       return;
@@ -182,15 +200,34 @@ export struct BudgetEditSheet {
       this.getUIContext().getPromptAction().showToast({ message: '请输入大于 0 的分类预算金额', duration: 1600 });
       return;
     }
-    await this.repo.saveBudget(this.year, this.month, this.selectedCategoryId, amount);
-    await this.loadBudgetData();
-    this.getUIContext().getPromptAction().showToast({ message: '分类预算已保存', duration: 1500 });
+    this.isSaving = true;
+    try {
+      await this.repo.saveBudget(this.year, this.month, this.selectedCategoryId, amount);
+      await this.loadBudgetData();
+      this.getUIContext().getPromptAction().showToast({ message: '分类预算已保存', duration: 1500 });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '保存分类预算失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSaving = false;
+    }
   }
 
   private async removeCategoryBudget(categoryId: number): Promise<void> {
-    await this.repo.saveBudget(this.year, this.month, categoryId, 0);
-    await this.loadBudgetData();
-    this.getUIContext().getPromptAction().showToast({ message: '已移除该分类预算', duration: 1500 });
+    if (this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
+    try {
+      await this.repo.saveBudget(this.year, this.month, categoryId, 0);
+      await this.loadBudgetData();
+      this.getUIContext().getPromptAction().showToast({ message: '已移除该分类预算', duration: 1500 });
+    } catch (err) {
+      const msg: string = err instanceof Error ? err.message : '移除分类预算失败';
+      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSaving = false;
+    }
   }
 
   build() {

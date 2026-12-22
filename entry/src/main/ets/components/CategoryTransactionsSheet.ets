@@ -28,6 +28,7 @@ export struct CategoryTransactionsSheet {
   @State totalAmount: number = 0;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
     this.loadTransactions();
@@ -38,19 +39,27 @@ export struct CategoryTransactionsSheet {
   }
 
   private async loadTransactions(): Promise<void> {
-    const list: TransactionItem[] = await this.repo.getCategoryPeriodTransactions(
-      this.isYearly,
-      this.year,
-      this.month,
-      this.targetType,
-      this.categoryStat.categoryId
-    );
-    let sum: number = 0;
-    for (let i: number = 0; i < list.length; i++) {
-      sum += list[i].amount;
+    const seq: number = ++this.loadSeq;
+    try {
+      const list: TransactionItem[] = await this.repo.getCategoryPeriodTransactions(
+        this.isYearly,
+        this.year,
+        this.month,
+        this.targetType,
+        this.categoryStat.categoryId
+      );
+      if (seq !== this.loadSeq) {
+        return;
+      }
+      let sum: number = 0;
+      for (let i: number = 0; i < list.length; i++) {
+        sum += list[i].amount;
+      }
+      this.transactions = list;
+      this.totalAmount = FormatUtils.roundCurrency(sum);
+    } catch (_err) {
+      // 忽略瞬态查询异常
     }
-    this.transactions = list;
-    this.totalAmount = FormatUtils.roundCurrency(sum);
   }
 
   private confirmDelete(tx: TransactionItem): void {

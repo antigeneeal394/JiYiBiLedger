@@ -74,9 +74,13 @@ export struct FeedbackSheet {
   }
 
   private async loadHistoryRecords(): Promise<void> {
-    const list: FeedbackRecordItem[] = await PreferencesManager.getInstance().getFeedbackRecords();
-    if (!this.isDisposed) {
-      this.historyRecords = list;
+    try {
+      const list: FeedbackRecordItem[] = await PreferencesManager.getInstance().getFeedbackRecords();
+      if (!this.isDisposed) {
+        this.historyRecords = list;
+      }
+    } catch (_err) {
+      // 忽略历史记录读取异常
     }
   }
 
@@ -151,18 +155,34 @@ export struct FeedbackSheet {
           duration: 2400
         });
       }
+    } catch (_err) {
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '提交反馈失败，请稍后重试',
+          duration: 2000
+        });
+      }
     } finally {
       this.isSubmitting = false;
     }
   }
 
   private async copyHistoryItem(item: FeedbackRecordItem): Promise<void> {
-    const ok: boolean = await FeedbackHelper.copyFeedbackReport(item.fullReport);
-    if (!this.isDisposed) {
-      this.getUIContext().getPromptAction().showToast({
-        message: ok ? '已复制该条完整反馈报告到剪贴板' : '复制失败，请稍后重试',
-        duration: 1800
-      });
+    try {
+      const ok: boolean = await FeedbackHelper.copyFeedbackReport(item.fullReport);
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: ok ? '已复制该条完整反馈报告到剪贴板' : '复制失败，请稍后重试',
+          duration: 1800
+        });
+      }
+    } catch (_err) {
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '复制失败，请稍后重试',
+          duration: 1800
+        });
+      }
     }
   }
 

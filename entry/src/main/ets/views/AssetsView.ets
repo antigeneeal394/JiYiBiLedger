@@ -42,6 +42,7 @@ export struct AssetsView {
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
+  private loadSeq: number = 0;
   private sheetTransitionTimer: number = -1;
 
   aboutToAppear(): void {
@@ -86,10 +87,22 @@ export struct AssetsView {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    this.isDirty = false;
-    this.hasLoadedOnce = true;
-    this.accounts = await this.repo.getAccounts();
-    this.summary = await this.repo.getAccountSummary();
+    const seq: number = ++this.loadSeq;
+    try {
+      const nextAccounts: AccountItem[] = await this.repo.getAccounts();
+      const nextSummary: AccountSummary = await this.repo.getAccountSummary();
+      if (seq !== this.loadSeq) {
+        return;
+      }
+      this.isDirty = false;
+      this.hasLoadedOnce = true;
+      this.accounts = nextAccounts;
+      this.summary = nextSummary;
+    } catch (_err) {
+      if (seq === this.loadSeq) {
+        this.isDirty = true;
+      }
+    }
   }
 
   private openCreateAccount(): void {

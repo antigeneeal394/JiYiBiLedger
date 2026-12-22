@@ -1,13 +1,14 @@
 import { preferences, relationalStore } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { BackupExtensionAbility, BundleVersion } from '@kit.CoreFileKit';
+import { AppConstants } from '../common/constants/AppConstants';
 import { DatabaseSchema } from '../common/constants/DatabaseSchema';
 import { Logger } from '../common/utils/Logger';
 
-const PREFS_NAME: string = 'jiyibi_ledger_prefs';
-const KEY_ACTIVE_FORM_IDS: string = 'active_form_ids';
-const KEY_WIDGET_SNAPSHOT: string = 'widget_snapshot_json';
-const KEY_LAST_BACKUP_AT: string = 'last_backup_at_ms';
+const PREFS_NAME: string = AppConstants.PREFS_STORE_NAME;
+const KEY_ACTIVE_FORM_IDS: string = AppConstants.PREF_KEY_ACTIVE_FORM_IDS;
+const KEY_WIDGET_SNAPSHOT: string = AppConstants.PREF_KEY_WIDGET_SNAPSHOT;
+const KEY_LAST_BACKUP_AT: string = AppConstants.PREF_KEY_LAST_BACKUP_AT;
 
 /**
  * HarmonyOS NEXT 系统级云备份与换机克隆扩展能力（BackupExtensionAbility）：

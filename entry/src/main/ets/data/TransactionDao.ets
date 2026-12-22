@@ -73,6 +73,49 @@ export class TransactionDao {
     return list;
   }
 
+  /**
+   * 按单个账户（含转出或转入）查询关联流水，避免全表扫描加载无关账单
+   */
+  public async queryByAccountId(accountId: number): Promise<TransactionItem[]> {
+    if (accountId <= 0) {
+      return [];
+    }
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      `SELECT * FROM ${DatabaseSchema.TABLE_TRANSACTIONS} ` +
+      `WHERE account_id = ? OR to_account_id = ? ORDER BY occurred_at DESC, id DESC`,
+      [accountId, accountId]
+    );
+    const list: TransactionItem[] = [];
+    try {
+      while (resultSet.goToNextRow()) {
+        list.push(this.parseRow(resultSet));
+      }
+    } finally {
+      resultSet.close();
+    }
+    return list;
+  }
+
+  /**
+   * 仅读取全部账单的时间戳列，供总览页高速统计笔数与记账天数
+   */
+  public async queryAllOccurredTimestamps(): Promise<number[]> {
+    const store: relationalStore.RdbStore = this.getStore();
+    const resultSet: relationalStore.ResultSet = await store.querySql(
+      `SELECT occurred_at FROM ${DatabaseSchema.TABLE_TRANSACTIONS}`
+    );
+    const timestamps: number[] = [];
+    try {
+      while (resultSet.goToNextRow()) {
+        timestamps.push(resultSet.getLong(0));
+      }
+    } finally {
+      resultSet.close();
+    }
+    return timestamps;
+  }
+
   public async queryRecent(limit: number): Promise<TransactionItem[]> {
     const store: relationalStore.RdbStore = this.getStore();
     const predicates: relationalStore.RdbPredicates =
@@ -267,17 +310,42 @@ export class TransactionDao {
   }
 
   /**
-   * 清空全部账单（按每条账单回滚余额后删除，保证账户余额准确一致）
+   * 清空全部账单（先按账户聚合净回滚差额再单次更新，避免 N 次 SQL 往返与逐笔舍入误差）
    */
   public async clearAllWithBalanceRollback(): Promise<void> {
     const store: relationalStore.RdbStore = this.getStore();
     const allTx: TransactionItem[] = await this.getAllTransactions();
+    const deltaByAccount: Map<number, number> = new Map<number, number>();
 
+    for (let i: number = 0; i < allTx.length; i++) {
+      const tx: TransactionItem = allTx[i];
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        if (tx.accountId > 0) {
+          deltaByAccount.set(tx.accountId, FormatUtils.roundCurrency((deltaByAccount.get(tx.accountId) ?? 0) + tx.amount));
+        }
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        if (tx.accountId > 0) {
+          deltaByAccount.set(tx.accountId, FormatUtils.roundCurrency((deltaByAccount.get(tx.accountId) ?? 0) - tx.amount));
+        }
+      } else if (tx.transactionType === TransactionType.TRANSFER) {
+        if (tx.accountId > 0) {
+          deltaByAccount.set(tx.accountId, FormatUtils.roundCurrency((deltaByAccount.get(tx.accountId) ?? 0) + tx.amount));
+        }
+        if (tx.toAccountId > 0) {
+          deltaByAccount.set(tx.toAccountId, FormatUtils.roundCurrency((deltaByAccount.get(tx.toAccountId) ?? 0) - tx.amount));
+        }
+      }
+    }
+
+    const accountIds: number[] = Array.from(deltaByAccount.keys());
     store.beginTransaction();
     try {
-      for (let i: number = 0; i < allTx.length; i++) {
-        const tx: TransactionItem = allTx[i];
-        await this.applyBalanceEffect(tx.transactionType, tx.amount, tx.accountId, tx.toAccountId, -1);
+      for (let i: number = 0; i < accountIds.length; i++) {
+        const accId: number = accountIds[i];
+        const delta: number = deltaByAccount.get(accId) ?? 0;
+        if (Math.abs(delta) >= 0.005) {
+          await this.accountDao.adjustBalance(accId, delta);
+        }
       }
       await store.executeSql('DELETE FROM transactions');
       store.commit();

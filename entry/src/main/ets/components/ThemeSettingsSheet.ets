@@ -74,18 +74,26 @@ export struct ThemeSettingsSheet {
     if (mode === this.currentAppearance) {
       return;
     }
-    const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
-    await PreferencesManager.getInstance().setAppearanceMode(mode, hostCtx);
-    await FormSyncManager.syncAllWidgets();
+    try {
+      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+      await PreferencesManager.getInstance().setAppearanceMode(mode, hostCtx);
+      await FormSyncManager.syncAllWidgets();
+    } catch (_err) {
+      this.getUIContext().getPromptAction().showToast({ message: '切换外观模式失败，请稍后重试', duration: 1600 });
+    }
   }
 
   private async selectPalette(paletteId: string): Promise<void> {
     if (paletteId === this.currentPalette) {
       return;
     }
-    const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
-    await PreferencesManager.getInstance().setThemePalette(paletteId, hostCtx);
-    await FormSyncManager.syncAllWidgets();
+    try {
+      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+      await PreferencesManager.getInstance().setThemePalette(paletteId, hostCtx);
+      await FormSyncManager.syncAllWidgets();
+    } catch (_err) {
+      this.getUIContext().getPromptAction().showToast({ message: '切换主题配色失败，请稍后重试', duration: 1600 });
+    }
   }
 
   private getActiveSummaryText(): string {

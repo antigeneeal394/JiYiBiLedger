@@ -73,62 +73,70 @@ export struct QuickRecordSheet {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
-    this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-    this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-    this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
-    this.ensureDefaultCategory();
-    this.refreshRecentNotesFromCache();
+    try {
+      this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+      this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
+      this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      this.ensureDefaultCategory();
+      this.refreshRecentNotesFromCache();
+    } catch (_err) {
+      // 忽略瞬态刷新异常
+    }
   }
 
   private async loadInitialData(): Promise<void> {
-    const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
-    if (!RdbHelper.getInstance().isReady()) {
+    try {
+      const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
+      if (!RdbHelper.getInstance().isReady()) {
+        if (hostCtx !== undefined) {
+          await RdbHelper.getInstance().init(hostCtx);
+        } else {
+          return;
+        }
+      }
       if (hostCtx !== undefined) {
-        await RdbHelper.getInstance().init(hostCtx);
+        await PreferencesManager.getInstance().init(hostCtx);
+      }
+
+      this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+      this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
+      this.accounts = await this.repo.getAccounts();
+      this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+
+      if (this.editingTransaction !== null) {
+        this.currentType = this.editingTransaction.transactionType;
+        this.amountExpr = CalculatorUtils.evaluateToString(this.editingTransaction.amount.toFixed(2));
+        this.isAmountPristine = true;
+        this.selectedCategoryId = this.editingTransaction.categoryId;
+        this.selectedAccountId = this.hasAccountId(this.editingTransaction.accountId)
+          ? this.editingTransaction.accountId
+          : (this.accounts.length > 0 ? this.accounts[0].id : 0);
+        this.selectedToAccountId = this.editingTransaction.toAccountId;
+        this.noteText = this.editingTransaction.note;
+        this.lastPickedChipNote = '';
+        this.occurredAt = this.editingTransaction.occurredAt;
+        this.ensureTransferAccountsValid();
       } else {
-        return;
+        this.currentType = this.initialType;
+        this.amountExpr = '0';
+        this.isAmountPristine = true;
+        this.noteText = '';
+        this.lastPickedChipNote = '';
+        this.occurredAt = Date.now();
+        this.applyInitialCategoryIfMatch();
+        this.ensureDefaultCategory();
+        const defaultAccId: number = await PreferencesManager.getInstance().getDefaultAccountId();
+        if (this.hasAccountId(defaultAccId)) {
+          this.selectedAccountId = defaultAccId;
+        } else if (this.accounts.length > 0) {
+          this.selectedAccountId = this.accounts[0].id;
+        }
+        this.ensureTransferAccountsValid();
       }
+      this.refreshRecentNotesFromCache();
+    } catch (_err) {
+      this.getUIContext().getPromptAction().showToast({ message: '加载记账基础数据失败，请重试', duration: 1800 });
     }
-    if (hostCtx !== undefined) {
-      await PreferencesManager.getInstance().init(hostCtx);
-    }
-
-    this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-    this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-    this.accounts = await this.repo.getAccounts();
-    this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
-
-    if (this.editingTransaction !== null) {
-      this.currentType = this.editingTransaction.transactionType;
-      this.amountExpr = CalculatorUtils.evaluateToString(this.editingTransaction.amount.toFixed(2));
-      this.isAmountPristine = true;
-      this.selectedCategoryId = this.editingTransaction.categoryId;
-      this.selectedAccountId = this.hasAccountId(this.editingTransaction.accountId)
-        ? this.editingTransaction.accountId
-        : (this.accounts.length > 0 ? this.accounts[0].id : 0);
-      this.selectedToAccountId = this.editingTransaction.toAccountId;
-      this.noteText = this.editingTransaction.note;
-      this.lastPickedChipNote = '';
-      this.occurredAt = this.editingTransaction.occurredAt;
-      this.ensureTransferAccountsValid();
-    } else {
-      this.currentType = this.initialType;
-      this.amountExpr = '0';
-      this.isAmountPristine = true;
-      this.noteText = '';
-      this.lastPickedChipNote = '';
-      this.occurredAt = Date.now();
-      this.applyInitialCategoryIfMatch();
-      this.ensureDefaultCategory();
-      const defaultAccId: number = await PreferencesManager.getInstance().getDefaultAccountId();
-      if (this.hasAccountId(defaultAccId)) {
-        this.selectedAccountId = defaultAccId;
-      } else if (this.accounts.length > 0) {
-        this.selectedAccountId = this.accounts[0].id;
-      }
-      this.ensureTransferAccountsValid();
-    }
-    this.refreshRecentNotesFromCache();
   }
 
   private applyInitialCategoryIfMatch(): void {
@@ -169,8 +177,12 @@ export struct QuickRecordSheet {
   }
 
   private async refreshRecentNotes(): Promise<void> {
-    this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
-    this.refreshRecentNotesFromCache();
+    try {
+      this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      this.refreshRecentNotesFromCache();
+    } catch (_err) {
+      // 忽略读取历史备注异常
+    }
   }
 
   private getCurrentCategoryLabel(): string {
@@ -187,15 +199,19 @@ export struct QuickRecordSheet {
   }
 
   private async removeSavedHistoryNote(note: string): Promise<void> {
-    const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
-    this.categoryNotesMap = await PreferencesManager.getInstance().removeUserCategoryNote(catId, note);
-    if (this.noteText === note && this.lastPickedChipNote === note) {
-      this.noteText = '';
-      this.lastPickedChipNote = '';
-    }
-    this.refreshRecentNotesFromCache();
-    if (this.recentNotes.length === 0) {
-      this.showNoteHistoryModal = false;
+    try {
+      const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
+      this.categoryNotesMap = await PreferencesManager.getInstance().removeUserCategoryNote(catId, note);
+      if (this.noteText === note && this.lastPickedChipNote === note) {
+        this.noteText = '';
+        this.lastPickedChipNote = '';
+      }
+      this.refreshRecentNotesFromCache();
+      if (this.recentNotes.length === 0) {
+        this.showNoteHistoryModal = false;
+      }
+    } catch (_err) {
+      this.getUIContext().getPromptAction().showToast({ message: '删除历史备注失败', duration: 1500 });
     }
   }
 

@@ -13,22 +13,6 @@
       "value": "记一笔账"
     },
     {
-      "name": "tab_ledger",
-      "value": "Ledger"
-    },
-    {
-      "name": "tab_statistics",
-      "value": "Stats"
-    },
-    {
-      "name": "tab_assets",
-      "value": "Assets"
-    },
-    {
-      "name": "tab_profile",
-      "value": "Mine"
-    },
-    {
       "name": "EntryFormAbility_label",
       "value": "JiYiBiLedger Widget"
     },

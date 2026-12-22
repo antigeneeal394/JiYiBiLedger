@@ -52,6 +52,7 @@ export struct RecurringManageSheet {
   @State accounts: AccountItem[] = [];
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
     if (this.initialShowCreateForm) {
@@ -65,11 +66,23 @@ export struct RecurringManageSheet {
   }
 
   private async loadData(): Promise<void> {
-    this.rules = await this.repo.getRecurringRules();
-    this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-    this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-    this.accounts = await this.repo.getAccounts();
-    this.ensureFormDefaults();
+    const seq: number = ++this.loadSeq;
+    try {
+      const nextRules: RecurringRuleItem[] = await this.repo.getRecurringRules();
+      const nextExpCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+      const nextIncCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.INCOME);
+      const nextAccounts: AccountItem[] = await this.repo.getAccounts();
+      if (seq !== this.loadSeq) {
+        return;
+      }
+      this.rules = nextRules;
+      this.expenseCategories = nextExpCats;
+      this.incomeCategories = nextIncCats;
+      this.accounts = nextAccounts;
+      this.ensureFormDefaults();
+    } catch (_err) {
+      // 忽略瞬态加载异常
+    }
   }
 
   private getActiveCategories(): CategoryItem[] {

@@ -115,23 +115,37 @@ export struct CurrencyPickerModal {
       });
       return;
     }
-    await PreferencesManager.getInstance().setCustomExchangeRate(option.code, unitRate);
-    this.editingRateCode = '';
-    this.editingRateInput = '';
-    this.getUIContext().getPromptAction().showToast({
-      message: `${option.name}参考汇率已更新`,
-      duration: 1600
-    });
+    try {
+      await PreferencesManager.getInstance().setCustomExchangeRate(option.code, unitRate);
+      this.editingRateCode = '';
+      this.editingRateInput = '';
+      this.getUIContext().getPromptAction().showToast({
+        message: `${option.name}参考汇率已更新`,
+        duration: 1600
+      });
+    } catch (_err) {
+      this.getUIContext().getPromptAction().showToast({
+        message: '保存自定义汇率失败，请稍后重试',
+        duration: 1800
+      });
+    }
   }
 
   private async resetAllRates(): Promise<void> {
-    await PreferencesManager.getInstance().resetCustomExchangeRates();
-    this.editingRateCode = '';
-    this.editingRateInput = '';
-    this.getUIContext().getPromptAction().showToast({
-      message: '已恢复全部内置默认参考汇率',
-      duration: 1600
-    });
+    try {
+      await PreferencesManager.getInstance().resetCustomExchangeRates();
+      this.editingRateCode = '';
+      this.editingRateInput = '';
+      this.getUIContext().getPromptAction().showToast({
+        message: '已恢复全部内置默认参考汇率',
+        duration: 1600
+      });
+    } catch (_err) {
+      this.getUIContext().getPromptAction().showToast({
+        message: '恢复默认汇率失败，请稍后重试',
+        duration: 1800
+      });
+    }
   }
 
   private pickConverterCurrency(code: string): void {

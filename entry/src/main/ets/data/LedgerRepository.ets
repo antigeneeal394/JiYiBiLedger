@@ -945,11 +945,78 @@ export class LedgerRepository {
     return snapshot;
   }
 
+  /**
+   * 首页年度明细单次快照聚合：仅执行一次全年交易查询与一次参考月预算查询，
+   * 产出年度总收支、全年按日筛选明细，以及参考月份的月度预算与分类分支预算进度
+   */
+  public async getYearHomeSnapshot(
+    year: number,
+    budgetMonth: number,
+    typeFilter: number,
+    keyword: string
+  ): Promise<MonthHomeSnapshot> {
+    const range: TimeRange = DateUtils.getYearRange(year);
+    const rawTxs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
+    const enriched: TransactionItem[] = await this.enrichTransactions(rawTxs);
+
+    const safeBudgetMonth: number = Math.max(1, Math.min(12, budgetMonth));
+    const budgetYmPrefix: string = DateUtils.formatYearMonth(year, safeBudgetMonth);
+    let yearExp: number = 0;
+    let yearInc: number = 0;
+    let refMonthExp: number = 0;
+    const refMonthSpentByCategory: Map<number, number> = new Map<number, number>();
+    const keywordLower: string = keyword.trim().toLowerCase();
+    const displayItems: TransactionItem[] = [];
+
+    for (let i: number = 0; i < enriched.length; i++) {
+      const tx: TransactionItem = enriched[i];
+      const dateKey: string = DateUtils.formatDateKey(tx.occurredAt);
+      const isRefMonth: boolean = dateKey.startsWith(budgetYmPrefix);
+      if (tx.transactionType === TransactionType.EXPENSE) {
+        yearExp += tx.amount;
+        if (isRefMonth) {
+          refMonthExp += tx.amount;
+          const prevCatSpent: number = refMonthSpentByCategory.get(tx.categoryId) ?? 0;
+          refMonthSpentByCategory.set(tx.categoryId, FormatUtils.roundCurrency(prevCatSpent + tx.amount));
+        }
+      } else if (tx.transactionType === TransactionType.INCOME) {
+        yearInc += tx.amount;
+      }
+
+      if (typeFilter >= 0 && tx.transactionType !== typeFilter) {
+        continue;
+      }
+      if (keywordLower.length > 0) {
+        const hitNote: boolean = tx.note.toLowerCase().indexOf(keywordLower) >= 0;
+        const hitCat: boolean = tx.categoryName.toLowerCase().indexOf(keywordLower) >= 0;
+        const hitAcc: boolean = tx.accountName.toLowerCase().indexOf(keywordLower) >= 0;
+        if (!hitNote && !hitCat && !hitAcc) {
+          continue;
+        }
+      }
+      displayItems.push(tx);
+    }
+
+    const snapshot: MonthHomeSnapshot = new MonthHomeSnapshot();
+    snapshot.monthlyExpense = FormatUtils.roundCurrency(yearExp);
+    snapshot.monthlyIncome = FormatUtils.roundCurrency(yearInc);
+    snapshot.dailyGroups = this.groupTransactionsByDay(displayItems);
+    await this.populateSnapshotBudgets(
+      snapshot,
+      year,
+      safeBudgetMonth,
+      refMonthSpentByCategory,
+      FormatUtils.roundCurrency(refMonthExp)
+    );
+    return snapshot;
+  }
+
   private async populateSnapshotBudgets(
     snapshot: MonthHomeSnapshot,
     year: number,
     month: number,
-    spentByCategory: Map<number, number>
+    spentByCategory: Map<number, number>,
+    budgetSpentOverride?: number
   ): Promise<void> {
     const ym: string = DateUtils.formatYearMonth(year, month);
     const monthBudgets: BudgetItem[] = await this.budgetDao.getBudgetsForMonth(ym);
@@ -968,10 +1035,13 @@ export class LedgerRepository {
     }
 
     const remainingDays: number = DateUtils.getRemainingDaysInMonth(year, month);
+    const totalSpentForBudget: number = budgetSpentOverride !== undefined
+      ? budgetSpentOverride
+      : snapshot.monthlyExpense;
     snapshot.budgetProgress = this.createTotalBudgetProgress(
       ym,
       totalBudgetAmount,
-      snapshot.monthlyExpense,
+      totalSpentForBudget,
       remainingDays
     );
 

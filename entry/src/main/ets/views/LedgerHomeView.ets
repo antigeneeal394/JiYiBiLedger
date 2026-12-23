@@ -44,6 +44,7 @@ export struct LedgerHomeView {
   @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
   @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
+  @State isYearlyMode: boolean = false;
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
   @State selectedTypeFilter: number = -1; // -1 全部
@@ -75,6 +76,7 @@ export struct LedgerHomeView {
   private isDirty: boolean = true;
   private searchTimer: number = -1;
   private editTransitionTimer: number = -1;
+  private calendarScrollTimer: number = -1;
   private loadSeq: number = 0;
   private lastHandledCalTrigger: number = 0;
 
@@ -96,6 +98,10 @@ export struct LedgerHomeView {
       clearTimeout(this.editTransitionTimer);
       this.editTransitionTimer = -1;
     }
+    if (this.calendarScrollTimer >= 0) {
+      clearTimeout(this.calendarScrollTimer);
+      this.calendarScrollTimer = -1;
+    }
   }
 
   onOpenCalendarTriggerChange(): void {
@@ -104,12 +110,26 @@ export struct LedgerHomeView {
     }
   }
 
-  private scrollListToTop(): void {
+  private scrollToCalendarSection(smooth: boolean = true): void {
+    if (this.calendarScrollTimer >= 0) {
+      clearTimeout(this.calendarScrollTimer);
+      this.calendarScrollTimer = -1;
+    }
     try {
-      this.listScroller.scrollToIndex(0, false);
+      this.listScroller.scrollToIndex(1, smooth, ScrollAlign.START);
     } catch (_err) {
       // 首次冷启动尚未挂载 List 时忽略
     }
+    this.calendarScrollTimer = setTimeout(() => {
+      this.calendarScrollTimer = -1;
+      if (this.isCalendarMode && !this.isYearlyMode) {
+        try {
+          this.listScroller.scrollToIndex(1, smooth, ScrollAlign.START);
+        } catch (_err) {
+          // 忽略组件卸载时的瞬态滚动异常
+        }
+      }
+    }, 90);
   }
 
   private ensureCalendarSkeleton(): void {
@@ -135,6 +155,7 @@ export struct LedgerHomeView {
   private applyOpenCalendarIntent(shouldReload: boolean): void {
     this.lastHandledCalTrigger = this.openCalendarTrigger;
     const targetDate: string = AppStorage.get<string>(AppConstants.KEY_OPEN_CALENDAR_DATE) ?? '';
+    this.isYearlyMode = false;
     this.isCalendarMode = true;
     if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
       const segs: string[] = targetDate.split('-');
@@ -152,7 +173,7 @@ export struct LedgerHomeView {
       this.selectedDateKey = '';
     }
     this.ensureCalendarSkeleton();
-    this.scrollListToTop();
+    this.scrollToCalendarSection(false);
     if (shouldReload) {
       if (this.isActiveTab) {
         this.reloadData();
@@ -198,14 +219,21 @@ export struct LedgerHomeView {
     this.hasLoadedOnce = true;
     this.isLoading = true;
     try {
-      const snapshot: MonthHomeSnapshot = await this.repo.getMonthHomeSnapshot(
-        this.currentYear,
-        this.currentMonth,
-        this.selectedTypeFilter,
-        this.searchKeyword,
-        this.isCalendarMode,
-        this.selectedDateKey
-      );
+      const snapshot: MonthHomeSnapshot = this.isYearlyMode
+        ? await this.repo.getYearHomeSnapshot(
+          this.currentYear,
+          this.currentMonth,
+          this.selectedTypeFilter,
+          this.searchKeyword
+        )
+        : await this.repo.getMonthHomeSnapshot(
+          this.currentYear,
+          this.currentMonth,
+          this.selectedTypeFilter,
+          this.searchKeyword,
+          this.isCalendarMode,
+          this.selectedDateKey
+        );
       const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
       if (seq !== this.loadSeq) {
         return;
@@ -213,7 +241,7 @@ export struct LedgerHomeView {
       this.monthlyExpense = snapshot.monthlyExpense;
       this.monthlyIncome = snapshot.monthlyIncome;
       this.dailyGroups = snapshot.dailyGroups;
-      if (this.isCalendarMode) {
+      if (!this.isYearlyMode && this.isCalendarMode) {
         this.calendarCells = snapshot.calendarCells;
       }
       this.budgetProgress = snapshot.budgetProgress;
@@ -230,7 +258,31 @@ export struct LedgerHomeView {
     }
   }
 
-  private shiftMonth(delta: number): void {
+  private switchPeriodMode(yearly: boolean): void {
+    if (this.isYearlyMode === yearly) {
+      return;
+    }
+    this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+      this.isYearlyMode = yearly;
+      this.selectedDateKey = '';
+      if (yearly) {
+        this.isCalendarMode = false;
+      }
+    });
+    this.reloadData();
+  }
+
+  private shiftPeriod(delta: number): void {
+    if (this.isYearlyMode) {
+      const targetYear: number = Math.max(2010, Math.min(2040, this.currentYear + delta));
+      if (targetYear === this.currentYear) {
+        return;
+      }
+      this.currentYear = targetYear;
+      this.selectedDateKey = '';
+      this.reloadData();
+      return;
+    }
     let targetMonth: number = this.currentMonth + delta;
     let targetYear: number = this.currentYear;
     if (targetMonth < 1) {
@@ -240,12 +292,12 @@ export struct LedgerHomeView {
       targetMonth = 1;
       targetYear += 1;
     }
-    this.currentYear = targetYear;
+    this.currentYear = Math.max(2010, Math.min(2040, targetYear));
     this.currentMonth = targetMonth;
     this.selectedDateKey = '';
     if (this.isCalendarMode) {
       this.ensureCalendarSkeleton();
-      this.scrollListToTop();
+      this.scrollToCalendarSection(false);
     }
     this.reloadData();
   }
@@ -254,19 +306,24 @@ export struct LedgerHomeView {
     this.showMonthPickerModal = true;
   }
 
-  private isCurrentMonth(): boolean {
+  private isCurrentPeriod(): boolean {
     const now: Date = new Date();
+    if (this.isYearlyMode) {
+      return this.currentYear === now.getFullYear();
+    }
     return this.currentYear === now.getFullYear() && this.currentMonth === (now.getMonth() + 1);
   }
 
-  private jumpToCurrentMonth(): void {
+  private jumpToCurrentPeriod(): void {
     const now: Date = new Date();
     this.currentYear = now.getFullYear();
-    this.currentMonth = now.getMonth() + 1;
+    if (!this.isYearlyMode) {
+      this.currentMonth = now.getMonth() + 1;
+    }
     this.selectedDateKey = '';
-    if (this.isCalendarMode) {
+    if (!this.isYearlyMode && this.isCalendarMode) {
       this.ensureCalendarSkeleton();
-      this.scrollListToTop();
+      this.scrollToCalendarSection(false);
     }
     this.reloadData();
   }
@@ -546,50 +603,70 @@ export struct LedgerHomeView {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-      // 固定顶部导航栏：方案 D 立体徽标 + 品牌标题、隐私掩码与年月宫格选择器（显式 zIndex 置顶，避免弹性回弹穿透）
-      Row() {
-        Row({ space: 8 }) {
-          Stack({ alignContent: Alignment.Center }) {
-            Column()
-              .width(28)
-              .height(28)
-              .borderRadius(9)
-              .backgroundColor('#30FFFFFF')
-              .border({ width: 1, color: '#4DFFFFFF' })
-            Image($r('app.media.brand_mascot'))
-              .width(22)
-              .height(22)
-              .objectFit(ImageFit.Contain)
-          }
+      // 固定顶部导航栏：方案 D 立体徽标 + 品牌标题、隐私掩码、月度/年度切换与账期宫格选择器（显式 zIndex 置顶，避免弹性回弹穿透）
+      Column({ space: 8 }) {
+        Row() {
+          Row({ space: 8 }) {
+            Stack({ alignContent: Alignment.Center }) {
+              Column()
+                .width(28)
+                .height(28)
+                .borderRadius(9)
+                .backgroundColor('#30FFFFFF')
+                .border({ width: 1, color: '#4DFFFFFF' })
+              Image($r('app.media.brand_mascot'))
+                .width(22)
+                .height(22)
+                .objectFit(ImageFit.Contain)
+            }
 
-          Text(AppConstants.APP_NAME)
-            .fontSize(19)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Color.White)
-          Row() {
-            AppIcon({
-              icon: this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
-              iconSize: 17,
-              tintColor: '#E4FFFFFF'
-            })
+            Text(AppConstants.APP_NAME)
+              .fontSize(19)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(Color.White)
+            Row() {
+              AppIcon({
+                icon: this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
+                iconSize: 17,
+                tintColor: '#E4FFFFFF'
+              })
+            }
+            .padding({ left: 3, right: 3, top: 2, bottom: 2 })
+            .onClick(() => this.toggleHideAmount())
           }
-          .padding({ left: 3, right: 3, top: 2, bottom: 2 })
-          .onClick(() => this.toggleHideAmount())
+          .alignItems(VerticalAlign.Center)
+
+          Row({ space: 2 }) {
+            Text('月度')
+              .fontSize(12)
+              .fontWeight(!this.isYearlyMode ? FontWeight.Bold : FontWeight.Normal)
+              .fontColor(!this.isYearlyMode ? this.themePrimary : '#EEFFFFFF')
+              .padding({ left: 11, right: 11, top: 4, bottom: 4 })
+              .borderRadius(12)
+              .backgroundColor(!this.isYearlyMode ? Color.White : Color.Transparent)
+              .animation({ duration: 180, curve: Curve.EaseOut })
+              .onClick(() => this.switchPeriodMode(false))
+
+            Text('年度')
+              .fontSize(12)
+              .fontWeight(this.isYearlyMode ? FontWeight.Bold : FontWeight.Normal)
+              .fontColor(this.isYearlyMode ? this.themePrimary : '#EEFFFFFF')
+              .padding({ left: 11, right: 11, top: 4, bottom: 4 })
+              .borderRadius(12)
+              .backgroundColor(this.isYearlyMode ? Color.White : Color.Transparent)
+              .animation({ duration: 180, curve: Curve.EaseOut })
+              .onClick(() => this.switchPeriodMode(true))
+          }
+          .padding(2)
+          .borderRadius(14)
+          .backgroundColor('#2BFFFFFF')
+          .alignItems(VerticalAlign.Center)
         }
+        .width('100%')
+        .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
 
-        Row({ space: 6 }) {
-          if (!this.isCurrentMonth()) {
-            Text('本月')
-              .fontSize(11)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Color.White)
-              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-              .borderRadius(12)
-              .backgroundColor('#34FFFFFF')
-              .onClick(() => this.jumpToCurrentMonth())
-          }
-
+        Row() {
           Row({ space: 4 }) {
             Row() {
               AppIcon({
@@ -602,10 +679,14 @@ export struct LedgerHomeView {
             .height(28)
             .justifyContent(FlexAlign.Center)
             .alignItems(VerticalAlign.Center)
-            .onClick(() => this.shiftMonth(-1))
+            .onClick(() => this.shiftPeriod(-1))
 
             Row({ space: 3 }) {
-              Text(DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth))
+              Text(
+                this.isYearlyMode
+                  ? `${this.currentYear}年`
+                  : DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth)
+              )
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Color.White)
@@ -615,7 +696,7 @@ export struct LedgerHomeView {
                 tintColor: '#E8FFFFFF'
               })
             }
-            .padding({ left: 4, right: 4, top: 4, bottom: 4 })
+            .padding({ left: 6, right: 6, top: 4, bottom: 4 })
             .alignItems(VerticalAlign.Center)
             .onClick(() => this.openMonthPicker())
 
@@ -630,19 +711,30 @@ export struct LedgerHomeView {
             .height(28)
             .justifyContent(FlexAlign.Center)
             .alignItems(VerticalAlign.Center)
-            .onClick(() => this.shiftMonth(1))
+            .onClick(() => this.shiftPeriod(1))
           }
           .padding({ left: 4, right: 4, top: 1, bottom: 1 })
           .borderRadius(16)
           .backgroundColor('#2BFFFFFF')
           .alignItems(VerticalAlign.Center)
+
+          if (!this.isCurrentPeriod()) {
+            Text(this.isYearlyMode ? '回到今年' : '回到本月')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(Color.White)
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(12)
+              .backgroundColor('#34FFFFFF')
+              .onClick(() => this.jumpToCurrentPeriod())
+          }
         }
+        .width('100%')
+        .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .justifyContent(FlexAlign.SpaceBetween)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: 20, right: 20, top: this.topSafeVp + 8, bottom: 10 })
+      .padding({ left: 20, right: 20, top: this.topSafeVp + 8, bottom: 8 })
       .backgroundColor(this.themeGradStart)
       .zIndex(10)
       .bindSheet($$this.showBudgetSheet, this.buildBudgetSheetContent(), {
@@ -652,17 +744,16 @@ export struct LedgerHomeView {
         backgroundColor: $r('app.color.bg_card')
       })
 
-      // 统一可滚动主列表：列表模式展示汇总/月度预算/周期固定账单与明细；日历模式切为紧凑汇总+完整月历，确保整张日历一屏完整展示
+      // 统一可滚动主列表：ListItem(0)=汇总+预算+周期固定账单（始终保留不消失），ListItem(1)=搜索/筛选/列表日历切换栏，ListItem(2)=日历视图（点击日历自动平滑滑到 ListItem(1) 让整张日历完整入屏）
       List({ space: 10, scroller: this.listScroller }) {
-        // 头部区域（列表模式：汇总+预算+周期固定账单；日历模式：单行紧凑汇总）+ 搜索与类型筛选栏
+        // ListItem(0)：汇总区 + 月度预算卡 + 周期固定账单卡（日历模式下依然完整保留，上滑随时可查看）
         ListItem() {
           Column() {
-            if (!this.isCalendarMode) {
-            // 无缝衔接的月度收支汇总区（方案 D 清爽薄荷渐变 + 三色马卡龙便签点缀）
+            // 无缝衔接的月度 / 年度收支汇总区（方案 D 清爽薄荷渐变 + 三色马卡龙便签点缀）
             Column({ space: 12 }) {
               Column({ space: 4 }) {
                 Row() {
-                  Text('本月支出')
+                  Text(this.isYearlyMode ? `${this.currentYear}年支出` : '本月支出')
                     .fontSize(12)
                     .fontColor('#E4FFFFFF')
                   Row({ space: 4 }) {
@@ -687,7 +778,7 @@ export struct LedgerHomeView {
 
               Row() {
                 Column({ space: 2 }) {
-                  Text('本月收入')
+                  Text(this.isYearlyMode ? '年度收入' : '本月收入')
                     .fontSize(11)
                     .fontColor('#E0FFFFFF')
                   Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
@@ -699,7 +790,7 @@ export struct LedgerHomeView {
                 .layoutWeight(1)
 
                 Column({ space: 2 }) {
-                  Text('本月结余')
+                  Text(this.isYearlyMode ? '年度结余' : '本月结余')
                     .fontSize(11)
                     .fontColor('#E0FFFFFF')
                   Text(
@@ -739,7 +830,7 @@ export struct LedgerHomeView {
                         iconSize: 16,
                         tintColor: this.themePrimary
                       })
-                      Text('月度预算')
+                      Text(this.isYearlyMode ? `月度预算（${this.currentMonth}月）` : '月度预算')
                         .fontSize(14)
                         .fontWeight(FontWeight.Bold)
                         .fontColor($r('app.color.text_primary'))
@@ -1323,201 +1414,141 @@ export struct LedgerHomeView {
             .padding({ left: 16, right: 16 })
             .margin({ top: 10 })
             .zIndex(2)
-            } else {
-              // 日历模式紧凑月度汇总条：释放首屏高度，让 5~6 行完整日历一屏完全展示
-              Row() {
-                Row({ space: 4 }) {
-                  Text('支')
-                    .fontSize(11)
-                    .fontColor('#D8FFFFFF')
-                  Text(FormatUtils.formatCurrency(this.monthlyExpense, this.currencySymbol, this.hideAmount))
-                    .fontSize(13)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(Color.White)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }
-                .layoutWeight(1)
-                .alignItems(VerticalAlign.Center)
-
-                Row({ space: 4 }) {
-                  Text('收')
-                    .fontSize(11)
-                    .fontColor('#D8FFFFFF')
-                  Text(FormatUtils.formatCurrency(this.monthlyIncome, this.currencySymbol, this.hideAmount))
-                    .fontSize(13)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(Color.White)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }
-                .layoutWeight(1)
-                .justifyContent(FlexAlign.Center)
-                .alignItems(VerticalAlign.Center)
-
-                Row({ space: 4 }) {
-                  Text('余')
-                    .fontSize(11)
-                    .fontColor('#D8FFFFFF')
-                  Text(
-                    FormatUtils.formatCurrency(
-                      FormatUtils.roundCurrency(this.monthlyIncome - this.monthlyExpense),
-                      this.currencySymbol,
-                      this.hideAmount
-                    )
-                  )
-                    .fontSize(13)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(Color.White)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                }
-                .layoutWeight(1)
-                .justifyContent(FlexAlign.End)
-                .alignItems(VerticalAlign.Center)
-              }
-              .width('100%')
-              .padding({ left: 20, right: 20, top: 2, bottom: 12 })
-              .linearGradient({
-                direction: GradientDirection.Bottom,
-                colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.52], [this.themeGradEnd, 1.0]]
-              })
-              .borderRadius({ bottomLeft: 20, bottomRight: 20 })
-              .zIndex(1)
-            }
-
-            // 搜索与类型筛选栏
-            Column({ space: this.isCalendarMode ? 6 : 8 }) {
-              Row({ space: 8 }) {
-                Row({ space: 6 }) {
-                  AppIcon({
-                    icon: IconRegistry.UI_SEARCH,
-                    iconSize: 15,
-                    tintColor: $r('app.color.text_tertiary')
-                  })
-                  TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
-                    .layoutWeight(1)
-                    .height(34)
-                    .fontSize(13)
-                    .backgroundColor(Color.Transparent)
-                    .fontColor($r('app.color.text_primary'))
-                    .placeholderColor($r('app.color.text_tertiary'))
-                    .padding({ left: 2, right: 6 })
-                    .onChange((val: string) => {
-                      this.searchKeyword = val;
-                      this.scheduleSearchReload();
-                    })
-                }
-                .layoutWeight(1)
-                .height(34)
-                .padding({ left: 12, right: 8 })
-                .borderRadius(17)
-                .backgroundColor($r('app.color.bg_card'))
-                .alignItems(VerticalAlign.Center)
-
-                if (this.searchKeyword.length > 0) {
-                  Text('清空')
-                    .fontSize(12)
-                    .fontColor(this.themePrimary)
-                    .padding({ left: 4, right: 4 })
-                    .onClick(() => {
-                      if (this.searchTimer >= 0) {
-                        clearTimeout(this.searchTimer);
-                        this.searchTimer = -1;
-                      }
-                      this.searchKeyword = '';
-                      this.reloadData();
-                    })
-                }
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-
-              Row() {
-                Row({ space: 6 }) {
-                  this.buildFilterChip('全部', -1)
-                  this.buildFilterChip('支出', TransactionType.EXPENSE)
-                  this.buildFilterChip('收入', TransactionType.INCOME)
-                  this.buildFilterChip('转账', TransactionType.TRANSFER)
-                }
-
-                Row({ space: 2 }) {
-                  Row({ space: 3 }) {
-                    AppIcon({
-                      icon: IconRegistry.UI_LIST,
-                      iconSize: 12,
-                      tintColor: !this.isCalendarMode ? Color.White : $r('app.color.text_secondary')
-                    })
-                    Text('列表')
-                      .fontSize(11)
-                      .fontWeight(!this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
-                      .fontColor(!this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
-                  }
-                  .padding({ left: 8, right: 9, top: 5, bottom: 5 })
-                  .borderRadius(12)
-                  .backgroundColor(!this.isCalendarMode ? this.themePrimary : Color.Transparent)
-                  .alignItems(VerticalAlign.Center)
-                  .animation({ duration: 180, curve: Curve.EaseOut })
-                  .onClick(() => {
-                    if (this.isCalendarMode) {
-                      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-                        this.isCalendarMode = false;
-                        this.selectedDateKey = '';
-                      });
-                      this.scrollListToTop();
-                      this.reloadData();
-                    }
-                  })
-
-                  Row({ space: 3 }) {
-                    AppIcon({
-                      icon: IconRegistry.UI_CALENDAR,
-                      iconSize: 12,
-                      tintColor: this.isCalendarMode ? Color.White : $r('app.color.text_secondary')
-                    })
-                    Text('日历')
-                      .fontSize(11)
-                      .fontWeight(this.isCalendarMode ? FontWeight.Bold : FontWeight.Normal)
-                      .fontColor(this.isCalendarMode ? Color.White : $r('app.color.text_secondary'))
-                  }
-                  .padding({ left: 8, right: 9, top: 5, bottom: 5 })
-                  .borderRadius(12)
-                  .backgroundColor(this.isCalendarMode ? this.themePrimary : Color.Transparent)
-                  .alignItems(VerticalAlign.Center)
-                  .animation({ duration: 180, curve: Curve.EaseOut })
-                  .onClick(() => {
-                    if (!this.isCalendarMode) {
-                      this.ensureCalendarSkeleton();
-                      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-                        this.isCalendarMode = true;
-                      });
-                      this.scrollListToTop();
-                      this.reloadData();
-                    }
-                  })
-                }
-                .padding(2)
-                .borderRadius(14)
-                .backgroundColor($r('app.color.bg_card'))
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.SpaceBetween)
-              .alignItems(VerticalAlign.Center)
-            }
-            .width('100%')
-            .padding({
-              left: 16,
-              right: 16,
-              top: this.isCalendarMode ? 8 : 12,
-              bottom: this.isCalendarMode ? 0 : 2
-            })
-            .zIndex(1)
           }
           .width('100%')
         }
 
-        // 日历视图项（随主列表平滑滚动，与下方账单自然排布零重叠）
-        if (this.isCalendarMode) {
+        // ListItem(1)：搜索与类型筛选 + 列表/日历切换栏（独立作为滑动锚点，点击「日历」平滑滚至此项让整张日历一屏完整露出）
+        ListItem() {
+          Column({ space: 8 }) {
+            Row({ space: 8 }) {
+              Row({ space: 6 }) {
+                AppIcon({
+                  icon: IconRegistry.UI_SEARCH,
+                  iconSize: 15,
+                  tintColor: $r('app.color.text_tertiary')
+                })
+                TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
+                  .layoutWeight(1)
+                  .height(34)
+                  .fontSize(13)
+                  .backgroundColor(Color.Transparent)
+                  .fontColor($r('app.color.text_primary'))
+                  .placeholderColor($r('app.color.text_tertiary'))
+                  .padding({ left: 2, right: 6 })
+                  .onChange((val: string) => {
+                    this.searchKeyword = val;
+                    this.scheduleSearchReload();
+                  })
+              }
+              .layoutWeight(1)
+              .height(34)
+              .padding({ left: 12, right: 8 })
+              .borderRadius(17)
+              .backgroundColor($r('app.color.bg_card'))
+              .alignItems(VerticalAlign.Center)
+
+              if (this.searchKeyword.length > 0) {
+                Text('清空')
+                  .fontSize(12)
+                  .fontColor(this.themePrimary)
+                  .padding({ left: 4, right: 4 })
+                  .onClick(() => {
+                    if (this.searchTimer >= 0) {
+                      clearTimeout(this.searchTimer);
+                      this.searchTimer = -1;
+                    }
+                    this.searchKeyword = '';
+                    this.reloadData();
+                  })
+              }
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            Row() {
+              Row({ space: 6 }) {
+                this.buildFilterChip('全部', -1)
+                this.buildFilterChip('支出', TransactionType.EXPENSE)
+                this.buildFilterChip('收入', TransactionType.INCOME)
+                this.buildFilterChip('转账', TransactionType.TRANSFER)
+              }
+
+              Row({ space: 2 }) {
+                Row({ space: 3 }) {
+                  AppIcon({
+                    icon: IconRegistry.UI_LIST,
+                    iconSize: 12,
+                    tintColor: (!this.isCalendarMode || this.isYearlyMode) ? Color.White : $r('app.color.text_secondary')
+                  })
+                  Text('列表')
+                    .fontSize(11)
+                    .fontWeight((!this.isCalendarMode || this.isYearlyMode) ? FontWeight.Bold : FontWeight.Normal)
+                    .fontColor((!this.isCalendarMode || this.isYearlyMode) ? Color.White : $r('app.color.text_secondary'))
+                }
+                .padding({ left: 8, right: 9, top: 5, bottom: 5 })
+                .borderRadius(12)
+                .backgroundColor((!this.isCalendarMode || this.isYearlyMode) ? this.themePrimary : Color.Transparent)
+                .alignItems(VerticalAlign.Center)
+                .animation({ duration: 180, curve: Curve.EaseOut })
+                .onClick(() => {
+                  if (this.isCalendarMode) {
+                    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                      this.isCalendarMode = false;
+                      this.selectedDateKey = '';
+                    });
+                    this.reloadData();
+                  }
+                })
+
+                Row({ space: 3 }) {
+                  AppIcon({
+                    icon: IconRegistry.UI_CALENDAR,
+                    iconSize: 12,
+                    tintColor: (this.isCalendarMode && !this.isYearlyMode) ? Color.White : $r('app.color.text_secondary')
+                  })
+                  Text('日历')
+                    .fontSize(11)
+                    .fontWeight((this.isCalendarMode && !this.isYearlyMode) ? FontWeight.Bold : FontWeight.Normal)
+                    .fontColor((this.isCalendarMode && !this.isYearlyMode) ? Color.White : $r('app.color.text_secondary'))
+                }
+                .padding({ left: 8, right: 9, top: 5, bottom: 5 })
+                .borderRadius(12)
+                .backgroundColor((this.isCalendarMode && !this.isYearlyMode) ? this.themePrimary : Color.Transparent)
+                .alignItems(VerticalAlign.Center)
+                .animation({ duration: 180, curve: Curve.EaseOut })
+                .onClick(() => {
+                  const needReload: boolean = this.isYearlyMode || !this.isCalendarMode;
+                  if (this.isYearlyMode) {
+                    this.isYearlyMode = false;
+                    this.selectedDateKey = '';
+                  }
+                  this.ensureCalendarSkeleton();
+                  if (!this.isCalendarMode) {
+                    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                      this.isCalendarMode = true;
+                    });
+                  }
+                  this.scrollToCalendarSection(true);
+                  if (needReload) {
+                    this.reloadData();
+                  }
+                })
+              }
+              .padding(2)
+              .borderRadius(14)
+              .backgroundColor($r('app.color.bg_card'))
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.SpaceBetween)
+            .alignItems(VerticalAlign.Center)
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16, top: 6, bottom: 2 })
+        }
+
+        // ListItem(2)：日历视图项（随主列表平滑滚动，点击「日历」自动滑到此处完整展示，上方预算与固定账单卡片始终保留）
+        if (this.isCalendarMode && !this.isYearlyMode) {
           ListItem() {
             Column() {
               LedgerCalendarView({
@@ -1557,7 +1588,7 @@ export struct LedgerHomeView {
                   ? `${this.selectedDateKey} 当日暂无账单`
                   : (this.searchKeyword.length > 0 || this.selectedTypeFilter >= 0
                     ? '没有符合筛选条件的账单'
-                    : '本月暂无记账记录')
+                    : (this.isYearlyMode ? `${this.currentYear}年暂无记账记录` : '本月暂无记账记录'))
               )
                 .fontSize(15)
                 .fontWeight(FontWeight.Medium)
@@ -1650,9 +1681,9 @@ export struct LedgerHomeView {
           }, (group: DailyTransactionGroup) => this.buildDayGroupKey(group))
         }
 
-        // 底部留白，确保最后一条账单完整露出不被导航栏遮挡
+        // 底部留白，确保最后一条账单完整露出且日历模式有充足滑动余量可将日历平滑顶入首屏
         ListItem()
-          .height(14)
+          .height(this.isCalendarMode && !this.isYearlyMode ? 64 : 14)
       }
       .width('100%')
       .layoutWeight(1)
@@ -1673,19 +1704,25 @@ export struct LedgerHomeView {
 
       if (this.showMonthPickerModal) {
         PeriodGridPickerModal({
-          isYearOnly: false,
+          isYearOnly: this.isYearlyMode,
           initialYear: this.currentYear,
           initialMonth: this.currentMonth,
-          title: '选择账期月份',
+          title: this.isYearlyMode ? '选择账期年份' : '选择账期月份',
           onSelect: (pickedYear: number, pickedMonth: number) => {
             this.showMonthPickerModal = false;
-            if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
+            if (this.isYearlyMode) {
+              if (pickedYear !== this.currentYear) {
+                this.currentYear = pickedYear;
+                this.selectedDateKey = '';
+                this.reloadData();
+              }
+            } else if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
               this.currentYear = pickedYear;
               this.currentMonth = pickedMonth;
               this.selectedDateKey = '';
               if (this.isCalendarMode) {
                 this.ensureCalendarSkeleton();
-                this.scrollListToTop();
+                this.scrollToCalendarSection(false);
               }
               this.reloadData();
             }

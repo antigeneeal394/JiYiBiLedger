@@ -118,6 +118,7 @@ struct CalendarWidgetCard {
   @LocalStorageProp('calWeekCells') calWeekCells: string[] = buildFallbackWeekCells();
   @LocalStorageProp('monthExpenseText') monthExpenseText: string = '¥0.00';
   @LocalStorageProp('monthIncomeText') monthIncomeText: string = '¥0.00';
+  @LocalStorageProp('monthBalanceText') monthBalanceText: string = '¥0.00';
   @LocalStorageProp('todayExpenseText') todayExpenseText: string = '¥0.00';
   @LocalStorageProp('themePrimary') themePrimary: string = '#12B896';
   @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E4FAF4';
@@ -320,25 +321,32 @@ struct CalendarWidgetCard {
         .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
 
-        // 月度支出 / 收入 / 今日 精简汇总条
-        Row({ space: 8 }) {
+        // 月度支出 / 收入 / 结余 三列均衡汇总条
+        Row({ space: 6 }) {
           Text(`支 ${this.monthExpenseText}`)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Start)
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.expense_color'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`收 ${this.monthIncomeText}`)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.income_color'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Blank()
-          Text(`今日 ${this.todayExpenseText}`)
-            .fontSize(10)
-            .fontColor($r('app.color.text_secondary'))
+          Text(`余 ${this.monthBalanceText}`)
+            .layoutWeight(1)
+            .textAlign(TextAlign.End)
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.monthBalanceText.startsWith('-') ? $r('app.color.expense_color') : this.themePrimary)
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .width('100%')
         .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -434,17 +442,30 @@ struct CalendarWidgetCard {
         .width('100%')
         .layoutWeight(1)
 
-        Row({ space: 8 }) {
-          Text(`本月支出 ${this.monthExpenseText}`)
+        Row({ space: 6 }) {
+          Text(`支 ${this.monthExpenseText}`)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Start)
             .fontSize(10)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.expense_color'))
             .maxLines(1)
-          Blank()
-          Text(`今日 ${this.todayExpenseText} · 已记${this.calActiveDays}天`)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(`余 ${this.monthBalanceText}`)
+            .layoutWeight(1)
+            .textAlign(TextAlign.Center)
+            .fontSize(10)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.monthBalanceText.startsWith('-') ? $r('app.color.expense_color') : this.themePrimary)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(`今日 ${this.todayExpenseText}`)
+            .layoutWeight(1)
+            .textAlign(TextAlign.End)
             .fontSize(10)
             .fontColor($r('app.color.text_secondary'))
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .width('100%')
       }

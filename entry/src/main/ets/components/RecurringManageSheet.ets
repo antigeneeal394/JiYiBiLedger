@@ -28,6 +28,7 @@ const WEEKLY_LABELS: string[] = ['周日', '周一', '周二', '周三', '周四
 @Component
 export struct RecurringManageSheet {
   @Prop initialShowCreateForm: boolean = false;
+  @Prop initialEditRuleId: number = 0;
   onDismiss: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
@@ -37,8 +38,11 @@ export struct RecurringManageSheet {
 
   @State rules: RecurringRuleItem[] = [];
   @State showCreateForm: boolean = false;
+  @State editingRule: RecurringRuleItem | null = null;
+  @State isSaving: boolean = false;
+  @State isLoaded: boolean = false;
 
-  // 新建规则表单状态
+  // 新建 / 编辑规则表单状态
   @State titleInput: string = '';
   @State amountInput: string = '';
   @State noteInput: string = '';
@@ -53,9 +57,10 @@ export struct RecurringManageSheet {
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private loadSeq: number = 0;
+  private handledInitialEdit: boolean = false;
 
   aboutToAppear(): void {
-    if (this.initialShowCreateForm) {
+    if (this.initialShowCreateForm && this.initialEditRuleId <= 0) {
       this.showCreateForm = true;
     }
     this.loadData();
@@ -79,9 +84,21 @@ export struct RecurringManageSheet {
       this.expenseCategories = nextExpCats;
       this.incomeCategories = nextIncCats;
       this.accounts = nextAccounts;
+      this.isLoaded = true;
+      if (!this.handledInitialEdit && this.initialEditRuleId > 0) {
+        this.handledInitialEdit = true;
+        for (let i: number = 0; i < nextRules.length; i++) {
+          if (nextRules[i].id === this.initialEditRuleId) {
+            this.startEditRule(nextRules[i]);
+            return;
+          }
+        }
+      }
       this.ensureFormDefaults();
     } catch (_err) {
-      // 忽略瞬态加载异常
+      if (seq === this.loadSeq) {
+        this.isLoaded = true;
+      }
     }
   }
 
@@ -197,7 +214,49 @@ export struct RecurringManageSheet {
     return '未选择';
   }
 
-  private async handleCreateRule(): Promise<void> {
+  private resetFormState(): void {
+    this.editingRule = null;
+    this.titleInput = '';
+    this.amountInput = '';
+    this.noteInput = '';
+    this.selectedType = TransactionType.EXPENSE;
+    this.selectedFrequency = RecurringFrequency.MONTHLY;
+    this.selectedDayOfPeriod = 1;
+    this.selectedCategoryId = 0;
+    this.selectedAccountId = 0;
+    this.ensureFormDefaults();
+  }
+
+  private startCreateRule(): void {
+    this.resetFormState();
+    this.showCreateForm = true;
+  }
+
+  private startEditRule(rule: RecurringRuleItem): void {
+    this.editingRule = rule.clone();
+    this.titleInput = rule.title;
+    this.amountInput = rule.amount.toFixed(2);
+    this.noteInput = rule.note;
+    this.selectedType = rule.transactionType === TransactionType.INCOME
+      ? TransactionType.INCOME
+      : TransactionType.EXPENSE;
+    this.selectedFrequency = rule.frequency;
+    this.selectedDayOfPeriod = rule.dayOfPeriod;
+    this.selectedCategoryId = rule.categoryId;
+    this.selectedAccountId = rule.accountId;
+    this.ensureFormDefaults();
+    this.showCreateForm = true;
+  }
+
+  private cancelForm(): void {
+    this.showCreateForm = false;
+    this.resetFormState();
+  }
+
+  private async handleSaveRule(): Promise<void> {
+    if (this.isSaving) {
+      return;
+    }
     const title: string = this.titleInput.trim();
     if (title.length === 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请输入周期账单名称（如：房租、工资）', duration: 1800 });
@@ -213,8 +272,16 @@ export struct RecurringManageSheet {
       return;
     }
 
+    this.isSaving = true;
     try {
-      const rule: RecurringRuleItem = new RecurringRuleItem();
+      const isEditing: boolean = this.editingRule !== null;
+      const rule: RecurringRuleItem = this.editingRule !== null
+        ? this.editingRule.clone()
+        : new RecurringRuleItem();
+      const prevFrequency: RecurringFrequency = rule.frequency;
+      const prevDayOfPeriod: number = rule.dayOfPeriod;
+      const prevNextRunAt: number = rule.nextRunAt;
+
       rule.title = title;
       rule.transactionType = this.selectedType;
       rule.amount = amount;
@@ -223,23 +290,43 @@ export struct RecurringManageSheet {
       rule.note = this.noteInput.trim();
       rule.frequency = this.selectedFrequency;
       rule.dayOfPeriod = this.selectedDayOfPeriod;
-      rule.enabled = true;
-      rule.nextRunAt = DateUtils.computeNextRecurringRun(
-        this.selectedFrequency,
-        this.selectedDayOfPeriod,
-        Date.now(),
-        false
-      );
+
+      const now: number = Date.now();
+      if (isEditing) {
+        const scheduleChanged: boolean =
+          prevFrequency !== this.selectedFrequency || prevDayOfPeriod !== this.selectedDayOfPeriod;
+        if (!scheduleChanged && prevNextRunAt > now) {
+          rule.nextRunAt = prevNextRunAt;
+        } else {
+          rule.nextRunAt = DateUtils.computeNextRecurringRun(
+            this.selectedFrequency,
+            this.selectedDayOfPeriod,
+            now,
+            false
+          );
+        }
+      } else {
+        rule.enabled = true;
+        rule.nextRunAt = DateUtils.computeNextRecurringRun(
+          this.selectedFrequency,
+          this.selectedDayOfPeriod,
+          now,
+          false
+        );
+      }
 
       await this.repo.saveRecurringRule(rule);
-      this.titleInput = '';
-      this.amountInput = '';
-      this.noteInput = '';
       this.showCreateForm = false;
-      this.getUIContext().getPromptAction().showToast({ message: '周期账单已创建，到期将自动记账', duration: 1800 });
+      this.resetFormState();
+      this.getUIContext().getPromptAction().showToast({
+        message: isEditing ? '周期账单已更新' : '周期账单已创建，到期将自动记账',
+        duration: 1800
+      });
     } catch (err) {
-      const msg: string = err instanceof Error ? err.message : '创建失败';
+      const msg: string = err instanceof Error ? err.message : '保存失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSaving = false;
     }
   }
 
@@ -268,6 +355,9 @@ export struct RecurringManageSheet {
         fontColor: '#F25C69',
         action: () => {
           this.repo.deleteRecurringRule(rule.id).then(() => {
+            if (this.editingRule !== null && this.editingRule.id === rule.id) {
+              this.cancelForm();
+            }
             this.getUIContext().getPromptAction().showToast({ message: '周期规则已删除', duration: 1500 });
           }).catch((err: Error) => {
             this.getUIContext().getPromptAction().showToast({ message: err.message || '删除失败', duration: 1800 });
@@ -289,8 +379,10 @@ export struct RecurringManageSheet {
       .borderRadius(12)
       .backgroundColor(this.selectedFrequency === freq ? this.themePrimary : $r('app.color.bg_card'))
       .onClick(() => {
-        this.selectedFrequency = freq;
-        this.selectedDayOfPeriod = defaultDay;
+        if (this.selectedFrequency !== freq) {
+          this.selectedFrequency = freq;
+          this.selectedDayOfPeriod = defaultDay;
+        }
       })
   }
 
@@ -298,7 +390,7 @@ export struct RecurringManageSheet {
     Column({ space: 12 }) {
       // 标题栏
       Row() {
-        Text('周期固定账单')
+        Text(this.showCreateForm ? (this.editingRule !== null ? '编辑周期规则' : '新建周期规则') : '周期固定账单')
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
@@ -312,9 +404,10 @@ export struct RecurringManageSheet {
             .fontColor(Color.White)
             .backgroundColor(this.themePrimary)
             .onClick(() => {
-              this.showCreateForm = !this.showCreateForm;
               if (this.showCreateForm) {
-                this.ensureFormDefaults();
+                this.cancelForm();
+              } else {
+                this.startCreateRule();
               }
             })
 
@@ -331,6 +424,16 @@ export struct RecurringManageSheet {
       if (this.showCreateForm) {
         Scroll() {
           Column({ space: 14 }) {
+            if (this.editingRule !== null) {
+              Text(`正在编辑「${this.editingRule.title}」· 修改规则仅影响后续自动记账，历史账单保持不变`)
+                .fontSize(12)
+                .fontColor(this.themePrimary)
+                .width('100%')
+                .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+                .borderRadius(10)
+                .backgroundColor(this.themePrimarySoft)
+            }
+
             // 收支类型
             Row({ space: 8 }) {
               Button('固定支出')
@@ -736,7 +839,7 @@ export struct RecurringManageSheet {
             }
             .width('100%')
 
-            Button('保存周期规则')
+            Button(this.isSaving ? '保存中...' : (this.editingRule !== null ? '保存修改' : '保存周期规则'))
               .width('100%')
               .height(44)
               .borderRadius(14)
@@ -744,7 +847,25 @@ export struct RecurringManageSheet {
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
               .backgroundColor(this.themePrimary)
-              .onClick(() => this.handleCreateRule())
+              .enabled(!this.isSaving)
+              .opacity(this.isSaving ? 0.65 : 1)
+              .onClick(() => this.handleSaveRule())
+
+            if (this.editingRule !== null) {
+              Button('删除此规则')
+                .width('100%')
+                .height(40)
+                .borderRadius(12)
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.expense_color'))
+                .backgroundColor($r('app.color.danger_soft'))
+                .onClick(() => {
+                  if (this.editingRule !== null) {
+                    this.confirmDeleteRule(this.editingRule);
+                  }
+                })
+            }
           }
           .width('100%')
           .padding({ bottom: 20 })
@@ -753,7 +874,7 @@ export struct RecurringManageSheet {
         .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
       } else {
-        Text('开启后的周期规则会在到期打开 App 时自动记账并同步账户余额，也可随时点击「立即记账」。')
+        Text('开启后的周期规则会在到期打开 App 时自动记账并同步账户余额，点击规则或「编辑」可随时修改，也可随时「立即记账」。')
           .fontSize(12)
           .fontColor($r('app.color.text_secondary'))
           .width('100%')
@@ -761,7 +882,11 @@ export struct RecurringManageSheet {
           .borderRadius(10)
           .backgroundColor(this.themePrimarySoft)
 
-        if (this.rules.length === 0) {
+        if (!this.isLoaded) {
+          Column()
+            .width('100%')
+            .layoutWeight(1)
+        } else if (this.rules.length === 0) {
           Column({ space: 10 }) {
             Stack({ alignContent: Alignment.Center }) {
               Circle()
@@ -811,6 +936,9 @@ export struct RecurringManageSheet {
                           .fontSize(15)
                           .fontWeight(FontWeight.Bold)
                           .fontColor($r('app.color.text_primary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .constraintSize({ maxWidth: '68%' })
                         Text(getFrequencyLabel(rule.frequency, rule.dayOfPeriod))
                           .fontSize(10)
                           .fontColor(this.themePrimary)
@@ -818,11 +946,21 @@ export struct RecurringManageSheet {
                           .borderRadius(6)
                           .backgroundColor(this.themePrimarySoft)
                       }
+                      .alignItems(VerticalAlign.Center)
+
                       Text(`${rule.categoryName} · ${rule.accountName} · 下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`)
                         .fontSize(11)
                         .fontColor($r('app.color.text_tertiary'))
                         .maxLines(1)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                      if (rule.note.trim().length > 0) {
+                        Text(`备注：${rule.note.trim()}`)
+                          .fontSize(11)
+                          .fontColor($r('app.color.text_secondary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
                     }
                     .layoutWeight(1)
                     .alignItems(HorizontalAlign.Start)
@@ -839,24 +977,40 @@ export struct RecurringManageSheet {
                       )
                   }
                   .width('100%')
+                  .onClick(() => this.startEditRule(rule))
 
                   Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
                   Row() {
-                    Row({ space: 6 }) {
+                    Row({ space: 5 }) {
                       Toggle({ type: ToggleType.Switch, isOn: rule.enabled })
                         .selectedColor(this.themePrimary)
                         .onChange((isOn: boolean) => {
                           if (isOn !== rule.enabled) {
-                            this.repo.toggleRecurringRule(rule.id, isOn);
+                            this.repo.toggleRecurringRule(rule.id, isOn).catch((err: Error) => {
+                              this.getUIContext().getPromptAction().showToast({
+                                message: err.message || '状态切换失败',
+                                duration: 1600
+                              });
+                            });
                           }
                         })
-                      Text(rule.enabled ? '自动记账中' : '已暂停')
-                        .fontSize(12)
+                      Text(rule.enabled ? '自动记账' : '已暂停')
+                        .fontSize(11)
                         .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
                     }
 
-                    Row({ space: 8 }) {
+                    Row({ space: 6 }) {
+                      Button('编辑')
+                        .height(28)
+                        .padding({ left: 10, right: 10 })
+                        .borderRadius(14)
+                        .fontSize(11)
+                        .fontColor($r('app.color.text_primary'))
+                        .backgroundColor($r('app.color.bg_card'))
+                        .border({ width: 0.8, color: $r('app.color.divider') })
+                        .onClick(() => this.startEditRule(rule))
+
                       Button('立即记账')
                         .height(28)
                         .padding({ left: 10, right: 10 })
@@ -886,7 +1040,8 @@ export struct RecurringManageSheet {
                 .backgroundColor($r('app.color.bg_input'))
               }, (rule: RecurringRuleItem) =>
                 `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.transactionType}_${rule.amount}_${rule.title}_` +
-                `${rule.frequency}_${rule.dayOfPeriod}_${rule.categoryName}_${rule.categoryIcon}_${rule.categoryColor}_` +
+                `${rule.note}_${rule.frequency}_${rule.dayOfPeriod}_${rule.categoryId}_${rule.accountId}_` +
+                `${rule.categoryName}_${rule.categoryIcon}_${rule.categoryColor}_` +
                 `${rule.accountName}_${this.currencySymbol}_${this.themePrimary}`
               )
             }

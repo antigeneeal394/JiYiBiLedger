@@ -1137,22 +1137,51 @@ export class LedgerRepository {
     if (!Number.isFinite(rule.amount) || rule.amount <= 0) {
       throw new Error('周期账单金额必须大于 0');
     }
+    if (rule.transactionType !== TransactionType.TRANSFER && rule.categoryId <= 0) {
+      throw new Error(rule.transactionType === TransactionType.INCOME ? '请选择收入分类' : '请选择消费分类');
+    }
     if (rule.accountId <= 0) {
       throw new Error(rule.transactionType === TransactionType.INCOME ? '请选择收款账户' : '请选择扣款账户');
     }
-    if (rule.nextRunAt <= 0) {
-      rule.nextRunAt = DateUtils.computeNextRecurringRun(
-        rule.frequency,
-        rule.dayOfPeriod,
-        Date.now(),
-        false
-      );
-    }
 
+    const now: number = Date.now();
     let id: number = rule.id;
     if (rule.id > 0) {
+      const existing: RecurringRuleItem | null = await this.recurringDao.getById(rule.id);
+      if (existing === null) {
+        throw new Error('未找到对应的周期账单规则');
+      }
+      const scheduleChanged: boolean =
+        existing.frequency !== rule.frequency || existing.dayOfPeriod !== rule.dayOfPeriod;
+      if (rule.nextRunAt <= 0) {
+        if (!scheduleChanged && existing.nextRunAt > now) {
+          rule.nextRunAt = existing.nextRunAt;
+        } else {
+          rule.nextRunAt = DateUtils.computeNextRecurringRun(
+            rule.frequency,
+            rule.dayOfPeriod,
+            now,
+            false
+          );
+        }
+      } else if (scheduleChanged && rule.nextRunAt === existing.nextRunAt) {
+        rule.nextRunAt = DateUtils.computeNextRecurringRun(
+          rule.frequency,
+          rule.dayOfPeriod,
+          now,
+          false
+        );
+      }
       await this.recurringDao.updateRule(rule);
     } else {
+      if (rule.nextRunAt <= 0) {
+        rule.nextRunAt = DateUtils.computeNextRecurringRun(
+          rule.frequency,
+          rule.dayOfPeriod,
+          now,
+          false
+        );
+      }
       id = await this.recurringDao.insertRule(rule);
     }
     this.notifyDataChanged();

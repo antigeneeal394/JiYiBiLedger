@@ -66,6 +66,7 @@ export struct LedgerHomeView {
   @State showBudgetSheet: boolean = false;
   @State showRecurringSheet: boolean = false;
   @State recurringInitialCreate: boolean = false;
+  @State recurringInitialEditId: number = 0;
   @State showMonthPickerModal: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
@@ -367,8 +368,9 @@ export struct LedgerHomeView {
     });
   }
 
-  private openRecurringSheet(openCreate: boolean): void {
-    this.recurringInitialCreate = openCreate;
+  private openRecurringSheet(openCreate: boolean, editRuleId: number = 0): void {
+    this.recurringInitialCreate = editRuleId > 0 ? false : openCreate;
+    this.recurringInitialEditId = editRuleId;
     this.showRecurringSheet = true;
   }
 
@@ -421,7 +423,7 @@ export struct LedgerHomeView {
   }
 
   private buildRecurringRuleKey(rule: RecurringRuleItem): string {
-    return `home_rec_${rule.id}_${rule.title}_${rule.transactionType}_${rule.amount}_${rule.frequency}_` +
+    return `home_rec_${rule.id}_${rule.title}_${rule.note}_${rule.transactionType}_${rule.amount}_${rule.frequency}_` +
       `${rule.dayOfPeriod}_${rule.nextRunAt}_${rule.enabled}_${rule.categoryName}_${rule.categoryIcon}_` +
       `${rule.categoryColor}_${rule.accountName}_${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`;
   }
@@ -499,9 +501,11 @@ export struct LedgerHomeView {
   private buildRecurringSheetContent() {
     RecurringManageSheet({
       initialShowCreateForm: this.recurringInitialCreate,
+      initialEditRuleId: this.recurringInitialEditId,
       onDismiss: () => {
         this.showRecurringSheet = false;
         this.recurringInitialCreate = false;
+        this.recurringInitialEditId = 0;
       }
     })
   }
@@ -1275,7 +1279,7 @@ export struct LedgerHomeView {
                         .borderRadius(12)
                         .backgroundColor($r('app.color.bg_input'))
                         .onClick(() => {
-                          this.openRecurringSheet(false);
+                          this.openRecurringSheet(false, rule.id);
                         })
                       }, (rule: RecurringRuleItem) => this.buildRecurringRuleKey(rule))
 
@@ -1689,6 +1693,7 @@ export struct LedgerHomeView {
       backgroundColor: $r('app.color.bg_card'),
       onDisappear: () => {
         this.recurringInitialCreate = false;
+        this.recurringInitialEditId = 0;
       }
     })
   }

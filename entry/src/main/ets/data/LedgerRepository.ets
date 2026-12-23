@@ -30,6 +30,7 @@ import {
   CategoryStatItem,
   ComparisonBarPoint,
   LedgerOverview,
+  PeriodBreakdownItem,
   PeriodComparisonResult,
   PeriodStatistics,
   TrendPoint
@@ -526,10 +527,17 @@ export class LedgerRepository {
     const catAggMap: Map<number, CategoryStatItem> = new Map<number, CategoryStatItem>();
     const bucketCount: number = isYearly ? 12 : DateUtils.getDaysInMonth(year, month);
     const trendValues: number[] = [];
+    const bucketIncome: number[] = [];
+    const bucketExpense: number[] = [];
+    const bucketTxCount: number[] = [];
     for (let i: number = 0; i < bucketCount; i++) {
       trendValues.push(0);
+      bucketIncome.push(0);
+      bucketExpense.push(0);
+      bucketTxCount.push(0);
     }
 
+    const rankedTxs: TransactionItem[] = [];
     let expenseSum: number = 0;
     let incomeSum: number = 0;
     let activeSum: number = 0;
@@ -538,16 +546,29 @@ export class LedgerRepository {
 
     for (let i: number = 0; i < txs.length; i++) {
       const tx: TransactionItem = txs[i];
+      const d: Date = new Date(tx.occurredAt);
+      const bucketIdx: number = isYearly ? d.getMonth() : d.getDate() - 1;
+      const validBucket: boolean = bucketIdx >= 0 && bucketIdx < bucketCount;
+
       if (tx.transactionType === TransactionType.EXPENSE) {
         expenseSum += tx.amount;
+        if (validBucket) {
+          bucketExpense[bucketIdx] = FormatUtils.roundCurrency(bucketExpense[bucketIdx] + tx.amount);
+          bucketTxCount[bucketIdx] = bucketTxCount[bucketIdx] + 1;
+        }
       } else if (tx.transactionType === TransactionType.INCOME) {
         incomeSum += tx.amount;
+        if (validBucket) {
+          bucketIncome[bucketIdx] = FormatUtils.roundCurrency(bucketIncome[bucketIdx] + tx.amount);
+          bucketTxCount[bucketIdx] = bucketTxCount[bucketIdx] + 1;
+        }
       }
 
       if (tx.transactionType !== targetType) {
         continue;
       }
 
+      rankedTxs.push(tx);
       activeSum += tx.amount;
       activeCount++;
       if (tx.amount > maxSingle) {
@@ -566,9 +587,7 @@ export class LedgerRepository {
       catStat.totalAmount = FormatUtils.roundCurrency(catStat.totalAmount + tx.amount);
       catStat.count++;
 
-      const d: Date = new Date(tx.occurredAt);
-      const bucketIdx: number = isYearly ? d.getMonth() : d.getDate() - 1;
-      if (bucketIdx >= 0 && bucketIdx < trendValues.length) {
+      if (validBucket) {
         trendValues[bucketIdx] = FormatUtils.roundCurrency(trendValues[bucketIdx] + tx.amount);
       }
     }
@@ -589,6 +608,56 @@ export class LedgerRepository {
     });
     catList.sort((a: CategoryStatItem, b: CategoryStatItem) => b.totalAmount - a.totalAmount);
     stats.categoryStats = catList;
+
+    // 单笔明细排行（按金额降序，同额按时间倒序，最多保留前 50 笔保证大数据顺滑渲染）
+    rankedTxs.sort((a: TransactionItem, b: TransactionItem) => {
+      if (b.amount !== a.amount) {
+        return b.amount - a.amount;
+      }
+      return b.occurredAt - a.occurredAt;
+    });
+    const maxRanked: number = Math.min(50, rankedTxs.length);
+    const topList: TransactionItem[] = [];
+    for (let i: number = 0; i < maxRanked; i++) {
+      topList.push(rankedTxs[i]);
+    }
+    stats.topTransactions = topList;
+
+    // 分时段收支汇总列表：年度按 1~12 月正序展示每月收入/支出/剩余；月度按日倒序展示每日收入/支出/余额
+    const breakdowns: PeriodBreakdownItem[] = [];
+    if (isYearly) {
+      for (let m: number = 1; m <= 12; m++) {
+        const idx: number = m - 1;
+        const row: PeriodBreakdownItem = new PeriodBreakdownItem();
+        row.key = `${year}-${m < 10 ? '0' : ''}${m}`;
+        row.label = `${m}月`;
+        row.subLabel = bucketTxCount[idx] > 0 ? `${bucketTxCount[idx]}笔` : '';
+        row.periodIndex = m;
+        row.income = bucketIncome[idx];
+        row.expense = bucketExpense[idx];
+        row.balance = FormatUtils.roundCurrency(bucketIncome[idx] - bucketExpense[idx]);
+        row.count = bucketTxCount[idx];
+        breakdowns.push(row);
+      }
+    } else {
+      const weekdayLabels: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      const ymPrefix: string = DateUtils.formatYearMonth(year, month);
+      for (let day: number = bucketCount; day >= 1; day--) {
+        const idx: number = day - 1;
+        const wk: string = weekdayLabels[new Date(year, month - 1, day).getDay()];
+        const row: PeriodBreakdownItem = new PeriodBreakdownItem();
+        row.key = `${ymPrefix}-${day < 10 ? '0' : ''}${day}`;
+        row.label = `${month}月${day}日`;
+        row.subLabel = bucketTxCount[idx] > 0 ? `${wk} · ${bucketTxCount[idx]}笔` : wk;
+        row.periodIndex = day;
+        row.income = bucketIncome[idx];
+        row.expense = bucketExpense[idx];
+        row.balance = FormatUtils.roundCurrency(bucketIncome[idx] - bucketExpense[idx]);
+        row.count = bucketTxCount[idx];
+        breakdowns.push(row);
+      }
+    }
+    stats.periodBreakdowns = breakdowns;
 
     // 构造趋势柱状图数据点，标注峰值
     let maxBucketVal: number = 0;

@@ -1,3 +1,5 @@
+import { TransactionItem } from './TransactionModel';
+
 /**
  * 单分类统计条目（用于环形图与排行榜）
  */
@@ -21,6 +23,20 @@ export class TrendPoint {
 }
 
 /**
+ * 分时段收支汇总列表行（月度统计按「每日」展示收入/支出/余额；年度统计按「每月」展示收入/支出/剩余）
+ */
+export class PeriodBreakdownItem {
+  public key: string = '';
+  public label: string = '';
+  public subLabel: string = '';
+  public periodIndex: number = 0;
+  public income: number = 0;
+  public expense: number = 0;
+  public balance: number = 0;
+  public count: number = 0;
+}
+
+/**
  * 周期统计总览（月度或年度）
  */
 export class PeriodStatistics {
@@ -33,6 +49,8 @@ export class PeriodStatistics {
   public maxSingleAmount: number = 0;
   public transactionCount: number = 0;
   public categoryStats: CategoryStatItem[] = [];
+  public topTransactions: TransactionItem[] = [];
+  public periodBreakdowns: PeriodBreakdownItem[] = [];
   public trendPoints: TrendPoint[] = [];
 }
 

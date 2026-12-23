@@ -7,12 +7,14 @@ import { CategoryTransactionsSheet } from '../components/CategoryTransactionsShe
 import { ComparisonBarChartCanvas } from '../components/ComparisonBarChartCanvas';
 import { DonutChartCanvas } from '../components/DonutChartCanvas';
 import { PeriodGridPickerModal } from '../components/PeriodGridPickerModal';
+import { TransactionDetailSheet } from '../components/TransactionDetailSheet';
 import { TrendBarChartCanvas } from '../components/TrendBarChartCanvas';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
 import {
   CategoryComparisonItem,
   CategoryStatItem,
+  PeriodBreakdownItem,
   PeriodComparisonResult,
   PeriodStatistics
 } from '../model/StatisticsModel';
@@ -27,7 +29,7 @@ const PICKER_TARGET_CMP_A: number = 1;
 const PICKER_TARGET_CMP_B: number = 2;
 
 /**
- * 统计页：月度统计、年度统计、月度对比与年度对比、宫格点选年月/年份选择器、缓动图表与分类下钻
+ * 统计页：月度统计、年度统计、月度对比与年度对比、分时段收支列表、分类排行与单笔明细排行
  */
 @Component
 export struct StatisticsView {
@@ -47,6 +49,11 @@ export struct StatisticsView {
   @State currentYear: number = new Date().getFullYear();
   @State currentMonth: number = new Date().getMonth() + 1;
   @State stats: PeriodStatistics = new PeriodStatistics();
+
+  // 明细排行展开与每日/月度收支列表筛选状态
+  @State isBillRankExpanded: boolean = false;
+  @State showEmptyDaysInMonth: boolean = false;
+  @State hideEmptyMonthsInYear: boolean = false;
 
   // 对比模式状态（支持月度对比 & 年度对比）
   @State compareIsYearly: boolean = false;
@@ -69,6 +76,10 @@ export struct StatisticsView {
   @State drillYear: number = new Date().getFullYear();
   @State drillMonth: number = new Date().getMonth() + 1;
   @State drillPeriodLabel: string = '';
+
+  // 单笔明细排行详情半模态状态
+  @State showBillDetailSheet: boolean = false;
+  @State selectedBill: TransactionItem = new TransactionItem();
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
@@ -157,6 +168,7 @@ export struct StatisticsView {
     if (this.viewMode === mode) {
       return;
     }
+    this.isBillRankExpanded = false;
     this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
       this.viewMode = mode;
     });
@@ -186,6 +198,7 @@ export struct StatisticsView {
   }
 
   private shiftPeriod(delta: number): void {
+    this.isBillRankExpanded = false;
     if (this.viewMode === VIEW_MODE_YEAR) {
       this.currentYear += delta;
     } else {
@@ -216,6 +229,7 @@ export struct StatisticsView {
     const now: Date = new Date();
     this.currentYear = now.getFullYear();
     this.currentMonth = now.getMonth() + 1;
+    this.isBillRankExpanded = false;
     this.reloadActiveData();
   }
 
@@ -267,11 +281,13 @@ export struct StatisticsView {
       if (this.viewMode === VIEW_MODE_YEAR) {
         if (pickedYear !== this.currentYear) {
           this.currentYear = pickedYear;
+          this.isBillRankExpanded = false;
           this.reloadActiveData();
         }
       } else if (pickedYear !== this.currentYear || pickedMonth !== this.currentMonth) {
         this.currentYear = pickedYear;
         this.currentMonth = pickedMonth;
+        this.isBillRankExpanded = false;
         this.reloadActiveData();
       }
       return;
@@ -418,6 +434,136 @@ export struct StatisticsView {
     })
   }
 
+  private openBillDetail(tx: TransactionItem): void {
+    this.selectedBill = tx.clone();
+    this.showBillDetailSheet = true;
+  }
+
+  private confirmDeleteBill(tx: TransactionItem): void {
+    this.getUIContext().showAlertDialog({
+      title: '删除账单',
+      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: { value: '取消', action: () => {} },
+      secondaryButton: {
+        value: '删除',
+        fontColor: '#F25C69',
+        action: () => {
+          this.showBillDetailSheet = false;
+          this.repo.deleteTransaction(tx.id).then(() => {
+            this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+          }).catch((err: Error) => {
+            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+          });
+        }
+      }
+    });
+  }
+
+  @Builder
+  private buildBillDetailSheetContent() {
+    TransactionDetailSheet({
+      transaction: this.selectedBill,
+      onDismiss: () => {
+        this.showBillDetailSheet = false;
+      },
+      onEdit: (tx: TransactionItem) => {
+        this.showBillDetailSheet = false;
+        const cloned: TransactionItem = tx.clone();
+        if (this.editTransitionTimer >= 0) {
+          clearTimeout(this.editTransitionTimer);
+        }
+        this.editTransitionTimer = setTimeout(() => {
+          this.editTransitionTimer = -1;
+          this.onRequestEditTransaction(cloned);
+        }, 180);
+      },
+      onDelete: (tx: TransactionItem) => {
+        this.confirmDeleteBill(tx);
+      }
+    })
+  }
+
+  private getVisibleTopTransactions(): TransactionItem[] {
+    if (this.isBillRankExpanded || this.stats.topTransactions.length <= 5) {
+      return this.stats.topTransactions;
+    }
+    const list: TransactionItem[] = [];
+    for (let i: number = 0; i < 5; i++) {
+      list.push(this.stats.topTransactions[i]);
+    }
+    return list;
+  }
+
+  private getVisibleBreakdownRows(): PeriodBreakdownItem[] {
+    const all: PeriodBreakdownItem[] = this.stats.periodBreakdowns;
+    const isYearly: boolean = this.viewMode === VIEW_MODE_YEAR;
+    const includeEmpty: boolean = isYearly ? !this.hideEmptyMonthsInYear : this.showEmptyDaysInMonth;
+    if (includeEmpty) {
+      return all;
+    }
+    const filtered: PeriodBreakdownItem[] = [];
+    for (let i: number = 0; i < all.length; i++) {
+      if (all[i].count > 0) {
+        filtered.push(all[i]);
+      }
+    }
+    return filtered;
+  }
+
+  private getActiveBreakdownCount(): number {
+    let cnt: number = 0;
+    for (let i: number = 0; i < this.stats.periodBreakdowns.length; i++) {
+      if (this.stats.periodBreakdowns[i].count > 0) {
+        cnt++;
+      }
+    }
+    return cnt;
+  }
+
+  private formatBreakdownCellAmount(val: number): string {
+    if (this.hideAmount) {
+      return '****';
+    }
+    return FormatUtils.formatNumber(val);
+  }
+
+  private getRankBadgeBg(rankIdx: number): ResourceColor {
+    if (rankIdx === 0) {
+      return $r('app.color.danger_soft');
+    }
+    if (rankIdx === 1) {
+      return '#24F59E0B';
+    }
+    if (rankIdx === 2) {
+      return this.themePrimarySoft;
+    }
+    return $r('app.color.bg_input');
+  }
+
+  private getRankBadgeColor(rankIdx: number): ResourceColor {
+    if (rankIdx === 0) {
+      return $r('app.color.expense_color');
+    }
+    if (rankIdx === 1) {
+      return $r('app.color.warning_color');
+    }
+    if (rankIdx === 2) {
+      return this.themePrimary;
+    }
+    return $r('app.color.text_secondary');
+  }
+
+  private jumpToMonthFromYearlyRow(month: number): void {
+    if (month < 1 || month > 12) {
+      return;
+    }
+    this.currentMonth = month;
+    this.isBillRankExpanded = false;
+    this.switchViewMode(VIEW_MODE_MONTH);
+  }
+
   private getTopLegendItems(): CategoryStatItem[] {
     const maxLen: number = Math.min(4, this.stats.categoryStats.length);
     const top: CategoryStatItem[] = [];
@@ -511,6 +657,7 @@ export struct StatisticsView {
         .animation({ duration: 180, curve: Curve.EaseOut })
         .onClick(() => {
           if (this.activeType !== TransactionType.EXPENSE) {
+            this.isBillRankExpanded = false;
             this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
               this.activeType = TransactionType.EXPENSE;
             });
@@ -530,6 +677,7 @@ export struct StatisticsView {
         .animation({ duration: 180, curve: Curve.EaseOut })
         .onClick(() => {
           if (this.activeType !== TransactionType.INCOME) {
+            this.isBillRankExpanded = false;
             this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
               this.activeType = TransactionType.INCOME;
             });
@@ -1350,6 +1498,219 @@ export struct StatisticsView {
               .borderRadius(16)
               .backgroundColor($r('app.color.bg_card'))
 
+              // 分时段收支列表卡片（月度：每日收入/支出/余额；年度：每月收入/支出/剩余）
+              Column({ space: 10 }) {
+                Row() {
+                  Row({ space: 6 }) {
+                    Text(this.viewMode === VIEW_MODE_YEAR ? '月度收支列表' : '每日收支列表')
+                      .fontSize(15)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.text_primary'))
+                    Text(
+                      this.viewMode === VIEW_MODE_YEAR
+                        ? `${this.getActiveBreakdownCount()}月有账 · ${this.currencySymbol}`
+                        : `${this.getActiveBreakdownCount()}天有账 · ${this.currencySymbol}`
+                    )
+                      .fontSize(10)
+                      .fontColor(this.themePrimary)
+                      .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                      .borderRadius(8)
+                      .backgroundColor(this.themePrimarySoft)
+                  }
+                  .alignItems(VerticalAlign.Center)
+
+                  Text(
+                    this.viewMode === VIEW_MODE_YEAR
+                      ? (this.hideEmptyMonthsInYear ? '全年12月' : '仅看有账单')
+                      : (this.showEmptyDaysInMonth ? '仅看有账单' : '全部日期')
+                  )
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(this.themePrimary)
+                    .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                    .borderRadius(10)
+                    .backgroundColor(this.themePrimarySoft)
+                    .onClick(() => {
+                      if (this.viewMode === VIEW_MODE_YEAR) {
+                        this.hideEmptyMonthsInYear = !this.hideEmptyMonthsInYear;
+                      } else {
+                        this.showEmptyDaysInMonth = !this.showEmptyDaysInMonth;
+                      }
+                    })
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
+                // 表头行：日期/月份 | 收入 | 支出 | 余额/剩余
+                Row({ space: 4 }) {
+                  Text(this.viewMode === VIEW_MODE_YEAR ? '月份' : '日期')
+                    .width(66)
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text('收入')
+                    .layoutWeight(1)
+                    .textAlign(TextAlign.End)
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text('支出')
+                    .layoutWeight(1)
+                    .textAlign(TextAlign.End)
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_secondary'))
+                  Text(this.viewMode === VIEW_MODE_YEAR ? '剩余' : '余额')
+                    .layoutWeight(1)
+                    .textAlign(TextAlign.End)
+                    .fontSize(11)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_secondary'))
+                }
+                .width('100%')
+                .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+                .borderRadius(8)
+                .backgroundColor($r('app.color.bg_input'))
+
+                if (this.getVisibleBreakdownRows().length === 0) {
+                  Column({ space: 6 }) {
+                    Text(this.viewMode === VIEW_MODE_YEAR ? '本年暂无收支记录' : '本月暂无收支记录')
+                      .fontSize(13)
+                      .fontColor($r('app.color.text_tertiary'))
+                  }
+                  .width('100%')
+                  .padding({ top: 14, bottom: 14 })
+                  .alignItems(HorizontalAlign.Center)
+                } else {
+                  Column({ space: 0 }) {
+                    ForEach(this.getVisibleBreakdownRows(), (row: PeriodBreakdownItem, rowIdx: number) => {
+                      Column() {
+                        if (rowIdx > 0) {
+                          Divider().color($r('app.color.divider')).strokeWidth(0.5)
+                        }
+                        Row({ space: 4 }) {
+                          Column({ space: 1 }) {
+                            Row({ space: 3 }) {
+                              Text(row.label)
+                                .fontSize(12)
+                                .fontWeight(row.count > 0 ? FontWeight.Medium : FontWeight.Normal)
+                                .fontColor(
+                                  row.count > 0 ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
+                                )
+                                .maxLines(1)
+                              if (this.viewMode === VIEW_MODE_YEAR) {
+                                Text('›')
+                                  .fontSize(12)
+                                  .fontColor($r('app.color.text_tertiary'))
+                              }
+                            }
+                            if (row.subLabel.length > 0) {
+                              Text(row.subLabel)
+                                .fontSize(9.5)
+                                .fontColor($r('app.color.text_tertiary'))
+                                .maxLines(1)
+                            }
+                          }
+                          .width(66)
+                          .alignItems(HorizontalAlign.Start)
+
+                          Text(this.formatBreakdownCellAmount(row.income))
+                            .layoutWeight(1)
+                            .textAlign(TextAlign.End)
+                            .fontSize(11.5)
+                            .fontWeight(row.income > 0 ? FontWeight.Medium : FontWeight.Normal)
+                            .fontColor(row.income > 0 ? $r('app.color.income_color') : $r('app.color.text_tertiary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                          Text(this.formatBreakdownCellAmount(row.expense))
+                            .layoutWeight(1)
+                            .textAlign(TextAlign.End)
+                            .fontSize(11.5)
+                            .fontWeight(row.expense > 0 ? FontWeight.Medium : FontWeight.Normal)
+                            .fontColor(row.expense > 0 ? $r('app.color.expense_color') : $r('app.color.text_tertiary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                          Text(this.formatBreakdownCellAmount(row.balance))
+                            .layoutWeight(1)
+                            .textAlign(TextAlign.End)
+                            .fontSize(11.5)
+                            .fontWeight(row.balance !== 0 ? FontWeight.Bold : FontWeight.Normal)
+                            .fontColor(
+                              row.balance > 0
+                                ? this.themePrimary
+                                : (row.balance < 0 ? $r('app.color.expense_color') : $r('app.color.text_tertiary'))
+                            )
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        }
+                        .width('100%')
+                        .padding({ left: 8, right: 8, top: 8, bottom: 8 })
+                        .alignItems(VerticalAlign.Center)
+                        .onClick(() => {
+                          if (this.viewMode === VIEW_MODE_YEAR) {
+                            this.jumpToMonthFromYearlyRow(row.periodIndex);
+                          }
+                        })
+                      }
+                      .width('100%')
+                    }, (row: PeriodBreakdownItem) =>
+                      `bd_${this.viewMode}_${row.key}_${row.income}_${row.expense}_${row.balance}_${row.count}_` +
+                      `${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`
+                    )
+                  }
+                  .width('100%')
+
+                  // 合计尾行
+                  Row({ space: 4 }) {
+                    Text(this.viewMode === VIEW_MODE_YEAR ? '年度合计' : '月度合计')
+                      .width(66)
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.text_primary'))
+                    Text(this.formatBreakdownCellAmount(this.stats.totalIncome))
+                      .layoutWeight(1)
+                      .textAlign(TextAlign.End)
+                      .fontSize(11.5)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.stats.totalIncome > 0 ? $r('app.color.income_color') : $r('app.color.text_tertiary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(this.formatBreakdownCellAmount(this.stats.totalExpense))
+                      .layoutWeight(1)
+                      .textAlign(TextAlign.End)
+                      .fontSize(11.5)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.stats.totalExpense > 0 ? $r('app.color.expense_color') : $r('app.color.text_tertiary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(this.formatBreakdownCellAmount(this.stats.balance))
+                      .layoutWeight(1)
+                      .textAlign(TextAlign.End)
+                      .fontSize(11.5)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(
+                        this.stats.balance > 0
+                          ? this.themePrimary
+                          : (this.stats.balance < 0 ? $r('app.color.expense_color') : $r('app.color.text_tertiary'))
+                      )
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  }
+                  .width('100%')
+                  .padding({ left: 8, right: 8, top: 8, bottom: 8 })
+                  .borderRadius(10)
+                  .backgroundColor(this.themePrimarySoft)
+                  .alignItems(VerticalAlign.Center)
+                }
+              }
+              .width('100%')
+              .padding(14)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
+
               // 分类排行明细卡片
               Column({ space: 12 }) {
                 Row() {
@@ -1453,6 +1814,153 @@ export struct StatisticsView {
               .padding(16)
               .borderRadius(16)
               .backgroundColor($r('app.color.bg_card'))
+
+              // 单笔明细排行板块（按单笔金额从高到低展示，支持点击查看/编辑详情及展开全部）
+              Column({ space: 10 }) {
+                Row() {
+                  Text(this.activeType === TransactionType.EXPENSE ? '支出明细排行' : '收入明细排行')
+                    .fontSize(15)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                  if (this.stats.topTransactions.length > 0) {
+                    Text(`共 ${this.stats.transactionCount} 笔 · 点击查看 ›`)
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_tertiary'))
+                  }
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.SpaceBetween)
+                .alignItems(VerticalAlign.Center)
+
+                if (this.stats.topTransactions.length === 0) {
+                  Column({ space: 6 }) {
+                    Text('当前周期暂无单笔明细排行')
+                      .fontSize(13)
+                      .fontColor($r('app.color.text_tertiary'))
+                  }
+                  .width('100%')
+                  .padding({ top: 14, bottom: 14 })
+                  .alignItems(HorizontalAlign.Center)
+                } else {
+                  Column({ space: 0 }) {
+                    ForEach(this.getVisibleTopTransactions(), (tx: TransactionItem, idx: number) => {
+                      Column() {
+                        if (idx > 0) {
+                          Divider().color($r('app.color.divider')).strokeWidth(0.5)
+                        }
+                        Row({ space: 8 }) {
+                          Text(`${idx + 1}`)
+                            .width(22)
+                            .height(22)
+                            .borderRadius(11)
+                            .textAlign(TextAlign.Center)
+                            .fontSize(11)
+                            .fontWeight(FontWeight.Bold)
+                            .fontColor(this.getRankBadgeColor(idx))
+                            .backgroundColor(this.getRankBadgeBg(idx))
+
+                          Stack({ alignContent: Alignment.Center }) {
+                            Circle()
+                              .width(32)
+                              .height(32)
+                              .fill(tx.categoryColor)
+                              .opacity(0.16)
+                            AppIcon({
+                              icon: tx.categoryIcon,
+                              iconSize: 16,
+                              tintColor: tx.categoryColor
+                            })
+                          }
+
+                          Column({ space: 2 }) {
+                            Text(tx.note.trim().length > 0 ? `${tx.categoryName} · ${tx.note.trim()}` : tx.categoryName)
+                              .fontSize(13.5)
+                              .fontWeight(FontWeight.Medium)
+                              .fontColor($r('app.color.text_primary'))
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            Text(`${DateUtils.formatFullDateTime(tx.occurredAt)} · ${tx.accountName}`)
+                              .fontSize(11)
+                              .fontColor($r('app.color.text_tertiary'))
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          }
+                          .layoutWeight(1)
+                          .alignItems(HorizontalAlign.Start)
+
+                          Column({ space: 1 }) {
+                            Text(
+                              `${this.activeType === TransactionType.EXPENSE ? '-' : '+'}` +
+                              `${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, this.hideAmount)}`
+                            )
+                              .fontSize(14)
+                              .fontWeight(FontWeight.Bold)
+                              .fontColor(
+                                this.activeType === TransactionType.EXPENSE
+                                  ? $r('app.color.expense_color')
+                                  : $r('app.color.income_color')
+                              )
+                              .maxLines(1)
+                            Text(
+                              FormatUtils.formatPercent(
+                                this.stats.activeTotal > 0 ? tx.amount / this.stats.activeTotal : 0
+                              )
+                            )
+                              .fontSize(10)
+                              .fontColor($r('app.color.text_tertiary'))
+                              .maxLines(1)
+                          }
+                          .alignItems(HorizontalAlign.End)
+                        }
+                        .width('100%')
+                        .padding({ top: 9, bottom: 9 })
+                        .alignItems(VerticalAlign.Center)
+                        .onClick(() => this.openBillDetail(tx))
+                      }
+                      .width('100%')
+                    }, (tx: TransactionItem, idx: number) =>
+                      `top_tx_${idx}_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.categoryName}_${tx.categoryIcon}_` +
+                      `${tx.categoryColor}_${tx.accountName}_${tx.note}_${tx.occurredAt}_${this.stats.activeTotal}_` +
+                      `${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`
+                    )
+                  }
+                  .width('100%')
+
+                  if (this.stats.topTransactions.length > 5) {
+                    Row({ space: 4 }) {
+                      Text(
+                        this.isBillRankExpanded
+                          ? '收起至前 5 笔'
+                          : `展开更多（查看前 ${this.stats.topTransactions.length} 笔）`
+                      )
+                        .fontSize(12)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(this.themePrimary)
+                      AppIcon({
+                        icon: IconRegistry.UI_ARROW_DOWN,
+                        iconSize: 13,
+                        tintColor: this.themePrimary
+                      })
+                        .rotate({ angle: this.isBillRankExpanded ? 180 : 0 })
+                    }
+                    .width('100%')
+                    .height(34)
+                    .borderRadius(10)
+                    .backgroundColor(this.themePrimarySoft)
+                    .justifyContent(FlexAlign.Center)
+                    .alignItems(VerticalAlign.Center)
+                    .onClick(() => {
+                      this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
+                        this.isBillRankExpanded = !this.isBillRankExpanded;
+                      });
+                    })
+                  }
+                }
+              }
+              .width('100%')
+              .padding(16)
+              .borderRadius(16)
+              .backgroundColor($r('app.color.bg_card'))
             }
             .width('100%')
             .padding({ left: 16, right: 16, top: 14, bottom: 24 })
@@ -1493,5 +2001,11 @@ export struct StatisticsView {
     }
     .width('100%')
     .height('100%')
+    .bindSheet($$this.showBillDetailSheet, this.buildBillDetailSheetContent(), {
+      height: SheetSize.MEDIUM,
+      showClose: false,
+      dragBar: true,
+      backgroundColor: $r('app.color.bg_card')
+    })
   }
 }

@@ -46,6 +46,9 @@ toAccountId
 occurredAt
 dayOfPeriod
 nextRunAt
+amountStep
+totalCount
+remainingCount
 monthLabel
 monthExpenseText
 monthIncomeText

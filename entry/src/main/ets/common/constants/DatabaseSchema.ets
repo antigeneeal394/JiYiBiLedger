@@ -1,9 +1,9 @@
 /**
- * RelationalStore (SQLite) 数据库架构定义（v2：新增周期固定账单表）
+ * RelationalStore (SQLite) 数据库架构定义（v3：周期固定账单支持每期递减金额与剩余期数）
  */
 export class DatabaseSchema {
   public static readonly DB_NAME: string = 'jiyibi_ledger.db';
-  public static readonly DB_VERSION: number = 2;
+  public static readonly DB_VERSION: number = 3;
 
   public static readonly TABLE_ACCOUNTS: string = 'accounts';
   public static readonly TABLE_CATEGORIES: string = 'categories';
@@ -78,7 +78,10 @@ export class DatabaseSchema {
       day_of_period INTEGER NOT NULL DEFAULT 1,
       next_run_at INTEGER NOT NULL DEFAULT 0,
       enabled INTEGER NOT NULL DEFAULT 1,
-      created_at INTEGER NOT NULL DEFAULT 0
+      created_at INTEGER NOT NULL DEFAULT 0,
+      amount_step REAL NOT NULL DEFAULT 0,
+      total_count INTEGER NOT NULL DEFAULT 0,
+      remaining_count INTEGER NOT NULL DEFAULT 0
     )
   `;
 

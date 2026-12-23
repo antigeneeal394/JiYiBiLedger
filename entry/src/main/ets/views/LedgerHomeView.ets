@@ -423,7 +423,8 @@ export struct LedgerHomeView {
   }
 
   private buildRecurringRuleKey(rule: RecurringRuleItem): string {
-    return `home_rec_${rule.id}_${rule.title}_${rule.note}_${rule.transactionType}_${rule.amount}_${rule.frequency}_` +
+    return `home_rec_${rule.id}_${rule.title}_${rule.note}_${rule.transactionType}_${rule.amount}_` +
+      `${rule.amountStep}_${rule.totalCount}_${rule.remainingCount}_${rule.frequency}_` +
       `${rule.dayOfPeriod}_${rule.nextRunAt}_${rule.enabled}_${rule.categoryName}_${rule.categoryIcon}_` +
       `${rule.categoryColor}_${rule.accountName}_${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`;
   }
@@ -1255,7 +1256,11 @@ export struct LedgerHomeView {
                           .alignItems(VerticalAlign.Center)
 
                           Row({ space: 8 }) {
-                            Text(`${rule.categoryName} · ${rule.accountName}`)
+                            Text(
+                              rule.isDecreasing()
+                                ? `${rule.categoryName} · ${rule.accountName} · 每期递减 ${FormatUtils.formatCurrency(rule.amountStep, this.currencySymbol, this.hideAmount)}`
+                                : `${rule.categoryName} · ${rule.accountName}`
+                            )
                               .fontSize(11)
                               .fontColor($r('app.color.text_tertiary'))
                               .maxLines(1)
@@ -1263,12 +1268,20 @@ export struct LedgerHomeView {
                               .layoutWeight(1)
 
                             Text(
-                              rule.enabled
-                                ? `下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`
-                                : '已暂停'
+                              rule.isPaidOff()
+                                ? '已还清'
+                                : (!rule.enabled
+                                  ? '已暂停'
+                                  : (rule.hasInstallmentLimit()
+                                    ? `剩${rule.remainingCount}期 · ${DateUtils.formatShortDate(rule.nextRunAt)}`
+                                    : `下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`))
                             )
                               .fontSize(11)
-                              .fontColor(rule.enabled ? $r('app.color.text_secondary') : $r('app.color.text_tertiary'))
+                              .fontColor(
+                                rule.isPaidOff()
+                                  ? this.themePrimary
+                                  : (rule.enabled ? $r('app.color.text_secondary') : $r('app.color.text_tertiary'))
+                              )
                           }
                           .width('100%')
                           .justifyContent(FlexAlign.SpaceBetween)

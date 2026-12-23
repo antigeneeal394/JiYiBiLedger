@@ -24,6 +24,52 @@ export function getFrequencyLabel(frequency: RecurringFrequency, dayOfPeriod: nu
 }
 
 /**
+ * 周期账单金额变化模式
+ */
+export enum RecurringAmountMode {
+  FIXED = 0,
+  DECREASING = 1
+}
+
+/**
+ * 等额本金还款测算结果
+ */
+export interface EqualPrincipalCalcResult {
+  firstPayment: number;
+  monthlyDecrease: number;
+  monthlyPrincipal: number;
+  totalInterest: number;
+}
+
+/**
+ * 纯函数：根据剩余本金、年利率(%)、剩余期数(月)测算等额本金首期应还金额与每月递减额
+ */
+export function calculateEqualPrincipal(
+  principal: number,
+  annualRatePercent: number,
+  months: number
+): EqualPrincipalCalcResult | null {
+  if (!Number.isFinite(principal) || principal <= 0 ||
+    !Number.isFinite(annualRatePercent) || annualRatePercent < 0 ||
+    !Number.isFinite(months) || Math.floor(months) < 1) {
+    return null;
+  }
+  const n: number = Math.floor(months);
+  const monthlyRate: number = annualRatePercent / 100 / 12;
+  const rawMonthlyPrincipal: number = principal / n;
+  const firstPayment: number = Math.round((rawMonthlyPrincipal + principal * monthlyRate) * 100) / 100;
+  const monthlyDecrease: number = Math.round((rawMonthlyPrincipal * monthlyRate) * 100) / 100;
+  const monthlyPrincipal: number = Math.round(rawMonthlyPrincipal * 100) / 100;
+  const totalInterest: number = Math.round(((n + 1) * principal * monthlyRate / 2) * 100) / 100;
+  return {
+    firstPayment: firstPayment,
+    monthlyDecrease: monthlyDecrease,
+    monthlyPrincipal: monthlyPrincipal,
+    totalInterest: totalInterest
+  };
+}
+
+/**
  * 周期固定账单规则模型
  */
 export class RecurringRuleItem {
@@ -31,6 +77,9 @@ export class RecurringRuleItem {
   public title: string = '';
   public transactionType: TransactionType = TransactionType.EXPENSE;
   public amount: number = 0;
+  public amountStep: number = 0;      // 每期递减金额（0=固定金额，>0=每期执行后自动递减）
+  public totalCount: number = 0;      // 总期数（0=不限期长期循环，>0=分期/还贷总期数）
+  public remainingCount: number = 0;  // 剩余期数（归 0 自动停止并标记已还清）
   public categoryId: number = 0;
   public accountId: number = 0;
   public toAccountId: number = 0;
@@ -48,12 +97,27 @@ export class RecurringRuleItem {
   public accountName: string = '默认账户';
   public toAccountName: string = '';
 
+  public isDecreasing(): boolean {
+    return this.amountStep > 0;
+  }
+
+  public hasInstallmentLimit(): boolean {
+    return this.totalCount > 0;
+  }
+
+  public isPaidOff(): boolean {
+    return this.totalCount > 0 && this.remainingCount <= 0;
+  }
+
   public clone(): RecurringRuleItem {
     const copy: RecurringRuleItem = new RecurringRuleItem();
     copy.id = this.id;
     copy.title = this.title;
     copy.transactionType = this.transactionType;
     copy.amount = this.amount;
+    copy.amountStep = this.amountStep;
+    copy.totalCount = this.totalCount;
+    copy.remainingCount = this.remainingCount;
     copy.categoryId = this.categoryId;
     copy.accountId = this.accountId;
     copy.toAccountId = this.toAccountId;

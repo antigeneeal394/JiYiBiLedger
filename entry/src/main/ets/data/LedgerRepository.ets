@@ -1137,6 +1137,28 @@ export class LedgerRepository {
     if (!Number.isFinite(rule.amount) || rule.amount <= 0) {
       throw new Error('周期账单金额必须大于 0');
     }
+    if (!Number.isFinite(rule.amountStep) || rule.amountStep < 0) {
+      throw new Error('每期递减金额不能为负数');
+    }
+    if (!Number.isFinite(rule.remainingCount) || rule.remainingCount < 0) {
+      throw new Error('剩余期数不能为负数');
+    }
+    if (!Number.isFinite(rule.totalCount) || rule.totalCount < 0) {
+      throw new Error('总期数不能为负数');
+    }
+    rule.amount = FormatUtils.roundCurrency(rule.amount);
+    rule.amountStep = FormatUtils.roundCurrency(rule.amountStep);
+    rule.remainingCount = Math.floor(rule.remainingCount);
+    rule.totalCount = Math.floor(rule.totalCount);
+    if (rule.remainingCount > 600 || rule.totalCount > 600) {
+      throw new Error('分期期数不能超过 600 期');
+    }
+    if (rule.remainingCount > 0 && rule.totalCount < rule.remainingCount) {
+      rule.totalCount = rule.remainingCount;
+    }
+    if (rule.amountStep > 0 && rule.amountStep >= rule.amount && rule.remainingCount !== 1) {
+      throw new Error('每期递减金额需小于当前期金额');
+    }
     if (rule.transactionType !== TransactionType.TRANSFER && rule.categoryId <= 0) {
       throw new Error(rule.transactionType === TransactionType.INCOME ? '请选择收入分类' : '请选择消费分类');
     }
@@ -1150,6 +1172,10 @@ export class LedgerRepository {
       const existing: RecurringRuleItem | null = await this.recurringDao.getById(rule.id);
       if (existing === null) {
         throw new Error('未找到对应的周期账单规则');
+      }
+      // 若原规则已还清，本次编辑重新设置了剩余期数，则自动恢复启用
+      if (existing.isPaidOff() && rule.remainingCount > 0) {
+        rule.enabled = true;
       }
       const scheduleChanged: boolean =
         existing.frequency !== rule.frequency || existing.dayOfPeriod !== rule.dayOfPeriod;
@@ -1193,6 +1219,9 @@ export class LedgerRepository {
     if (existing === null) {
       return;
     }
+    if (enabled && existing.isPaidOff()) {
+      throw new Error('该规则已还清（剩余 0 期），请先编辑剩余期数后再开启');
+    }
     const now: number = Date.now();
     if (enabled && existing.nextRunAt <= now) {
       const freshNext: number = DateUtils.computeNextRecurringRun(
@@ -1213,35 +1242,71 @@ export class LedgerRepository {
     this.notifyDataChanged();
   }
 
+  private buildRecurringTxNote(rule: RecurringRuleItem, isAuto: boolean, nextRemaining: number): string {
+    const base: string = rule.note.trim().length > 0
+      ? rule.note.trim()
+      : `${isAuto ? '[周期自动]' : '[周期]'} ${rule.title}`;
+    if (!rule.hasInstallmentLimit()) {
+      return base;
+    }
+    if (nextRemaining <= 0) {
+      return `${base}（末期已还清）`;
+    }
+    return `${base}（剩${nextRemaining}期）`;
+  }
+
   /**
-   * 立即手动执行一次指定周期账单入账
+   * 立即手动执行一次指定周期账单记账（自动推进每期递减金额与剩余期数）
    */
   public async triggerRecurringRuleNow(ruleId: number): Promise<number> {
     const rule: RecurringRuleItem | null = await this.recurringDao.getById(ruleId);
     if (rule === null) {
       throw new Error('未找到对应的周期账单规则');
     }
+    if (rule.isPaidOff()) {
+      throw new Error('该分期/还贷规则已还清，如需继续请先编辑剩余期数');
+    }
+
     const now: number = Date.now();
+    let nextRemaining: number = rule.remainingCount;
+    let nextAmount: number = rule.amount;
+    let nextEnabled: boolean = rule.enabled;
+
+    if (rule.hasInstallmentLimit()) {
+      nextRemaining = Math.max(0, rule.remainingCount - 1);
+      if (nextRemaining === 0) {
+        nextEnabled = false;
+      }
+    }
+    if (nextEnabled && rule.amountStep > 0) {
+      const decreased: number = FormatUtils.roundCurrency(rule.amount - rule.amountStep);
+      if (decreased <= 0) {
+        nextEnabled = false;
+      } else {
+        nextAmount = decreased;
+      }
+    }
+
     const tx: TransactionItem = new TransactionItem();
     tx.transactionType = rule.transactionType;
     tx.amount = rule.amount;
     tx.categoryId = rule.categoryId;
     tx.accountId = rule.accountId;
     tx.toAccountId = rule.toAccountId;
-    tx.note = rule.note.trim().length > 0 ? rule.note.trim() : `[周期] ${rule.title}`;
+    tx.note = this.buildRecurringTxNote(rule, false, nextRemaining);
     tx.occurredAt = now;
 
     const txId: number = await this.transactionDao.insertWithBalanceSync(tx);
-    if (rule.nextRunAt <= now) {
-      const nextRun: number = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, now, false);
-      await this.recurringDao.updateNextRunAt(rule.id, nextRun);
-    }
+    const nextRun: number = rule.nextRunAt <= now
+      ? DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, now, false)
+      : rule.nextRunAt;
+    await this.recurringDao.updateExecutionState(rule.id, nextRun, nextAmount, nextRemaining, nextEnabled);
     this.notifyDataChanged();
     return txId;
   }
 
   /**
-   * 检查并自动入账所有已到期的启用周期规则（单条规则最多补录 12 期防止异常死循环）
+   * 检查并自动记账所有已到期的启用周期规则（单条规则最多补录 12 期防止异常死循环；支持每期递减与到期自动还清）
    */
   public async processDueRecurringRules(nowMs: number = Date.now()): Promise<number> {
     const dueRules: RecurringRuleItem[] = await this.recurringDao.queryDueRules(nowMs);
@@ -1254,22 +1319,46 @@ export class LedgerRepository {
 
     for (let i: number = 0; i < dueRules.length; i++) {
       const rule: RecurringRuleItem = dueRules[i];
+      if (rule.isPaidOff()) {
+        await this.recurringDao.updateExecutionState(rule.id, rule.nextRunAt, rule.amount, 0, false);
+        continue;
+      }
+
       let scheduledAt: number = rule.nextRunAt;
+      let currentAmount: number = rule.amount;
+      let currentRemaining: number = rule.remainingCount;
+      let currentEnabled: boolean = rule.enabled;
       let cycles: number = 0;
 
-      while (scheduledAt > 0 && scheduledAt <= nowMs && cycles < maxCatchUpCycles) {
+      while (currentEnabled && scheduledAt > 0 && scheduledAt <= nowMs && cycles < maxCatchUpCycles) {
+        const nextRemaining: number = rule.hasInstallmentLimit()
+          ? Math.max(0, currentRemaining - 1)
+          : currentRemaining;
+
         const tx: TransactionItem = new TransactionItem();
         tx.transactionType = rule.transactionType;
-        tx.amount = rule.amount;
+        tx.amount = currentAmount;
         tx.categoryId = rule.categoryId;
         tx.accountId = rule.accountId;
         tx.toAccountId = rule.toAccountId;
-        tx.note = rule.note.trim().length > 0 ? rule.note.trim() : `[周期自动] ${rule.title}`;
+        tx.note = this.buildRecurringTxNote(rule, true, nextRemaining);
         tx.occurredAt = scheduledAt;
 
         await this.transactionDao.insertWithBalanceSync(tx);
         postedCount++;
         cycles++;
+
+        currentRemaining = nextRemaining;
+        if (rule.hasInstallmentLimit() && currentRemaining <= 0) {
+          currentEnabled = false;
+        } else if (rule.amountStep > 0) {
+          const decreased: number = FormatUtils.roundCurrency(currentAmount - rule.amountStep);
+          if (decreased <= 0) {
+            currentEnabled = false;
+          } else {
+            currentAmount = decreased;
+          }
+        }
 
         const nextAt: number = DateUtils.computeNextRecurringRun(
           rule.frequency,
@@ -1284,10 +1373,16 @@ export class LedgerRepository {
         scheduledAt = nextAt;
       }
 
-      if (scheduledAt <= nowMs) {
+      if (currentEnabled && scheduledAt <= nowMs) {
         scheduledAt = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false);
       }
-      await this.recurringDao.updateNextRunAt(rule.id, scheduledAt);
+      await this.recurringDao.updateExecutionState(
+        rule.id,
+        scheduledAt,
+        currentAmount,
+        currentRemaining,
+        currentEnabled
+      );
     }
 
     if (postedCount > 0) {
@@ -1400,6 +1495,9 @@ export class LedgerRepository {
           'title': r.title,
           'transaction_type': r.transactionType,
           'amount': FormatUtils.roundCurrency(r.amount),
+          'amount_step': FormatUtils.roundCurrency(Math.max(0, r.amountStep)),
+          'total_count': Math.max(0, Math.floor(r.totalCount)),
+          'remaining_count': Math.max(0, Math.floor(r.remainingCount)),
           'category_id': r.categoryId,
           'account_id': r.accountId,
           'to_account_id': r.toAccountId,

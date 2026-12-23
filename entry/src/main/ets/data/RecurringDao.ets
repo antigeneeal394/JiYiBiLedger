@@ -76,6 +76,9 @@ export class RecurringDao {
       'title': rule.title.trim(),
       'transaction_type': rule.transactionType,
       'amount': FormatUtils.roundCurrency(rule.amount),
+      'amount_step': FormatUtils.roundCurrency(Math.max(0, rule.amountStep)),
+      'total_count': Math.max(0, Math.floor(rule.totalCount)),
+      'remaining_count': Math.max(0, Math.floor(rule.remainingCount)),
       'category_id': rule.categoryId,
       'account_id': rule.accountId,
       'to_account_id': rule.toAccountId,
@@ -98,6 +101,9 @@ export class RecurringDao {
       'title': rule.title.trim(),
       'transaction_type': rule.transactionType,
       'amount': FormatUtils.roundCurrency(rule.amount),
+      'amount_step': FormatUtils.roundCurrency(Math.max(0, rule.amountStep)),
+      'total_count': Math.max(0, Math.floor(rule.totalCount)),
+      'remaining_count': Math.max(0, Math.floor(rule.remainingCount)),
       'category_id': rule.categoryId,
       'account_id': rule.accountId,
       'to_account_id': rule.toAccountId,
@@ -124,13 +130,25 @@ export class RecurringDao {
     return await store.update(bucket, predicates);
   }
 
-  public async updateNextRunAt(id: number, nextRunAt: number): Promise<number> {
+  /**
+   * 单次原子更新周期规则执行后的推进状态（下次执行时间、递减后下期金额、剩余期数与启停状态）
+   */
+  public async updateExecutionState(
+    id: number,
+    nextRunAt: number,
+    nextAmount: number,
+    remainingCount: number,
+    enabled: boolean
+  ): Promise<number> {
     const store: relationalStore.RdbStore = this.getStore();
     const predicates: relationalStore.RdbPredicates =
       new relationalStore.RdbPredicates(DatabaseSchema.TABLE_RECURRING_RULES);
     predicates.equalTo('id', id);
     const bucket: relationalStore.ValuesBucket = {
-      'next_run_at': nextRunAt
+      'next_run_at': nextRunAt,
+      'amount': FormatUtils.roundCurrency(nextAmount),
+      'remaining_count': Math.max(0, Math.floor(remainingCount)),
+      'enabled': enabled ? 1 : 0
     };
     return await store.update(bucket, predicates);
   }
@@ -176,6 +194,12 @@ export class RecurringDao {
     item.title = rs.getString(rs.getColumnIndex('title'));
     item.transactionType = rs.getLong(rs.getColumnIndex('transaction_type')) as TransactionType;
     item.amount = FormatUtils.roundCurrency(rs.getDouble(rs.getColumnIndex('amount')));
+    const stepIdx: number = rs.getColumnIndex('amount_step');
+    item.amountStep = stepIdx >= 0 ? FormatUtils.roundCurrency(Math.max(0, rs.getDouble(stepIdx))) : 0;
+    const totalIdx: number = rs.getColumnIndex('total_count');
+    item.totalCount = totalIdx >= 0 ? Math.max(0, rs.getLong(totalIdx)) : 0;
+    const remIdx: number = rs.getColumnIndex('remaining_count');
+    item.remainingCount = remIdx >= 0 ? Math.max(0, rs.getLong(remIdx)) : 0;
     item.categoryId = rs.getLong(rs.getColumnIndex('category_id'));
     item.accountId = rs.getLong(rs.getColumnIndex('account_id'));
     item.toAccountId = rs.getLong(rs.getColumnIndex('to_account_id'));

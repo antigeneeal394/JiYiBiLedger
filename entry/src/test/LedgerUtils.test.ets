@@ -16,7 +16,13 @@ import { IconRegistry } from '../main/ets/common/utils/IconRegistry';
 import { AccountItem, AccountType } from '../main/ets/model/AccountModel';
 import { BudgetItem } from '../main/ets/model/BudgetModel';
 import { CategoryItem } from '../main/ets/model/CategoryModel';
-import { CalendarDayCell, RecurringFrequency, RecurringRuleItem } from '../main/ets/model/RecurringModel';
+import {
+  calculateEqualPrincipal,
+  CalendarDayCell,
+  EqualPrincipalCalcResult,
+  RecurringFrequency,
+  RecurringRuleItem
+} from '../main/ets/model/RecurringModel';
 import { TransactionItem, TransactionType } from '../main/ets/model/TransactionModel';
 
 export default function ledgerUtilsTest(): void {
@@ -198,8 +204,11 @@ export default function ledgerUtilsTest(): void {
 
       const rule: RecurringRuleItem = new RecurringRuleItem();
       rule.id = 3;
-      rule.title = '房租';
-      rule.amount = 3500;
+      rule.title = '等额本金房贷';
+      rule.amount = 5416.67;
+      rule.amountStep = 10.42;
+      rule.totalCount = 240;
+      rule.remainingCount = 180;
       rule.categoryId = 1;
       rule.accountId = 1;
       rule.frequency = RecurringFrequency.MONTHLY;
@@ -210,13 +219,16 @@ export default function ledgerUtilsTest(): void {
       const serialized: string = BackupUtils.serializeBackup(snapshot);
       const parsed: BackupSnapshot = BackupUtils.parseBackup(serialized);
 
-      expect(parsed.schemaVersion).assertEqual(2);
+      expect(parsed.schemaVersion).assertEqual(3);
       expect(parsed.accounts.length).assertEqual(1);
       expect(parsed.accounts[0].balance).assertEqual(1234.56);
       expect(parsed.transactions.length).assertEqual(1);
       expect(parsed.transactions[0].note).assertEqual('拉面');
       expect(parsed.recurringRules.length).assertEqual(1);
-      expect(parsed.recurringRules[0].title).assertEqual('房租');
+      expect(parsed.recurringRules[0].title).assertEqual('等额本金房贷');
+      expect(parsed.recurringRules[0].amountStep).assertEqual(10.42);
+      expect(parsed.recurringRules[0].totalCount).assertEqual(240);
+      expect(parsed.recurringRules[0].remainingCount).assertEqual(180);
 
       let threwMalformed: boolean = false;
       try {
@@ -365,6 +377,35 @@ export default function ledgerUtilsTest(): void {
       expect(oceanSysDark.isDark).assertTrue();
       expect(oceanLight.primary !== oceanDark.primary).assertTrue();
       expect(oceanLight.primarySoft !== oceanDark.primarySoft).assertTrue();
+    });
+
+    it('equal_principal_loan_calculator_computes_accurate_payments', 0, () => {
+      // 120万、年利率 3.6%（月利率 0.3%）、240 期（20年）等额本金：
+      // 月还本金 = 5000.00，首期利息 = 3600.00 -> 首期应还 = 8600.00
+      // 每月递减 = 5000 * 0.003 = 15.00
+      // 总利息 = (240 + 1) * 1200000 * 0.003 / 2 = 433800.00
+      const res: EqualPrincipalCalcResult | null = calculateEqualPrincipal(1200000, 3.6, 240);
+      expect(res !== null).assertTrue();
+      if (res !== null) {
+        expect(res.monthlyPrincipal).assertEqual(5000);
+        expect(res.firstPayment).assertEqual(8600);
+        expect(res.monthlyDecrease).assertEqual(15);
+        expect(res.totalInterest).assertEqual(433800);
+      }
+
+      // 0% 免息分期：12000 元分 12 期 -> 首期 1000，递减 0，总息 0
+      const zeroRate: EqualPrincipalCalcResult | null = calculateEqualPrincipal(12000, 0, 12);
+      expect(zeroRate !== null).assertTrue();
+      if (zeroRate !== null) {
+        expect(zeroRate.firstPayment).assertEqual(1000);
+        expect(zeroRate.monthlyDecrease).assertEqual(0);
+        expect(zeroRate.totalInterest).assertEqual(0);
+      }
+
+      // 非法输入拦截
+      expect(calculateEqualPrincipal(0, 3.6, 240) === null).assertTrue();
+      expect(calculateEqualPrincipal(100000, -1, 12) === null).assertTrue();
+      expect(calculateEqualPrincipal(100000, 3.6, 0) === null).assertTrue();
     });
   });
 }

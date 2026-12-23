@@ -6,7 +6,10 @@ import { LedgerRepository } from '../data/LedgerRepository';
 import { AccountItem } from '../model/AccountModel';
 import { CategoryItem } from '../model/CategoryModel';
 import {
+  calculateEqualPrincipal,
+  EqualPrincipalCalcResult,
   getFrequencyLabel,
+  RecurringAmountMode,
   RecurringFrequency,
   RecurringRuleItem
 } from '../model/RecurringModel';
@@ -23,7 +26,7 @@ const MONTHLY_DAY_ROWS: number[][] = [
 const WEEKLY_LABELS: string[] = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 /**
- * 周期固定账单管理半模态页（支持房租/工资/订阅等按月、按周、按日自动记账）
+ * 周期固定账单管理半模态页（支持房租/工资/订阅固定金额及等额本金还贷逐期递减自动记账）
  */
 @Component
 export struct RecurringManageSheet {
@@ -45,6 +48,13 @@ export struct RecurringManageSheet {
   // 新建 / 编辑规则表单状态
   @State titleInput: string = '';
   @State amountInput: string = '';
+  @State amountMode: RecurringAmountMode = RecurringAmountMode.FIXED;
+  @State amountStepInput: string = '';
+  @State remainingCountInput: string = '';
+  @State showLoanCalc: boolean = false;
+  @State loanPrincipalInput: string = '';
+  @State loanAnnualRateInput: string = '';
+  @State loanMonthsInput: string = '';
   @State noteInput: string = '';
   @State selectedType: TransactionType = TransactionType.EXPENSE;
   @State selectedFrequency: RecurringFrequency = RecurringFrequency.MONTHLY;
@@ -218,6 +228,13 @@ export struct RecurringManageSheet {
     this.editingRule = null;
     this.titleInput = '';
     this.amountInput = '';
+    this.amountMode = RecurringAmountMode.FIXED;
+    this.amountStepInput = '';
+    this.remainingCountInput = '';
+    this.showLoanCalc = false;
+    this.loanPrincipalInput = '';
+    this.loanAnnualRateInput = '';
+    this.loanMonthsInput = '';
     this.noteInput = '';
     this.selectedType = TransactionType.EXPENSE;
     this.selectedFrequency = RecurringFrequency.MONTHLY;
@@ -236,6 +253,13 @@ export struct RecurringManageSheet {
     this.editingRule = rule.clone();
     this.titleInput = rule.title;
     this.amountInput = rule.amount.toFixed(2);
+    this.amountMode = rule.amountStep > 0 ? RecurringAmountMode.DECREASING : RecurringAmountMode.FIXED;
+    this.amountStepInput = rule.amountStep > 0 ? rule.amountStep.toFixed(2) : '';
+    this.remainingCountInput = rule.hasInstallmentLimit() ? `${rule.remainingCount}` : '';
+    this.showLoanCalc = false;
+    this.loanPrincipalInput = '';
+    this.loanAnnualRateInput = '';
+    this.loanMonthsInput = '';
     this.noteInput = rule.note;
     this.selectedType = rule.transactionType === TransactionType.INCOME
       ? TransactionType.INCOME
@@ -253,18 +277,136 @@ export struct RecurringManageSheet {
     this.resetFormState();
   }
 
+  private parseRemainingCountInput(): number {
+    const raw: string = this.remainingCountInput.trim();
+    if (raw.length === 0) {
+      return 0;
+    }
+    const val: number = Number(raw);
+    if (!Number.isFinite(val)) {
+      return -1;
+    }
+    return Math.floor(val);
+  }
+
+  private getLoanCalcPreview(): EqualPrincipalCalcResult | null {
+    const principal: number = FormatUtils.parseAmount(this.loanPrincipalInput);
+    const rateRaw: string = this.loanAnnualRateInput.trim();
+    const annualRate: number = rateRaw.length > 0 ? Number(rateRaw) : -1;
+    const months: number = Math.floor(Number(this.loanMonthsInput.trim()) || 0);
+    if (principal <= 0 || !Number.isFinite(annualRate) || annualRate < 0 || annualRate > 50 || months < 1 || months > 600) {
+      return null;
+    }
+    return calculateEqualPrincipal(principal, annualRate, months);
+  }
+
+  private getLoanCalcSummaryText(): string {
+    const res: EqualPrincipalCalcResult | null = this.getLoanCalcPreview();
+    if (res === null) {
+      return '输入剩余本金、年利率和期数，自动测算等额本金还款计划';
+    }
+    return `月还本金 ${FormatUtils.formatCurrency(res.monthlyPrincipal, this.currencySymbol, false)} · ` +
+      `下期应还 ${FormatUtils.formatCurrency(res.firstPayment, this.currencySymbol, false)} · ` +
+      `每月递减 ${FormatUtils.formatCurrency(res.monthlyDecrease, this.currencySymbol, false)} · ` +
+      `剩余总息 ${FormatUtils.formatCurrency(res.totalInterest, this.currencySymbol, false)}`;
+  }
+
+  private applyLoanCalcToForm(): void {
+    const res: EqualPrincipalCalcResult | null = this.getLoanCalcPreview();
+    if (res === null) {
+      this.getUIContext().getPromptAction().showToast({
+        message: '请输入有效的本金、年利率（0~50%）和期数（1~600月）',
+        duration: 1800
+      });
+      return;
+    }
+    const months: number = Math.max(1, Math.min(600, Math.floor(Number(this.loanMonthsInput.trim()) || 0)));
+    this.amountMode = RecurringAmountMode.DECREASING;
+    this.amountInput = res.firstPayment.toFixed(2);
+    this.amountStepInput = res.monthlyDecrease.toFixed(2);
+    this.remainingCountInput = `${months}`;
+    this.selectedFrequency = RecurringFrequency.MONTHLY;
+    this.showLoanCalc = false;
+    this.getUIContext().getPromptAction().showToast({
+      message: '已自动填入下期金额、每月递减额与剩余期数',
+      duration: 1800
+    });
+  }
+
+  private getNextPeriodPreviewText(): string {
+    const amt: number = FormatUtils.parseAmount(this.amountInput);
+    const rem: number = this.parseRemainingCountInput();
+    if (amt <= 0) {
+      return '';
+    }
+    if (this.amountMode === RecurringAmountMode.DECREASING) {
+      const step: number = FormatUtils.parseAmount(this.amountStepInput);
+      if (step <= 0) {
+        return '请输入每期递减金额（如等额本金每月固定减少的利息额）';
+      }
+      if (rem === 1) {
+        return `当前为最后 1 期（${FormatUtils.formatCurrency(amt, this.currencySymbol, false)}），记账后自动标记已还清`;
+      }
+      const second: number = FormatUtils.roundCurrency(amt - step);
+      if (second <= 0) {
+        return '提示：每期递减金额需小于当前期金额';
+      }
+      const third: number = FormatUtils.roundCurrency(amt - step * 2);
+      if (third > 0 && (rem <= 0 || rem >= 3)) {
+        return `走势预览：本期 ${FormatUtils.formatCurrency(amt, this.currencySymbol, false)} → 下期 ${FormatUtils.formatCurrency(second, this.currencySymbol, false)} → 第3期 ${FormatUtils.formatCurrency(third, this.currencySymbol, false)}`;
+      }
+      return `走势预览：本期 ${FormatUtils.formatCurrency(amt, this.currencySymbol, false)} → 下期 ${FormatUtils.formatCurrency(second, this.currencySymbol, false)}`;
+    }
+    if (rem > 0) {
+      return `按期计次：剩余 ${rem} 期，每记账 1 期自动减 1，还完自动暂停`;
+    }
+    return '';
+  }
+
+  private buildRuleLoanMetaText(rule: RecurringRuleItem): string {
+    if (rule.isPaidOff()) {
+      return rule.isDecreasing()
+        ? `等额递减（已还清 · 共 ${rule.totalCount} 期）`
+        : `分期账单（已还清 · 共 ${rule.totalCount} 期）`;
+    }
+    const parts: string[] = [];
+    if (rule.isDecreasing()) {
+      parts.push(`每期递减 ${FormatUtils.formatCurrency(rule.amountStep, this.currencySymbol, false)}`);
+    }
+    if (rule.hasInstallmentLimit()) {
+      parts.push(`剩余 ${rule.remainingCount}/${rule.totalCount} 期`);
+    }
+    return parts.join(' · ');
+  }
+
   private async handleSaveRule(): Promise<void> {
     if (this.isSaving) {
       return;
     }
     const title: string = this.titleInput.trim();
     if (title.length === 0) {
-      this.getUIContext().getPromptAction().showToast({ message: '请输入周期账单名称（如：房租、工资）', duration: 1800 });
+      this.getUIContext().getPromptAction().showToast({ message: '请输入周期账单名称（如：房租、房贷、工资）', duration: 1800 });
       return;
     }
     const amount: number = FormatUtils.parseAmount(this.amountInput);
     if (amount <= 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请输入大于 0 的金额', duration: 1800 });
+      return;
+    }
+    const step: number = this.amountMode === RecurringAmountMode.DECREASING
+      ? FormatUtils.parseAmount(this.amountStepInput)
+      : 0;
+    if (this.amountMode === RecurringAmountMode.DECREASING && step <= 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入大于 0 的每期递减金额', duration: 1800 });
+      return;
+    }
+    const rem: number = this.parseRemainingCountInput();
+    if (rem < 0 || rem > 600) {
+      this.getUIContext().getPromptAction().showToast({ message: '剩余期数请输入 0~600 之间的整数', duration: 1800 });
+      return;
+    }
+    if (step > 0 && step >= amount && rem !== 1) {
+      this.getUIContext().getPromptAction().showToast({ message: '每期递减金额需小于当前期金额', duration: 1800 });
       return;
     }
     if (this.selectedCategoryId <= 0 || this.selectedAccountId <= 0) {
@@ -281,10 +423,19 @@ export struct RecurringManageSheet {
       const prevFrequency: RecurringFrequency = rule.frequency;
       const prevDayOfPeriod: number = rule.dayOfPeriod;
       const prevNextRunAt: number = rule.nextRunAt;
+      const prevTotalCount: number = rule.totalCount;
 
       rule.title = title;
       rule.transactionType = this.selectedType;
       rule.amount = amount;
+      rule.amountStep = step;
+      if (rem <= 0) {
+        rule.totalCount = 0;
+        rule.remainingCount = 0;
+      } else {
+        rule.remainingCount = rem;
+        rule.totalCount = isEditing && prevTotalCount >= rem ? prevTotalCount : rem;
+      }
       rule.categoryId = this.selectedCategoryId;
       rule.accountId = this.selectedAccountId;
       rule.note = this.noteInput.trim();
@@ -333,9 +484,18 @@ export struct RecurringManageSheet {
   private async handleTriggerNow(rule: RecurringRuleItem): Promise<void> {
     try {
       await this.repo.triggerRecurringRuleNow(rule.id);
+      let toastMsg: string = `已立即记账「${rule.title}」`;
+      if (rule.hasInstallmentLimit() && rule.remainingCount <= 1) {
+        toastMsg = `已记账最后一期「${rule.title}」，该规则已自动标记还清`;
+      } else if (rule.isDecreasing()) {
+        const nextAmt: number = FormatUtils.roundCurrency(rule.amount - rule.amountStep);
+        toastMsg = nextAmt > 0
+          ? `已记账「${rule.title}」，下期将自动递减为 ${FormatUtils.formatCurrency(nextAmt, this.currencySymbol, false)}`
+          : `已记账「${rule.title}」，金额已递减完成并自动暂停`;
+      }
       this.getUIContext().getPromptAction().showToast({
-        message: `已立即记账「${rule.title}」`,
-        duration: 1600
+        message: toastMsg,
+        duration: 2000
       });
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '记账失败';
@@ -485,7 +645,7 @@ export struct RecurringManageSheet {
               TextInput({
                 placeholder: this.selectedType === TransactionType.INCOME
                   ? '例如：月薪发放 / 理财收益 / 兼职收入'
-                  : '例如：房租 / 话费 / 会员订阅',
+                  : '例如：房租 / 房贷 / 话费 / 会员订阅',
                 text: this.titleInput
               })
                 .width('100%')
@@ -501,24 +661,34 @@ export struct RecurringManageSheet {
             }
             .width('100%')
 
-            // 固定金额（独立整行，采用与收支类型一致的同色浅底边框样式）
+            // 金额（独立整行，采用与收支类型一致的同色浅底边框样式）
             Column({ space: 6 }) {
-              Row({ space: 6 }) {
-                Column()
-                  .width(3.5)
-                  .height(13)
-                  .borderRadius(2)
-                  .backgroundColor(
-                    this.selectedType === TransactionType.INCOME
-                      ? $r('app.color.income_color')
-                      : $r('app.color.expense_color')
-                  )
-                Text(this.selectedType === TransactionType.INCOME ? '收入金额' : '支出金额')
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor($r('app.color.text_primary'))
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(3.5)
+                    .height(13)
+                    .borderRadius(2)
+                    .backgroundColor(
+                      this.selectedType === TransactionType.INCOME
+                        ? $r('app.color.income_color')
+                        : $r('app.color.expense_color')
+                    )
+                  Text(this.selectedType === TransactionType.INCOME ? '收入金额' : '支出金额')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .alignItems(VerticalAlign.Center)
+
+                if (this.amountMode === RecurringAmountMode.DECREASING) {
+                  Text('填下期 / 本期应还额')
+                    .fontSize(11)
+                    .fontColor(this.themePrimary)
+                }
               }
               .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
               .alignItems(VerticalAlign.Center)
 
               Row({ space: 8 }) {
@@ -565,6 +735,259 @@ export struct RecurringManageSheet {
               .alignItems(VerticalAlign.Center)
             }
             .width('100%')
+
+            // 金额变化方式与分期/等额本金还贷设置
+            Column({ space: 10 }) {
+              Row() {
+                Row({ space: 6 }) {
+                  Column()
+                    .width(3.5)
+                    .height(13)
+                    .borderRadius(2)
+                    .backgroundColor(this.themePrimary)
+                  Text('金额变化与期数')
+                    .fontSize(14)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .alignItems(VerticalAlign.Center)
+
+                Text(this.amountMode === RecurringAmountMode.DECREASING ? '适合等额本金还贷' : '适合房租/订阅/等额本息')
+                  .fontSize(11)
+                  .fontColor($r('app.color.text_tertiary'))
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+
+              Row({ space: 8 }) {
+                Text('固定金额')
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.Center)
+                  .fontSize(12)
+                  .fontWeight(this.amountMode === RecurringAmountMode.FIXED ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(this.amountMode === RecurringAmountMode.FIXED ? Color.White : $r('app.color.text_secondary'))
+                  .padding({ top: 7, bottom: 7 })
+                  .borderRadius(10)
+                  .backgroundColor(
+                    this.amountMode === RecurringAmountMode.FIXED ? this.themePrimary : $r('app.color.bg_card')
+                  )
+                  .onClick(() => {
+                    this.amountMode = RecurringAmountMode.FIXED;
+                    this.showLoanCalc = false;
+                  })
+
+                Text('每期递减（等额本金）')
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.Center)
+                  .fontSize(12)
+                  .fontWeight(this.amountMode === RecurringAmountMode.DECREASING ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(
+                    this.amountMode === RecurringAmountMode.DECREASING ? Color.White : $r('app.color.text_secondary')
+                  )
+                  .padding({ top: 7, bottom: 7 })
+                  .borderRadius(10)
+                  .backgroundColor(
+                    this.amountMode === RecurringAmountMode.DECREASING ? this.themePrimary : $r('app.color.bg_card')
+                  )
+                  .onClick(() => {
+                    this.amountMode = RecurringAmountMode.DECREASING;
+                  })
+              }
+              .width('100%')
+
+              if (this.amountMode === RecurringAmountMode.DECREASING) {
+                Row({ space: 8 }) {
+                  Column({ space: 4 }) {
+                    Text('每期递减（元）')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_secondary'))
+                    TextInput({ placeholder: '例如 12.35', text: this.amountStepInput })
+                      .width('100%')
+                      .height(38)
+                      .borderRadius(10)
+                      .fontSize(13)
+                      .type(InputType.NUMBER_DECIMAL)
+                      .padding({ left: 10, right: 10 })
+                      .backgroundColor($r('app.color.bg_card'))
+                      .fontColor($r('app.color.text_primary'))
+                      .placeholderColor($r('app.color.text_tertiary'))
+                      .onChange((v: string) => { this.amountStepInput = v; })
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Start)
+
+                  Column({ space: 4 }) {
+                    Text('剩余期数（选填）')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.text_secondary'))
+                    TextInput({ placeholder: '留空不限，如 240', text: this.remainingCountInput })
+                      .width('100%')
+                      .height(38)
+                      .borderRadius(10)
+                      .fontSize(13)
+                      .type(InputType.Number)
+                      .padding({ left: 10, right: 10 })
+                      .backgroundColor($r('app.color.bg_card'))
+                      .fontColor($r('app.color.text_primary'))
+                      .placeholderColor($r('app.color.text_tertiary'))
+                      .maxLength(3)
+                      .onChange((v: string) => { this.remainingCountInput = v; })
+                  }
+                  .layoutWeight(1)
+                  .alignItems(HorizontalAlign.Start)
+                }
+                .width('100%')
+
+                if (this.getNextPeriodPreviewText().length > 0) {
+                  Text(this.getNextPeriodPreviewText())
+                    .fontSize(11)
+                    .fontColor(this.themePrimary)
+                    .width('100%')
+                    .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+                    .borderRadius(8)
+                    .backgroundColor(this.themePrimarySoft)
+                }
+
+                // 等额本金快捷测算助手（可展开/收起）
+                Column({ space: 8 }) {
+                  Row() {
+                    Text('不知道每月递减多少？等额本金一键测算')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.themePrimary)
+                    Text(this.showLoanCalc ? '收起 ▲' : '展开测算 ▼')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.themePrimary)
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.SpaceBetween)
+                  .alignItems(VerticalAlign.Center)
+                  .onClick(() => {
+                    this.showLoanCalc = !this.showLoanCalc;
+                  })
+
+                  if (this.showLoanCalc) {
+                    Row({ space: 6 }) {
+                      Column({ space: 3 }) {
+                        Text('剩余本金(元)')
+                          .fontSize(10)
+                          .fontColor($r('app.color.text_tertiary'))
+                        TextInput({ placeholder: '500000', text: this.loanPrincipalInput })
+                          .width('100%')
+                          .height(36)
+                          .borderRadius(9)
+                          .fontSize(12)
+                          .type(InputType.NUMBER_DECIMAL)
+                          .padding({ left: 8, right: 8 })
+                          .backgroundColor($r('app.color.bg_input'))
+                          .fontColor($r('app.color.text_primary'))
+                          .placeholderColor($r('app.color.text_tertiary'))
+                          .onChange((v: string) => { this.loanPrincipalInput = v; })
+                      }
+                      .layoutWeight(1.3)
+                      .alignItems(HorizontalAlign.Start)
+
+                      Column({ space: 3 }) {
+                        Text('年利率(%)')
+                          .fontSize(10)
+                          .fontColor($r('app.color.text_tertiary'))
+                        TextInput({ placeholder: '3.20', text: this.loanAnnualRateInput })
+                          .width('100%')
+                          .height(36)
+                          .borderRadius(9)
+                          .fontSize(12)
+                          .type(InputType.NUMBER_DECIMAL)
+                          .padding({ left: 8, right: 8 })
+                          .backgroundColor($r('app.color.bg_input'))
+                          .fontColor($r('app.color.text_primary'))
+                          .placeholderColor($r('app.color.text_tertiary'))
+                          .onChange((v: string) => { this.loanAnnualRateInput = v; })
+                      }
+                      .layoutWeight(0.9)
+                      .alignItems(HorizontalAlign.Start)
+
+                      Column({ space: 3 }) {
+                        Text('剩余月数')
+                          .fontSize(10)
+                          .fontColor($r('app.color.text_tertiary'))
+                        TextInput({ placeholder: '240', text: this.loanMonthsInput })
+                          .width('100%')
+                          .height(36)
+                          .borderRadius(9)
+                          .fontSize(12)
+                          .type(InputType.Number)
+                          .padding({ left: 8, right: 8 })
+                          .backgroundColor($r('app.color.bg_input'))
+                          .fontColor($r('app.color.text_primary'))
+                          .placeholderColor($r('app.color.text_tertiary'))
+                          .maxLength(3)
+                          .onChange((v: string) => { this.loanMonthsInput = v; })
+                      }
+                      .layoutWeight(0.85)
+                      .alignItems(HorizontalAlign.Start)
+                    }
+                    .width('100%')
+
+                    Text(this.getLoanCalcSummaryText())
+                      .fontSize(11)
+                      .fontColor($r('app.color.text_secondary'))
+                      .width('100%')
+                      .lineHeight(16)
+
+                    Button('一键填入下期金额与递减额')
+                      .width('100%')
+                      .height(34)
+                      .borderRadius(10)
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(Color.White)
+                      .backgroundColor(this.themePrimary)
+                      .onClick(() => this.applyLoanCalcToForm())
+                  }
+                }
+                .width('100%')
+                .padding(10)
+                .borderRadius(11)
+                .backgroundColor($r('app.color.bg_card'))
+                .border({ width: 0.8, color: $r('app.color.divider') })
+              } else {
+                Row({ space: 8 }) {
+                  Text('剩余期数（选填）')
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_secondary'))
+                  TextInput({ placeholder: '留空则长期循环，分期可填如 12', text: this.remainingCountInput })
+                    .layoutWeight(1)
+                    .height(36)
+                    .borderRadius(10)
+                    .fontSize(12)
+                    .type(InputType.Number)
+                    .padding({ left: 10, right: 10 })
+                    .backgroundColor($r('app.color.bg_card'))
+                    .fontColor($r('app.color.text_primary'))
+                    .placeholderColor($r('app.color.text_tertiary'))
+                    .maxLength(3)
+                    .onChange((v: string) => { this.remainingCountInput = v; })
+                }
+                .width('100%')
+                .alignItems(VerticalAlign.Center)
+
+                if (this.getNextPeriodPreviewText().length > 0) {
+                  Text(this.getNextPeriodPreviewText())
+                    .fontSize(11)
+                    .fontColor(this.themePrimary)
+                    .width('100%')
+                }
+              }
+            }
+            .width('100%')
+            .padding(12)
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_input'))
 
             // 重复周期与完整执行日网格（无横向滚动）
             Column({ space: 8 }) {
@@ -948,11 +1371,24 @@ export struct RecurringManageSheet {
                       }
                       .alignItems(VerticalAlign.Center)
 
-                      Text(`${rule.categoryName} · ${rule.accountName} · 下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`)
+                      Text(
+                        rule.isPaidOff()
+                          ? `${rule.categoryName} · ${rule.accountName} · 全部期数已还清`
+                          : `${rule.categoryName} · ${rule.accountName} · 下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`
+                      )
                         .fontSize(11)
                         .fontColor($r('app.color.text_tertiary'))
                         .maxLines(1)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+                      if (rule.isDecreasing() || rule.hasInstallmentLimit()) {
+                        Text(this.buildRuleLoanMetaText(rule))
+                          .fontSize(11)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.themePrimary)
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      }
 
                       if (rule.note.trim().length > 0) {
                         Text(`备注：${rule.note.trim()}`)
@@ -971,9 +1407,11 @@ export struct RecurringManageSheet {
                       .fontSize(15)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(
-                        rule.transactionType === TransactionType.INCOME
-                          ? $r('app.color.income_color')
-                          : $r('app.color.expense_color')
+                        rule.isPaidOff()
+                          ? $r('app.color.text_tertiary')
+                          : (rule.transactionType === TransactionType.INCOME
+                            ? $r('app.color.income_color')
+                            : $r('app.color.expense_color'))
                       )
                   }
                   .width('100%')
@@ -982,22 +1420,32 @@ export struct RecurringManageSheet {
                   Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
                   Row() {
-                    Row({ space: 5 }) {
-                      Toggle({ type: ToggleType.Switch, isOn: rule.enabled })
-                        .selectedColor(this.themePrimary)
-                        .onChange((isOn: boolean) => {
-                          if (isOn !== rule.enabled) {
-                            this.repo.toggleRecurringRule(rule.id, isOn).catch((err: Error) => {
-                              this.getUIContext().getPromptAction().showToast({
-                                message: err.message || '状态切换失败',
-                                duration: 1600
-                              });
-                            });
-                          }
-                        })
-                      Text(rule.enabled ? '自动记账' : '已暂停')
+                    if (rule.isPaidOff()) {
+                      Text('已还清')
                         .fontSize(11)
-                        .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor(this.themePrimary)
+                        .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                        .borderRadius(10)
+                        .backgroundColor(this.themePrimarySoft)
+                    } else {
+                      Row({ space: 5 }) {
+                        Toggle({ type: ToggleType.Switch, isOn: rule.enabled })
+                          .selectedColor(this.themePrimary)
+                          .onChange((isOn: boolean) => {
+                            if (isOn !== rule.enabled) {
+                              this.repo.toggleRecurringRule(rule.id, isOn).catch((err: Error) => {
+                                this.getUIContext().getPromptAction().showToast({
+                                  message: err.message || '状态切换失败',
+                                  duration: 1600
+                                });
+                              });
+                            }
+                          })
+                        Text(rule.enabled ? '自动记账' : '已暂停')
+                          .fontSize(11)
+                          .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
+                      }
                     }
 
                     Row({ space: 6 }) {
@@ -1011,14 +1459,16 @@ export struct RecurringManageSheet {
                         .border({ width: 0.8, color: $r('app.color.divider') })
                         .onClick(() => this.startEditRule(rule))
 
-                      Button('立即记账')
-                        .height(28)
-                        .padding({ left: 10, right: 10 })
-                        .borderRadius(14)
-                        .fontSize(11)
-                        .fontColor(this.themePrimary)
-                        .backgroundColor(this.themePrimarySoft)
-                        .onClick(() => this.handleTriggerNow(rule))
+                      if (!rule.isPaidOff()) {
+                        Button('立即记账')
+                          .height(28)
+                          .padding({ left: 10, right: 10 })
+                          .borderRadius(14)
+                          .fontSize(11)
+                          .fontColor(this.themePrimary)
+                          .backgroundColor(this.themePrimarySoft)
+                          .onClick(() => this.handleTriggerNow(rule))
+                      }
 
                       Button('删除')
                         .height(28)
@@ -1039,7 +1489,8 @@ export struct RecurringManageSheet {
                 .borderRadius(14)
                 .backgroundColor($r('app.color.bg_input'))
               }, (rule: RecurringRuleItem) =>
-                `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.transactionType}_${rule.amount}_${rule.title}_` +
+                `rule_${rule.id}_${rule.enabled}_${rule.nextRunAt}_${rule.transactionType}_${rule.amount}_` +
+                `${rule.amountStep}_${rule.totalCount}_${rule.remainingCount}_${rule.title}_` +
                 `${rule.note}_${rule.frequency}_${rule.dayOfPeriod}_${rule.categoryId}_${rule.accountId}_` +
                 `${rule.categoryName}_${rule.categoryIcon}_${rule.categoryColor}_` +
                 `${rule.accountName}_${this.currencySymbol}_${this.themePrimary}`

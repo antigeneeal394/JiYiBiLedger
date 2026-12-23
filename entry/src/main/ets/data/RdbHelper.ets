@@ -304,6 +304,27 @@ export class RdbHelper {
       await store.executeSql(DatabaseSchema.SQL_INDEX_RECURRING_NEXT);
       Logger.info('RdbHelper', 'Migrated schema to v2 (recurring_rules)');
     }
+    if (oldVersion < 3 && newVersion >= 3) {
+      await this.addColumnIfMissing(
+        store,
+        DatabaseSchema.TABLE_RECURRING_RULES,
+        'amount_step',
+        'REAL NOT NULL DEFAULT 0'
+      );
+      await this.addColumnIfMissing(
+        store,
+        DatabaseSchema.TABLE_RECURRING_RULES,
+        'total_count',
+        'INTEGER NOT NULL DEFAULT 0'
+      );
+      await this.addColumnIfMissing(
+        store,
+        DatabaseSchema.TABLE_RECURRING_RULES,
+        'remaining_count',
+        'INTEGER NOT NULL DEFAULT 0'
+      );
+      Logger.info('RdbHelper', 'Migrated schema to v3 (recurring decreasing amount & installments)');
+    }
   }
 
   private async queryRowCount(store: relationalStore.RdbStore, tableName: string): Promise<number> {

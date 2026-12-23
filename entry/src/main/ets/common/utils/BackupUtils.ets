@@ -55,6 +55,9 @@ export interface BackupRecurringRecord {
   title: string;
   transactionType: number;
   amount: number;
+  amountStep: number;
+  totalCount: number;
+  remainingCount: number;
   categoryId: number;
   accountId: number;
   toAccountId: number;
@@ -82,7 +85,7 @@ export interface BackupSnapshot {
  * 全量 JSON 账本备份序列化与严格校验解析工具（纯 ArkTS，无系统 Kit 依赖）
  */
 export class BackupUtils {
-  public static readonly CURRENT_SCHEMA_VERSION: number = 2;
+  public static readonly CURRENT_SCHEMA_VERSION: number = 3;
 
   public static createSnapshot(
     accounts: AccountItem[],
@@ -160,6 +163,9 @@ export class BackupUtils {
         title: r.title,
         transactionType: r.transactionType,
         amount: FormatUtils.roundCurrency(r.amount),
+        amountStep: FormatUtils.roundCurrency(Math.max(0, r.amountStep)),
+        totalCount: Math.max(0, Math.floor(r.totalCount)),
+        remainingCount: Math.max(0, Math.floor(r.remainingCount)),
         categoryId: r.categoryId,
         accountId: r.accountId,
         toAccountId: r.toAccountId,
@@ -316,6 +322,9 @@ export class BackupUtils {
         if (amt <= 0) {
           continue;
         }
+        const parsedRem: number = Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.remainingCount, 0)));
+        const rawTotal: number = Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.totalCount, 0)));
+        const parsedTotal: number = parsedRem > 0 && rawTotal < parsedRem ? parsedRem : rawTotal;
         recurringRules.push({
           id: BackupUtils.safePositiveInt(r.id, i + 1),
           title: r.title.trim(),
@@ -326,6 +335,9 @@ export class BackupUtils {
             TransactionType.EXPENSE
           ),
           amount: FormatUtils.roundCurrency(amt),
+          amountStep: FormatUtils.roundCurrency(Math.max(0, BackupUtils.safeFiniteNumber(r.amountStep, 0))),
+          totalCount: parsedTotal,
+          remainingCount: parsedRem,
           categoryId: Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.categoryId, 0))),
           accountId: Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.accountId, 0))),
           toAccountId: Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.toAccountId, 0))),

@@ -780,6 +780,10 @@ export struct CategoryManageSheet {
                 }
                 .constraintSize({ maxHeight: 168 })
                 .scrollBar(BarState.Off)
+                .nestedScroll({
+                  scrollForward: NestedScrollMode.SELF_FIRST,
+                  scrollBackward: NestedScrollMode.SELF_FIRST
+                })
                 .width('100%')
 
                 // 推荐按钮：迁移记录并删除

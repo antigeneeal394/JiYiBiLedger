@@ -38,7 +38,6 @@ import {
 import {
   DailyTransactionGroup,
   getTransactionTypeLabel,
-  TransactionFilter,
   TransactionItem,
   TransactionType
 } from '../model/TransactionModel';
@@ -304,7 +303,7 @@ export class LedgerRepository {
       }
       return false;
     } catch (err) {
-      store.rollBack();
+      RdbHelper.rollBackSafely(store, 'LedgerRepository');
       throw new Error(err instanceof Error ? err.message : '删除分类失败');
     }
   }
@@ -345,37 +344,6 @@ export class LedgerRepository {
   public async deleteTransaction(txId: number): Promise<void> {
     await this.transactionDao.deleteWithBalanceSync(txId);
     this.notifyDataChanged();
-  }
-
-  public async getMonthlyTransactions(filter: TransactionFilter): Promise<TransactionItem[]> {
-    const range: TimeRange = DateUtils.getMonthRange(filter.year, filter.month);
-    const rawList: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
-    const enriched: TransactionItem[] = await this.enrichTransactions(rawList);
-    const keywordLower: string = filter.keyword.trim().toLowerCase();
-
-    const filtered: TransactionItem[] = [];
-    for (let i: number = 0; i < enriched.length; i++) {
-      const item: TransactionItem = enriched[i];
-      if (filter.transactionType >= 0 && item.transactionType !== filter.transactionType) {
-        continue;
-      }
-      if (filter.categoryId > 0 && item.categoryId !== filter.categoryId) {
-        continue;
-      }
-      if (filter.accountId > 0 && item.accountId !== filter.accountId && item.toAccountId !== filter.accountId) {
-        continue;
-      }
-      if (keywordLower.length > 0) {
-        const hitNote: boolean = item.note.toLowerCase().indexOf(keywordLower) >= 0;
-        const hitCat: boolean = item.categoryName.toLowerCase().indexOf(keywordLower) >= 0;
-        const hitAcc: boolean = item.accountName.toLowerCase().indexOf(keywordLower) >= 0;
-        if (!hitNote && !hitCat && !hitAcc) {
-          continue;
-        }
-      }
-      filtered.push(item);
-    }
-    return filtered;
   }
 
   public groupTransactionsByDay(items: TransactionItem[]): DailyTransactionGroup[] {
@@ -922,26 +890,6 @@ export class LedgerRepository {
     return await this.enrichTransactions(matched);
   }
 
-  public async getMonthCalendarCells(year: number, month: number): Promise<CalendarDayCell[]> {
-    const range: TimeRange = DateUtils.getMonthRange(year, month);
-    const txs: TransactionItem[] = await this.transactionDao.queryByRange(range.startMs, range.endMs);
-    const expenseByDay: Map<string, number> = new Map<string, number>();
-    const incomeByDay: Map<string, number> = new Map<string, number>();
-    const countByDay: Map<string, number> = new Map<string, number>();
-
-    for (let i: number = 0; i < txs.length; i++) {
-      const tx: TransactionItem = txs[i];
-      const key: string = DateUtils.formatDateKey(tx.occurredAt);
-      countByDay.set(key, (countByDay.get(key) ?? 0) + 1);
-      if (tx.transactionType === TransactionType.EXPENSE) {
-        expenseByDay.set(key, FormatUtils.roundCurrency((expenseByDay.get(key) ?? 0) + tx.amount));
-      } else if (tx.transactionType === TransactionType.INCOME) {
-        incomeByDay.set(key, FormatUtils.roundCurrency((incomeByDay.get(key) ?? 0) + tx.amount));
-      }
-    }
-    return DateUtils.buildMonthCalendarCells(year, month, expenseByDay, incomeByDay, countByDay);
-  }
-
   /**
    * 首页单次快照聚合：仅执行一次当月交易查询与一次当月预算查询，同时产出月收支、筛选明细、月历网格、月度总预算与分类分支预算进度
    */
@@ -1197,52 +1145,6 @@ export class LedgerRepository {
     }
     const remainingDays: number = DateUtils.getRemainingDaysInMonth(year, month);
     return this.createTotalBudgetProgress(ym, budgetAmount, spent, remainingDays);
-  }
-
-  public async getRecentTransactions(limit: number = 300): Promise<TransactionItem[]> {
-    return await this.transactionDao.queryRecent(limit);
-  }
-
-  /**
-   * 从近期账单中严格按当前分类（或转账类型）提取填写过的历史备注，不混入其他分类备注
-   */
-  public extractRecentNotesFromList(
-    recentTxs: TransactionItem[],
-    categoryId: number,
-    limit: number = 8
-  ): string[] {
-    const notes: string[] = [];
-    const seen: Set<string> = new Set<string>();
-
-    for (let i: number = 0; i < recentTxs.length && notes.length < limit; i++) {
-      const tx: TransactionItem = recentTxs[i];
-      const isMatched: boolean = categoryId > 0
-        ? tx.categoryId === categoryId
-        : tx.transactionType === TransactionType.TRANSFER;
-      if (!isMatched) {
-        continue;
-      }
-      const note: string = tx.note.trim();
-      if (note.length > 0 && !seen.has(note)) {
-        seen.add(note);
-        notes.push(note);
-      }
-    }
-    return notes;
-  }
-
-  /**
-   * 获取指定分类（categoryId > 0）或转账（categoryId === 0）全历史填写过的去重备注
-   */
-  public async getRecentNotes(categoryId: number, limit: number = 8): Promise<string[]> {
-    return await this.transactionDao.queryNotesByCategory(categoryId, limit);
-  }
-
-  /**
-   * 一次查询获取全部分类（含转账 key=0）的历史已填备注映射，供记账页零延迟切换分类使用
-   */
-  public async getCategoryNotesMap(limit: number = 8): Promise<Map<number, string[]>> {
-    return await this.transactionDao.queryCategoryNotesMap(limit);
   }
 
   // ==================== 周期固定账单 ====================
@@ -1652,7 +1554,7 @@ export class LedgerRepository {
 
       store.commit();
     } catch (err) {
-      store.rollBack();
+      RdbHelper.rollBackSafely(store, 'LedgerRepository');
       throw new Error(err instanceof Error ? err.message : '恢复账本备份失败');
     }
 

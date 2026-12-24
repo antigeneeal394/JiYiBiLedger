@@ -68,10 +68,6 @@ export struct DateTimeGridPickerModal {
     this.activePanel = PANEL_CALENDAR;
   }
 
-  private pad2(n: number): string {
-    return n < 10 ? `0${n}` : `${n}`;
-  }
-
   private resetToNow(): void {
     const now: Date = new Date();
     this.selectedYear = now.getFullYear();
@@ -163,8 +159,8 @@ export struct DateTimeGridPickerModal {
   }
 
   private formatSelectedSummary(): string {
-    return `${this.selectedYear}/${this.pad2(this.selectedMonth)}/${this.pad2(this.selectedDay)} ` +
-      `${this.pad2(this.selectedHour)}:${this.pad2(this.selectedMinute)}`;
+    return `${this.selectedYear}/${DateUtils.pad2(this.selectedMonth)}/${DateUtils.pad2(this.selectedDay)} ` +
+      `${DateUtils.pad2(this.selectedHour)}:${DateUtils.pad2(this.selectedMinute)}`;
   }
 
   private confirmSelection(): void {
@@ -328,7 +324,7 @@ export struct DateTimeGridPickerModal {
                 ForEach(HOUR_GRID_ROWS, (rowHours: number[], rIdx: number) => {
                   Row({ space: 6 }) {
                     ForEach(rowHours, (hr: number) => {
-                      Text(this.pad2(hr))
+                      Text(DateUtils.pad2(hr))
                         .layoutWeight(1)
                         .height(38)
                         .textAlign(TextAlign.Center)
@@ -351,7 +347,7 @@ export struct DateTimeGridPickerModal {
               // 子面板 3：分钟点选宫格（5 分钟步进 + ±1 分精调）
               Column({ space: 10 }) {
                 Row() {
-                  Text(`选择分钟（当前 ${this.pad2(this.selectedMinute)} 分）`)
+                  Text(`选择分钟（当前 ${DateUtils.pad2(this.selectedMinute)} 分）`)
                     .fontSize(13)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
@@ -368,7 +364,7 @@ export struct DateTimeGridPickerModal {
                 ForEach(MINUTE_GRID_ROWS, (rowMins: number[], rIdx: number) => {
                   Row({ space: 6 }) {
                     ForEach(rowMins, (min: number) => {
-                      Text(this.pad2(min))
+                      Text(DateUtils.pad2(min))
                         .layoutWeight(1)
                         .height(38)
                         .textAlign(TextAlign.Center)
@@ -564,7 +560,7 @@ export struct DateTimeGridPickerModal {
                   .onClick(() => this.shiftHour(-1))
 
                 Row({ space: 2 }) {
-                  Text(`${this.pad2(this.selectedHour)}时`)
+                  Text(`${DateUtils.pad2(this.selectedHour)}时`)
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.activePanel === PANEL_HOUR_GRID ? Color.White : $r('app.color.text_primary'))
@@ -617,7 +613,7 @@ export struct DateTimeGridPickerModal {
                   .onClick(() => this.shiftMinute(-1))
 
                 Row({ space: 2 }) {
-                  Text(`${this.pad2(this.selectedMinute)}分`)
+                  Text(`${DateUtils.pad2(this.selectedMinute)}分`)
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.activePanel === PANEL_MINUTE_GRID ? Color.White : $r('app.color.text_primary'))

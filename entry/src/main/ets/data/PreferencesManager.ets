@@ -16,7 +16,6 @@ const KEY_LAST_BACKUP_AT_PREF: string = AppConstants.PREF_KEY_LAST_BACKUP_AT;
 const KEY_DEFAULT_ACCOUNT_ID: string = 'default_account_id';
 const KEY_APP_LOCK_PREF: string = 'app_lock_enabled';
 const KEY_ACTIVE_FORM_IDS: string = AppConstants.PREF_KEY_ACTIVE_FORM_IDS;
-const KEY_WIDGET_SNAPSHOT: string = AppConstants.PREF_KEY_WIDGET_SNAPSHOT;
 const KEY_USER_CATEGORY_NOTES: string = 'user_category_notes_json';
 const KEY_THEME_PALETTE_PREF: string = 'theme_palette_id';
 const KEY_THEME_APPEARANCE_PREF: string = 'theme_appearance_mode';
@@ -269,22 +268,6 @@ export class PreferencesManager {
     });
     this.formIdsQueue = task.catch(() => {});
     await task;
-  }
-
-  public async getWidgetSnapshotJson(): Promise<string> {
-    if (this.pref === null) {
-      return '';
-    }
-    const val: preferences.ValueType = await this.pref.get(KEY_WIDGET_SNAPSHOT, '');
-    return typeof val === 'string' ? val : '';
-  }
-
-  public async setWidgetSnapshotJson(json: string): Promise<void> {
-    if (this.pref === null) {
-      return;
-    }
-    await this.pref.put(KEY_WIDGET_SNAPSHOT, json);
-    await this.pref.flush();
   }
 
   private parseUserNoteBuckets(rawJson: string): UserCategoryNoteBucket[] {

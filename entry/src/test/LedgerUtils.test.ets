@@ -109,9 +109,6 @@ export default function ledgerUtilsTest(): void {
 
     it('date_utils_calendar_recurring_and_flexible_parse', 0, () => {
       const refMs: number = new Date(2026, 11, 15, 10, 30, 0).getTime();
-      const updatedTimeMs: number = DateUtils.combineTimeWithDate(refMs, 18, 45);
-      expect(DateUtils.formatTimeHm(updatedTimeMs)).assertEqual('18:45');
-      expect(DateUtils.formatDateKey(updatedTimeMs)).assertEqual('2026-12-15');
 
       // 周期账单跨年推进（12月15日后，每月5日应推到次年1月5日）
       const nextMonthly: number = DateUtils.computeNextRecurringRun(RecurringFrequency.MONTHLY, 5, refMs, false);

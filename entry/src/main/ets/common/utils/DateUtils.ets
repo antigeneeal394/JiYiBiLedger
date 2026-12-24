@@ -105,23 +105,6 @@ export class DateUtils {
   }
 
   /**
-   * 保留原有日期，更新时/分
-   */
-  public static combineTimeWithDate(referenceMs: number, hour: number, minute: number): number {
-    const ref: Date = new Date(referenceMs);
-    const combined: Date = new Date(
-      ref.getFullYear(),
-      ref.getMonth(),
-      ref.getDate(),
-      hour,
-      minute,
-      0,
-      0
-    );
-    return combined.getTime();
-  }
-
-  /**
    * 计算周期规则的首次或下一次执行时间戳（固定在当日 09:00）
    */
   public static computeNextRecurringRun(

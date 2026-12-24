@@ -24,11 +24,6 @@ export class ThemeRuntimeHelper {
     }
   }
 
-  public static resetRuntimeStateForTest(): void {
-    ThemeRuntimeHelper.isApplyingSystemColorMode = false;
-    ThemeRuntimeHelper.lastAppliedColorMode = null;
-  }
-
   public static applyTheme(
     context: common.Context | undefined,
     paletteId: string,

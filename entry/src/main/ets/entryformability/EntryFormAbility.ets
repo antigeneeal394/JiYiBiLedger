@@ -1,6 +1,7 @@
 import { Want } from '@kit.AbilityKit';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
 import { ResolvedThemeTokens, ThemeManager } from '../common/theme/ThemeManager';
+import { DateUtils } from '../common/utils/DateUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
 import { PreferencesManager } from '../data/PreferencesManager';
@@ -84,10 +85,6 @@ export default class EntryFormAbility extends FormExtensionAbility {
     return formBindingData.createFormBindingData(initialData);
   }
 
-  private pad2(n: number): string {
-    return n < 10 ? `0${n}` : `${n}`;
-  }
-
   private buildInitialMonthCells(now: Date): string[] {
     const year: number = now.getFullYear();
     const month: number = now.getMonth() + 1;
@@ -99,7 +96,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
       cells.push('');
     }
     for (let d: number = 1; d <= totalDays; d++) {
-      const key: string = `${year}-${this.pad2(month)}-${this.pad2(d)}`;
+      const key: string = `${year}-${DateUtils.pad2(month)}-${DateUtils.pad2(d)}`;
       cells.push(`${d}||n|${d === todayDay ? '1' : '0'}|0|${key}`);
     }
     while (cells.length % 7 !== 0) {
@@ -112,12 +109,12 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const wkLabels: string[] = ['日', '一', '二', '三', '四', '五', '六'];
     const year: number = now.getFullYear();
     const month: number = now.getMonth() + 1;
-    const todayKey: string = `${year}-${this.pad2(month)}-${this.pad2(now.getDate())}`;
+    const todayKey: string = `${year}-${DateUtils.pad2(month)}-${DateUtils.pad2(now.getDate())}`;
     const sunday: Date = new Date(year, month - 1, now.getDate() - now.getDay());
     const cells: string[] = [];
     for (let i: number = 0; i < 7; i++) {
       const d: Date = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
-      const key: string = `${d.getFullYear()}-${this.pad2(d.getMonth() + 1)}-${this.pad2(d.getDate())}`;
+      const key: string = `${d.getFullYear()}-${DateUtils.pad2(d.getMonth() + 1)}-${DateUtils.pad2(d.getDate())}`;
       const inMonth: string = (d.getFullYear() === year && (d.getMonth() + 1) === month) ? '1' : '0';
       cells.push(`${wkLabels[i]}|${d.getDate()}||n|${key === todayKey ? '1' : '0'}|0|${key}|${inMonth}`);
     }

@@ -70,18 +70,3 @@ export class DailyTransactionGroup {
   public dayIncome: number = 0;
   public items: TransactionItem[] = [];
 }
-
-/**
- * 账单列表筛选条件
- */
-export class TransactionFilter {
-  public year: number = new Date().getFullYear();
-  public month: number = new Date().getMonth() + 1;
-  // -1 表示全部类型
-  public transactionType: number = -1;
-  // 0 表示全部分类
-  public categoryId: number = 0;
-  // 0 表示全部账户
-  public accountId: number = 0;
-  public keyword: string = '';
-}

@@ -48,7 +48,7 @@ export interface TimeSlotInfo {
   paletteKey: string;
 }
 
-export interface PaletteColorSet {
+interface PaletteColorSet {
   primary: string;
   primaryDark: string;
   primarySoft: string;

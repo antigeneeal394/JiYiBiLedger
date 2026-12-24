@@ -27,6 +27,8 @@ const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回
  */
 export default class EntryAbility extends UIAbility {
   private lastBackgroundAt: number = 0;
+  private mainWindow: window.Window | null = null;
+  private avoidAreaListener: ((data: window.AvoidAreaOptions) => void) | null = null;
 
   public onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     const initialSystemDark: boolean =
@@ -119,6 +121,16 @@ export default class EntryAbility extends UIAbility {
   }
 
   public onWindowStageDestroy(): void {
+    if (this.mainWindow !== null && this.avoidAreaListener !== null) {
+      try {
+        this.mainWindow.off('avoidAreaChange', this.avoidAreaListener);
+      } catch (err) {
+        const error: BusinessError = err as BusinessError;
+        Logger.warn('EntryAbility', `off(avoidAreaChange) skipped: ${error.message}`);
+      }
+    }
+    this.avoidAreaListener = null;
+    this.mainWindow = null;
     Logger.info('EntryAbility', 'onWindowStageDestroy');
   }
 
@@ -181,7 +193,7 @@ export default class EntryAbility extends UIAbility {
     }
     try {
       const payload: CardRouterPayload = JSON.parse(rawParams) as CardRouterPayload;
-      if (payload === null) {
+      if (payload === null || typeof payload !== 'object') {
         return;
       }
       if (payload.targetAction === 'quick_record') {
@@ -231,20 +243,35 @@ export default class EntryAbility extends UIAbility {
   }
 
   private configureImmersiveWindow(mainWindow: window.Window): void {
+    this.mainWindow = mainWindow;
     mainWindow.setWindowLayoutFullScreen(true).then(() => {
-      const topAvoid: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      const bottomAvoid: window.AvoidArea =
-        mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      AppStorage.setOrCreate<number>(AppConstants.KEY_TOP_AVOID_PX, topAvoid.topRect.height);
-      AppStorage.setOrCreate<number>(AppConstants.KEY_BOTTOM_AVOID_PX, bottomAvoid.bottomRect.height);
+      try {
+        const topAvoid: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+        const bottomAvoid: window.AvoidArea =
+          mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TOP_AVOID_PX, topAvoid.topRect.height);
+        AppStorage.setOrCreate<number>(AppConstants.KEY_BOTTOM_AVOID_PX, bottomAvoid.bottomRect.height);
 
-      mainWindow.on('avoidAreaChange', (data: window.AvoidAreaOptions) => {
-        if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
-          AppStorage.setOrCreate<number>(AppConstants.KEY_TOP_AVOID_PX, data.area.topRect.height);
-        } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
-          AppStorage.setOrCreate<number>(AppConstants.KEY_BOTTOM_AVOID_PX, data.area.bottomRect.height);
+        const listener: (data: window.AvoidAreaOptions) => void = (data: window.AvoidAreaOptions) => {
+          if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
+            AppStorage.setOrCreate<number>(AppConstants.KEY_TOP_AVOID_PX, data.area.topRect.height);
+          } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
+            AppStorage.setOrCreate<number>(AppConstants.KEY_BOTTOM_AVOID_PX, data.area.bottomRect.height);
+          }
+        };
+        if (this.avoidAreaListener !== null) {
+          try {
+            mainWindow.off('avoidAreaChange', this.avoidAreaListener);
+          } catch (_err) {
+            // 忽略旧监听清理异常
+          }
         }
-      });
+        this.avoidAreaListener = listener;
+        mainWindow.on('avoidAreaChange', listener);
+      } catch (err) {
+        const error: BusinessError = err as BusinessError;
+        Logger.warn('EntryAbility', `configureImmersiveWindow avoidArea skipped: ${error.message}`);
+      }
     }).catch((err: BusinessError) => {
       Logger.warn('EntryAbility', `setWindowLayoutFullScreen failed: ${err.message}`);
     });

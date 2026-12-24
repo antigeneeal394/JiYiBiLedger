@@ -218,7 +218,7 @@ struct CalendarWidgetCard {
 
         if (this.getMonthCellAt(rowIdx, colIdx).subText.length > 0) {
           Text(this.getMonthCellAt(rowIdx, colIdx).subText)
-            .fontSize(8)
+            .fontSize(9)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.getSubTextColor(this.getMonthCellAt(rowIdx, colIdx)))
             .maxLines(1)

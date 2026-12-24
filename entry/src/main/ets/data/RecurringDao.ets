@@ -121,12 +121,14 @@ export class RecurringDao {
     const predicates: relationalStore.RdbPredicates =
       new relationalStore.RdbPredicates(DatabaseSchema.TABLE_RECURRING_RULES);
     predicates.equalTo('id', id);
-    const bucket: relationalStore.ValuesBucket = {
-      'enabled': enabled ? 1 : 0
-    };
-    if (nextRunAt !== undefined) {
-      bucket['next_run_at'] = nextRunAt;
-    }
+    const bucket: relationalStore.ValuesBucket = nextRunAt !== undefined
+      ? {
+        'enabled': enabled ? 1 : 0,
+        'next_run_at': nextRunAt
+      }
+      : {
+        'enabled': enabled ? 1 : 0
+      };
     return await store.update(bucket, predicates);
   }
 

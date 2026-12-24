@@ -48,8 +48,6 @@ export class FormSyncManager {
         return;
       }
       const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
-      await prefs.setWidgetSnapshotJson(JSON.stringify(summary));
-
       const formIds: string[] = await prefs.getActiveFormIds();
       if (formIds.length === 0) {
         return;
@@ -86,7 +84,6 @@ export class FormSyncManager {
         return;
       }
       const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
-      await prefs.setWidgetSnapshotJson(JSON.stringify(summary));
       const bindingData: formBindingData.FormBindingData = formBindingData.createFormBindingData(summary);
       await formProvider.updateForm(formId, bindingData);
     } catch (err) {

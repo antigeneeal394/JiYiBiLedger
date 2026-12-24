@@ -121,7 +121,7 @@ export class RdbHelper {
           await this.migrate(store, currentVersion, DatabaseSchema.DB_VERSION);
           store.commit();
         } catch (migrateErr) {
-          store.rollBack();
+          RdbHelper.rollBackSafely(store, 'RdbHelper');
           const mErr: BusinessError = migrateErr as BusinessError;
           Logger.error(
             'RdbHelper',
@@ -162,6 +162,18 @@ export class RdbHelper {
 
   public isReady(): boolean {
     return this.rdbStore !== null;
+  }
+
+  /**
+   * 安全回滚数据库事务，避免回滚二次异常掩盖原始错误
+   */
+  public static rollBackSafely(store: relationalStore.RdbStore, moduleTag: string = 'RdbHelper'): void {
+    try {
+      store.rollBack();
+    } catch (rollbackErr) {
+      const rErr: BusinessError = rollbackErr as BusinessError;
+      Logger.warn(moduleTag, `rollBack skipped: ${rErr.message}`);
+    }
   }
 
   /**
@@ -361,7 +373,7 @@ export class RdbHelper {
         store.commit();
         Logger.info('RdbHelper', `Seeded ${PRESET_CATEGORIES.length} preset categories`);
       } catch (err) {
-        store.rollBack();
+        RdbHelper.rollBackSafely(store, 'RdbHelper');
         const error: BusinessError = err as BusinessError;
         Logger.error('RdbHelper', `Seed categories failed: ${error.message}`);
       }
@@ -389,7 +401,7 @@ export class RdbHelper {
         store.commit();
         Logger.info('RdbHelper', `Seeded ${PRESET_ACCOUNTS.length} preset accounts`);
       } catch (err) {
-        store.rollBack();
+        RdbHelper.rollBackSafely(store, 'RdbHelper');
         const error: BusinessError = err as BusinessError;
         Logger.error('RdbHelper', `Seed accounts failed: ${error.message}`);
       }

@@ -12,16 +12,19 @@ const MAX_IMPORT_BYTES: number = 20 * 1024 * 1024; // 20 MB 防护上限
  * 无需额外存储权限，自动规避调用系统选择器导致的误锁屏
  */
 export class BackupFileService {
-  public static async saveJsonBackup(
+  public static async saveTextFile(
     context: common.UIAbilityContext,
     fileName: string,
-    jsonContent: string
+    content: string,
+    fileSuffixChoices: string[],
+    errorFallback: string,
+    logTag: string = 'BackupFileService'
   ): Promise<boolean> {
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
     try {
       const saveOptions: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       saveOptions.newFileNames = [fileName];
-      saveOptions.fileSuffixChoices = ['记一笔账备份文件|.json'];
+      saveOptions.fileSuffixChoices = fileSuffixChoices;
 
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.save(saveOptions);
@@ -34,17 +37,32 @@ export class BackupFileService {
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
       );
       try {
-        fileIo.writeSync(file.fd, jsonContent);
+        fileIo.writeSync(file.fd, content);
       } finally {
         fileIo.closeSync(file);
       }
-      Logger.info('BackupFileService', `Saved JSON backup: ${fileName}`);
+      Logger.info(logTag, `Saved file: ${fileName}`);
       return true;
     } catch (err) {
       const error: BusinessError = err as BusinessError;
-      Logger.error('BackupFileService', `saveJsonBackup failed: code=${error.code}, msg=${error.message}`);
-      throw new Error(error.message || '导出 JSON 备份文件失败');
+      Logger.error(logTag, `saveTextFile failed: code=${error.code}, msg=${error.message}`);
+      throw new Error(error.message || errorFallback);
     }
+  }
+
+  public static async saveJsonBackup(
+    context: common.UIAbilityContext,
+    fileName: string,
+    jsonContent: string
+  ): Promise<boolean> {
+    return await BackupFileService.saveTextFile(
+      context,
+      fileName,
+      jsonContent,
+      ['记一笔账备份文件|.json'],
+      '导出 JSON 备份文件失败',
+      'BackupFileService'
+    );
   }
 
   public static async pickAndReadJsonBackup(context: common.UIAbilityContext): Promise<string | null> {

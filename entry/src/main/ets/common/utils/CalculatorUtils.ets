@@ -6,6 +6,8 @@ import { FormatUtils } from './FormatUtils';
  */
 export class CalculatorUtils {
   private static readonly MAX_EXPR_LENGTH: number = 24;
+  private static readonly MAX_INT_DIGITS: number = 12;
+  private static readonly MAX_AMOUNT: number = 999999999999.99;
 
   /**
    * 检查表达式中是否包含待计算的加减运算符（不含首位负号）
@@ -64,6 +66,9 @@ export class CalculatorUtils {
       }
       const lastChar: string = expr.length > 0 ? expr.charAt(expr.length - 1) : '';
       if (lastChar === '+' || lastChar === '-' || expr.length === 0) {
+        if (expr.length + 2 > CalculatorUtils.MAX_EXPR_LENGTH) {
+          return expr;
+        }
         return expr + '0.';
       }
       if (expr.length >= CalculatorUtils.MAX_EXPR_LENGTH) {
@@ -83,6 +88,10 @@ export class CalculatorUtils {
       if (dotIndex >= 0 && segment.length - dotIndex - 1 >= 2) {
         return expr;
       }
+      // 限制单段整数位数防止超过安全金额上限及产生科学计数法
+      if (dotIndex < 0 && segment !== '0' && segment.length >= CalculatorUtils.MAX_INT_DIGITS) {
+        return expr;
+      }
       // 防止段内前导零（如 "+05" -> "+5"）
       if (segment === '0') {
         return expr.substring(0, expr.length - 1) + key;
@@ -97,11 +106,14 @@ export class CalculatorUtils {
   }
 
   /**
-   * 安全求值加减表达式，结果精确到两位小数且不小于 0
+   * 安全求值加减表达式，结果精确到两位小数且限制在 [0, 999999999999.99]
    */
   public static evaluate(expression: string): number {
     const cleaned: string = expression.replace(/\s+/g, '');
     if (cleaned.length === 0) {
+      return 0;
+    }
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[+-](?:\d+(?:\.\d*)?|\.\d+))*[+-]?$/.test(cleaned)) {
       return 0;
     }
 
@@ -136,7 +148,11 @@ export class CalculatorUtils {
       }
     }
 
-    const rounded: number = FormatUtils.roundCurrency(total);
+    if (!Number.isFinite(total)) {
+      return 0;
+    }
+    const clamped: number = Math.min(CalculatorUtils.MAX_AMOUNT, total);
+    const rounded: number = FormatUtils.roundCurrency(clamped);
     return rounded > 0 ? rounded : 0;
   }
 

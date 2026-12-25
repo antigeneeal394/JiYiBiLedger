@@ -66,13 +66,17 @@ export class BudgetDao {
   }
 
   /**
-   * 获取最近一次设置的月度总预算（当新月份尚未单独配置时回退沿用）
+   * 获取指定月份及之前最近一次设置的月度总预算（当新月份尚未单独配置时回退沿用）
    */
-  public async getLatestTotalBudgetAmount(): Promise<number> {
+  public async getLatestTotalBudgetAmount(upToYearMonth?: string): Promise<number> {
     const store: relationalStore.RdbStore = this.getStore();
     const predicates: relationalStore.RdbPredicates =
       new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
-    predicates.equalTo('category_id', 0).orderByDesc('year_month').limitAs(1);
+    predicates.equalTo('category_id', 0);
+    if (upToYearMonth !== undefined && upToYearMonth.trim().length >= 7) {
+      predicates.and().lessThanOrEqualTo('year_month', upToYearMonth.trim());
+    }
+    predicates.orderByDesc('year_month').limitAs(1);
 
     const resultSet: relationalStore.ResultSet = await store.query(predicates);
     try {
@@ -87,8 +91,8 @@ export class BudgetDao {
 
   public async upsertBudget(yearMonth: string, categoryId: number, amount: number): Promise<void> {
     const store: relationalStore.RdbStore = this.getStore();
-    const rounded: number = FormatUtils.roundCurrency(amount);
-    if (rounded <= 0) {
+    const rounded: number = Math.max(0, FormatUtils.roundCurrency(amount));
+    if (rounded <= 0 && categoryId > 0) {
       await this.deleteBudget(yearMonth, categoryId);
       return;
     }

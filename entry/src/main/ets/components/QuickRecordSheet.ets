@@ -30,14 +30,15 @@ const QUICK_CURRENCY_ROWS: number[][] = [
  */
 @Component
 export struct QuickRecordSheet {
-  @Prop editingTransaction: TransactionItem | null = null;
-  @Prop initialType: TransactionType = TransactionType.EXPENSE;
-  @Prop initialCategoryName: string = '';
+  @Prop @Watch('onPresetOrEditingChange') editingTransaction: TransactionItem | null = null;
+  @Prop @Watch('onPresetOrEditingChange') initialType: TransactionType = TransactionType.EXPENSE;
+  @Prop @Watch('onPresetOrEditingChange') initialCategoryName: string = '';
   onDismiss: () => void = () => {};
   onSaved: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_EXCHANGE_RATES_JSON) customRatesJson: string = '';
+  @StorageProp(AppConstants.KEY_BOTTOM_AVOID_PX) bottomAvoidPx: number = 0;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
@@ -63,10 +64,52 @@ export struct QuickRecordSheet {
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private categoryNotesMap: Map<number, string[]> = new Map<number, string[]>();
   private lastPickedChipNote: string = '';
+  private isDisposed: boolean = false;
+  private isRemovingNote: boolean = false;
+  private hasUserEditedType: boolean = false;
+  private hasUserEditedAmount: boolean = false;
+  private hasUserEditedNote: boolean = false;
+  private hasUserEditedDate: boolean = false;
+  private hasUserEditedAccount: boolean = false;
+  private hasUserEditedToAccount: boolean = false;
+  private hasUserEditedCategory: boolean = false;
+  private loadSeq: number = 0;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     this.inputCurrencyCode = ExchangeRateManager.getBySymbol(this.currencySymbol).code;
     this.loadInitialData();
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
+  }
+
+  onPresetOrEditingChange(): void {
+    this.resetUserDirtyFlags();
+    this.showInputCurrencyPicker = false;
+    this.showCategoryManager = false;
+    this.showDateTimePicker = false;
+    this.showNoteHistoryModal = false;
+    this.inputCurrencyCode = ExchangeRateManager.getBySymbol(this.currencySymbol).code;
+    this.loadInitialData();
+  }
+
+  private resetUserDirtyFlags(): void {
+    this.hasUserEditedType = false;
+    this.hasUserEditedAmount = false;
+    this.hasUserEditedNote = false;
+    this.hasUserEditedDate = false;
+    this.hasUserEditedAccount = false;
+    this.hasUserEditedToAccount = false;
+    this.hasUserEditedCategory = false;
+  }
+
+  private getBottomSafePadding(): number {
+    if (this.bottomAvoidPx <= 0) {
+      return 18;
+    }
+    return Math.max(12, this.getUIContext().px2vp(this.bottomAvoidPx));
   }
 
   private async reloadCategoriesAfterManage(): Promise<void> {
@@ -74,9 +117,15 @@ export struct QuickRecordSheet {
       return;
     }
     try {
-      this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-      this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-      this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      const expCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+      const incCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.INCOME);
+      const notesMap: Map<number, string[]> = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      if (this.isDisposed) {
+        return;
+      }
+      this.expenseCategories = expCats;
+      this.incomeCategories = incCats;
+      this.categoryNotesMap = notesMap;
       this.ensureDefaultCategory();
       this.refreshRecentNotesFromCache();
     } catch (_err) {
@@ -85,6 +134,7 @@ export struct QuickRecordSheet {
   }
 
   private async loadInitialData(): Promise<void> {
+    const seq: number = ++this.loadSeq;
     try {
       const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
       if (!RdbHelper.getInstance().isReady()) {
@@ -98,44 +148,85 @@ export struct QuickRecordSheet {
         await PreferencesManager.getInstance().init(hostCtx);
       }
 
-      this.expenseCategories = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
-      this.incomeCategories = await this.repo.getCategoriesByType(TransactionType.INCOME);
-      this.accounts = await this.repo.getAccounts();
-      this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      const expCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
+      const incCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.INCOME);
+      const accs: AccountItem[] = await this.repo.getAccounts();
+      const notesMap: Map<number, string[]> = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      if (seq !== this.loadSeq || this.isDisposed) {
+        return;
+      }
+      this.expenseCategories = expCats;
+      this.incomeCategories = incCats;
+      this.accounts = accs;
+      this.categoryNotesMap = notesMap;
 
       if (this.editingTransaction !== null) {
-        this.currentType = this.editingTransaction.transactionType;
-        this.amountExpr = CalculatorUtils.evaluateToString(this.editingTransaction.amount.toFixed(2));
-        this.isAmountPristine = true;
-        this.selectedCategoryId = this.editingTransaction.categoryId;
-        this.selectedAccountId = this.hasAccountId(this.editingTransaction.accountId)
-          ? this.editingTransaction.accountId
-          : (this.accounts.length > 0 ? this.accounts[0].id : 0);
-        this.selectedToAccountId = this.editingTransaction.toAccountId;
-        this.noteText = this.editingTransaction.note;
-        this.lastPickedChipNote = '';
-        this.occurredAt = this.editingTransaction.occurredAt;
+        if (!this.hasUserEditedType) {
+          this.currentType = this.editingTransaction.transactionType;
+        }
+        if (!this.hasUserEditedAmount) {
+          this.amountExpr = CalculatorUtils.evaluateToString(this.editingTransaction.amount.toFixed(2));
+          this.isAmountPristine = true;
+        }
+        if (!this.hasUserEditedCategory) {
+          this.selectedCategoryId = this.editingTransaction.categoryId;
+          if (this.currentType !== TransactionType.TRANSFER) {
+            this.ensureDefaultCategory();
+          }
+        }
+        if (!this.hasUserEditedAccount) {
+          this.selectedAccountId = this.hasAccountId(this.editingTransaction.accountId)
+            ? this.editingTransaction.accountId
+            : (this.accounts.length > 0 ? this.accounts[0].id : 0);
+        }
+        if (!this.hasUserEditedToAccount) {
+          this.selectedToAccountId = this.editingTransaction.toAccountId;
+        }
+        if (!this.hasUserEditedNote) {
+          this.noteText = this.editingTransaction.note;
+          this.lastPickedChipNote = '';
+        }
+        if (!this.hasUserEditedDate) {
+          this.occurredAt = this.editingTransaction.occurredAt;
+        }
         this.ensureTransferAccountsValid();
       } else {
-        this.currentType = this.initialType;
-        this.amountExpr = '0';
-        this.isAmountPristine = true;
-        this.noteText = '';
-        this.lastPickedChipNote = '';
-        this.occurredAt = Date.now();
-        this.applyInitialCategoryIfMatch();
-        this.ensureDefaultCategory();
+        if (!this.hasUserEditedType) {
+          this.currentType = this.initialType;
+        }
+        if (!this.hasUserEditedAmount) {
+          this.amountExpr = '0';
+          this.isAmountPristine = true;
+        }
+        if (!this.hasUserEditedNote) {
+          this.noteText = '';
+          this.lastPickedChipNote = '';
+        }
+        if (!this.hasUserEditedDate) {
+          this.occurredAt = Date.now();
+        }
+        if (!this.hasUserEditedCategory) {
+          this.applyInitialCategoryIfMatch();
+          this.ensureDefaultCategory();
+        }
         const defaultAccId: number = await PreferencesManager.getInstance().getDefaultAccountId();
-        if (this.hasAccountId(defaultAccId)) {
-          this.selectedAccountId = defaultAccId;
-        } else if (this.accounts.length > 0) {
-          this.selectedAccountId = this.accounts[0].id;
+        if (seq !== this.loadSeq || this.isDisposed) {
+          return;
+        }
+        if (!this.hasUserEditedAccount) {
+          if (this.hasAccountId(defaultAccId)) {
+            this.selectedAccountId = defaultAccId;
+          } else if (this.accounts.length > 0) {
+            this.selectedAccountId = this.accounts[0].id;
+          }
         }
         this.ensureTransferAccountsValid();
       }
       this.refreshRecentNotesFromCache();
     } catch (_err) {
-      this.getUIContext().getPromptAction().showToast({ message: '加载记账基础数据失败，请重试', duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: '加载记账基础数据失败，请重试', duration: 1800 });
+      }
     }
   }
 
@@ -146,7 +237,13 @@ export struct QuickRecordSheet {
     }
     const list: CategoryItem[] = this.getActiveCategories();
     for (let i: number = 0; i < list.length; i++) {
-      if (list[i].name === presetName || list[i].name.indexOf(presetName) >= 0) {
+      if (list[i].name === presetName) {
+        this.selectedCategoryId = list[i].id;
+        return;
+      }
+    }
+    for (let i: number = 0; i < list.length; i++) {
+      if (list[i].name.indexOf(presetName) >= 0) {
         this.selectedCategoryId = list[i].id;
         return;
       }
@@ -178,7 +275,11 @@ export struct QuickRecordSheet {
 
   private async refreshRecentNotes(): Promise<void> {
     try {
-      this.categoryNotesMap = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      const map: Map<number, string[]> = await PreferencesManager.getInstance().getUserCategoryNotesMap();
+      if (this.isDisposed) {
+        return;
+      }
+      this.categoryNotesMap = map;
       this.refreshRecentNotesFromCache();
     } catch (_err) {
       // 忽略读取历史备注异常
@@ -199,9 +300,17 @@ export struct QuickRecordSheet {
   }
 
   private async removeSavedHistoryNote(note: string): Promise<void> {
+    if (this.isRemovingNote) {
+      return;
+    }
+    this.isRemovingNote = true;
     try {
       const catId: number = this.currentType === TransactionType.TRANSFER ? 0 : this.selectedCategoryId;
-      this.categoryNotesMap = await PreferencesManager.getInstance().removeUserCategoryNote(catId, note);
+      const map: Map<number, string[]> = await PreferencesManager.getInstance().removeUserCategoryNote(catId, note);
+      if (this.isDisposed) {
+        return;
+      }
+      this.categoryNotesMap = map;
       if (this.noteText === note && this.lastPickedChipNote === note) {
         this.noteText = '';
         this.lastPickedChipNote = '';
@@ -211,7 +320,11 @@ export struct QuickRecordSheet {
         this.showNoteHistoryModal = false;
       }
     } catch (_err) {
-      this.getUIContext().getPromptAction().showToast({ message: '删除历史备注失败', duration: 1500 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: '删除历史备注失败', duration: 1500 });
+      }
+    } finally {
+      this.isRemovingNote = false;
     }
   }
 
@@ -262,6 +375,8 @@ export struct QuickRecordSheet {
     const prevOut: number = this.selectedAccountId;
     this.selectedAccountId = this.selectedToAccountId;
     this.selectedToAccountId = prevOut;
+    this.hasUserEditedAccount = true;
+    this.hasUserEditedToAccount = true;
   }
 
   private getActiveCategories(): CategoryItem[] {
@@ -342,6 +457,7 @@ export struct QuickRecordSheet {
   }
 
   private switchType(type: TransactionType): void {
+    this.hasUserEditedType = true;
     this.clearAutoPickedNoteOnCategorySwitch();
     this.showNoteHistoryModal = false;
     this.currentType = type;
@@ -385,6 +501,7 @@ export struct QuickRecordSheet {
   }
 
   private handleKeypadInput(key: string): void {
+    this.hasUserEditedAmount = true;
     this.amountExpr = CalculatorUtils.appendKey(this.amountExpr, key);
     this.isAmountPristine = (key === 'AC' || key === 'C' || this.amountExpr === '0');
   }
@@ -445,9 +562,7 @@ export struct QuickRecordSheet {
     if (CalculatorUtils.hasPendingOperator(this.amountExpr)) {
       this.amountExpr = CalculatorUtils.evaluateToString(this.amountExpr);
       this.isAmountPristine = true;
-      if (!keepOpen) {
-        return;
-      }
+      return;
     }
 
     const rawAmount: number = CalculatorUtils.evaluate(this.amountExpr);
@@ -488,32 +603,46 @@ export struct QuickRecordSheet {
       tx.accountId = this.selectedAccountId;
       tx.toAccountId = this.currentType === TransactionType.TRANSFER ? this.selectedToAccountId : 0;
       const userTypedNote: string = this.noteText.trim();
+      const historyNote: string = ExchangeRateManager.stripForeignAmountTag(userTypedNote);
       tx.note = usingForeign
         ? ExchangeRateManager.appendForeignAmountToNote(userTypedNote, rawAmount, this.getInputCurrencyMeta())
         : userTypedNote;
       tx.occurredAt = this.occurredAt;
 
       await this.repo.saveTransaction(tx);
-      if (userTypedNote.length > 0) {
-        this.categoryNotesMap = await PreferencesManager.getInstance().recordUserCategoryNote(
+      if (historyNote.length > 0) {
+        const nextMap: Map<number, string[]> = await PreferencesManager.getInstance().recordUserCategoryNote(
           tx.categoryId,
-          userTypedNote,
+          historyNote,
           10
         );
+        if (!this.isDisposed) {
+          this.categoryNotesMap = nextMap;
+        }
+      }
+      if (this.isDisposed) {
+        return;
       }
       this.onSaved();
 
       if (keepOpen && this.editingTransaction === null) {
         this.amountExpr = '0';
         this.isAmountPristine = true;
+        this.inputCurrencyCode = this.getBaseCurrencyMeta().code;
+        this.showInputCurrencyPicker = false;
+        this.showDateTimePicker = false;
+        this.showNoteHistoryModal = false;
+        this.showCategoryManager = false;
         this.noteText = '';
         this.lastPickedChipNote = '';
         this.occurredAt = Date.now();
         await this.refreshRecentNotes();
-        this.getUIContext().getPromptAction().showToast({
-          message: '已记一笔，请继续记下一笔',
-          duration: 1500
-        });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({
+            message: '已记一笔，请继续记下一笔',
+            duration: 1500
+          });
+        }
       } else {
         this.getUIContext().getPromptAction().showToast({
           message: this.editingTransaction !== null
@@ -527,7 +656,9 @@ export struct QuickRecordSheet {
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '保存失败，请重试';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+      }
     } finally {
       this.isSaving = false;
     }
@@ -699,6 +830,7 @@ export struct QuickRecordSheet {
                         .onClick(() => {
                           if (accIdx >= 0 && accIdx < this.accounts.length) {
                             this.selectedAccountId = this.accounts[accIdx].id;
+                            this.hasUserEditedAccount = true;
                           }
                         })
                       } else {
@@ -862,6 +994,7 @@ export struct QuickRecordSheet {
                         .onClick(() => {
                           if (accIdx >= 0 && accIdx < this.accounts.length) {
                             this.selectedToAccountId = this.accounts[accIdx].id;
+                            this.hasUserEditedToAccount = true;
                           }
                         })
                       } else {
@@ -973,6 +1106,7 @@ export struct QuickRecordSheet {
                       .onClick(() => {
                         const cats: CategoryItem[] = this.getActiveCategories();
                         if (slotIdx >= 0 && slotIdx < cats.length) {
+                          this.hasUserEditedCategory = true;
                           if (this.selectedCategoryId !== cats[slotIdx].id) {
                             this.clearAutoPickedNoteOnCategorySwitch();
                             this.selectedCategoryId = cats[slotIdx].id;
@@ -1117,6 +1251,7 @@ export struct QuickRecordSheet {
                   .onClick(() => {
                     if (accIdx >= 0 && accIdx < this.accounts.length) {
                       this.selectedAccountId = this.accounts[accIdx].id;
+                      this.hasUserEditedAccount = true;
                     }
                   })
                 } else {
@@ -1137,6 +1272,15 @@ export struct QuickRecordSheet {
         }
         .width('100%')
         .padding({ left: 16, right: 16, top: 6, bottom: 7 })
+      } else if (this.currentType !== TransactionType.TRANSFER && this.accounts.length === 0) {
+        Divider().color($r('app.color.divider')).strokeWidth(0.5)
+        Row() {
+          Text('暂无可用账户，请先在「资产」页创建账户')
+            .fontSize(12)
+            .fontColor($r('app.color.text_tertiary'))
+        }
+        .width('100%')
+        .padding({ left: 16, right: 16, top: 8, bottom: 8 })
       }
 
       Divider().color($r('app.color.divider')).strokeWidth(0.5)
@@ -1318,6 +1462,7 @@ export struct QuickRecordSheet {
           .maxLength(40)
           .onChange((val: string) => {
             this.noteText = val;
+            this.hasUserEditedNote = true;
             if (val !== this.lastPickedChipNote) {
               this.lastPickedChipNote = '';
             }
@@ -1396,7 +1541,7 @@ export struct QuickRecordSheet {
         }.width('100%')
       }
       .width('100%')
-      .padding({ left: 12, right: 12, top: 9, bottom: 18 })
+      .padding({ left: 12, right: 12, top: 9, bottom: this.getBottomSafePadding() })
       .backgroundColor($r('app.color.keypad_bg'))
     }
       .width('100%')
@@ -1420,6 +1565,7 @@ export struct QuickRecordSheet {
           initialTimestamp: this.occurredAt,
           onConfirm: (ts: number) => {
             this.occurredAt = ts;
+            this.hasUserEditedDate = true;
             this.showDateTimePicker = false;
           },
           onCancel: () => {
@@ -1487,6 +1633,7 @@ export struct QuickRecordSheet {
                       .padding({ top: 10, bottom: 10 })
                       .onClick(() => {
                         this.noteText = noteItem;
+                        this.hasUserEditedNote = true;
                         this.lastPickedChipNote = noteItem;
                         this.showNoteHistoryModal = false;
                       })

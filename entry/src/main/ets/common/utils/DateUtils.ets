@@ -15,7 +15,11 @@ const WEEKDAY_LABELS: string[] = ['周日', '周一', '周二', '周三', '周�
  */
 export class DateUtils {
   public static pad2(value: number): string {
-    return value < 10 ? `0${value}` : `${value}`;
+    if (!Number.isFinite(value) || value < 0) {
+      return '00';
+    }
+    const n: number = Math.floor(value);
+    return n < 10 ? `0${n}` : `${n}`;
   }
 
   public static formatYearMonth(year: number, month: number): string {
@@ -33,15 +37,16 @@ export class DateUtils {
 
   public static formatMonthDayWeekday(timestampMs: number): string {
     const d: Date = new Date(timestampMs);
-    const todayKey: string = DateUtils.formatDateKey(Date.now());
+    const now: Date = new Date();
+    const todayKey: string = DateUtils.formatDateKey(now.getTime());
     const targetKey: string = DateUtils.formatDateKey(timestampMs);
     const weekday: string = WEEKDAY_LABELS[d.getDay()];
     const baseLabel: string = `${d.getMonth() + 1}月${d.getDate()}日 ${weekday}`;
     if (targetKey === todayKey) {
       return `${baseLabel} · 今天`;
     }
-    const yesterdayMs: number = Date.now() - 24 * 60 * 60 * 1000;
-    if (targetKey === DateUtils.formatDateKey(yesterdayMs)) {
+    const yesterday: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    if (targetKey === DateUtils.formatDateKey(yesterday.getTime())) {
       return `${baseLabel} · 昨天`;
     }
     return baseLabel;
@@ -114,8 +119,9 @@ export class DateUtils {
     includeTodayIfMatch: boolean = false
   ): number {
     const base: Date = new Date(afterMs);
+    const intDay: number = Number.isFinite(dayOfPeriod) ? Math.floor(dayOfPeriod) : 1;
     if (frequency === RecurringFrequency.DAILY) {
-      const target: Date = new Date(
+      let target: Date = new Date(
         base.getFullYear(),
         base.getMonth(),
         base.getDate() + (includeTodayIfMatch ? 0 : 1),
@@ -124,17 +130,20 @@ export class DateUtils {
         0,
         0
       );
+      if (target.getTime() <= afterMs && !includeTodayIfMatch) {
+        target = new Date(target.getFullYear(), target.getMonth(), target.getDate() + 1, 9, 0, 0, 0);
+      }
       return target.getTime();
     }
 
     if (frequency === RecurringFrequency.WEEKLY) {
-      const desiredDow: number = Math.max(0, Math.min(6, dayOfPeriod));
+      const desiredDow: number = Math.max(0, Math.min(6, intDay));
       const curDow: number = base.getDay();
       let diffDays: number = (desiredDow - curDow + 7) % 7;
       if (diffDays === 0 && !includeTodayIfMatch) {
         diffDays = 7;
       }
-      const target: Date = new Date(
+      let target: Date = new Date(
         base.getFullYear(),
         base.getMonth(),
         base.getDate() + diffDays,
@@ -143,11 +152,14 @@ export class DateUtils {
         0,
         0
       );
+      if (!includeTodayIfMatch && target.getTime() <= afterMs) {
+        target = new Date(target.getFullYear(), target.getMonth(), target.getDate() + 7, 9, 0, 0, 0);
+      }
       return target.getTime();
     }
 
     // MONTHLY: dayOfPeriod 1..28
-    const safeDay: number = Math.max(1, Math.min(28, dayOfPeriod));
+    const safeDay: number = Math.max(1, Math.min(28, intDay));
     let year: number = base.getFullYear();
     let monthIdx: number = base.getMonth();
     const candidate: Date = new Date(year, monthIdx, safeDay, 9, 0, 0, 0);
@@ -202,22 +214,25 @@ export class DateUtils {
   }
 
   /**
-   * 宽松解析 CSV 中常见日期时间格式（YYYY-MM-DD HH:mm:ss / YYYY/MM/DD HH:mm / YYYY-MM-DD）
+   * 宽松解析 CSV 中常见日期时间格式（支持 YYYY-MM-DD HH:mm:ss / YYYY/MM/DD HH:mm / ISO T 分隔 / YYYY-MM-DD）
    */
   public static parseFlexibleDateTime(raw: string): number {
     const trimmed: string = raw.trim().replace(/\//g, '-');
     if (trimmed.length === 0) {
       return 0;
     }
-    const parts: string[] = trimmed.split(/\s+/);
+    const parts: string[] = trimmed.split(/[T\s]+/);
     const dateParts: string[] = parts[0].split('-');
-    if (dateParts.length < 3) {
+    if (dateParts.length !== 3) {
+      return 0;
+    }
+    if (!/^\d{4}$/.test(dateParts[0]) || !/^\d{1,2}$/.test(dateParts[1]) || !/^\d{1,2}$/.test(dateParts[2])) {
       return 0;
     }
     const year: number = Number(dateParts[0]);
     const month: number = Number(dateParts[1]);
     const day: number = Number(dateParts[2]);
-    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
       return 0;
     }
     if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) {
@@ -227,22 +242,29 @@ export class DateUtils {
     let hour: number = 12;
     let minute: number = 0;
     let second: number = 0;
-    if (parts.length > 1) {
-      const timeParts: string[] = parts[1].split(':');
-      if (timeParts.length >= 2) {
-        const h: number = Number(timeParts[0]);
-        const m: number = Number(timeParts[1]);
-        const s: number = timeParts.length >= 3 ? Number(timeParts[2]) : 0;
-        if (Number.isFinite(h) && h >= 0 && h <= 23) {
-          hour = h;
-        }
-        if (Number.isFinite(m) && m >= 0 && m <= 59) {
-          minute = m;
-        }
-        if (Number.isFinite(s) && s >= 0 && s <= 59) {
-          second = s;
-        }
+    if (parts.length > 1 && parts[1].length > 0) {
+      const cleanTime: string = parts[1].replace(/Z$/i, '').split('.')[0];
+      const timeParts: string[] = cleanTime.split(':');
+      if (timeParts.length < 2 || timeParts.length > 3) {
+        return 0;
       }
+      if (!/^\d{1,2}$/.test(timeParts[0]) || !/^\d{1,2}$/.test(timeParts[1])) {
+        return 0;
+      }
+      if (timeParts.length === 3 && !/^\d{1,2}$/.test(timeParts[2])) {
+        return 0;
+      }
+      const h: number = Number(timeParts[0]);
+      const m: number = Number(timeParts[1]);
+      const s: number = timeParts.length === 3 ? Number(timeParts[2]) : 0;
+      if (!Number.isInteger(h) || h < 0 || h > 23 ||
+        !Number.isInteger(m) || m < 0 || m > 59 ||
+        !Number.isInteger(s) || s < 0 || s > 59) {
+        return 0;
+      }
+      hour = h;
+      minute = m;
+      second = s;
     }
     const parsed: Date = new Date(year, month - 1, day, hour, minute, second, 0);
     if (

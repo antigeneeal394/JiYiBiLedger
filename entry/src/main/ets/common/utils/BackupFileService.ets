@@ -1,8 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
-import { AppConstants } from '../constants/AppConstants';
+import { AppUpdateHelper } from './AppUpdateHelper';
 import { Logger } from './Logger';
 
 const MAX_IMPORT_BYTES: number = 20 * 1024 * 1024; // 20 MB 防护上限
@@ -20,7 +19,7 @@ export class BackupFileService {
     errorFallback: string,
     logTag: string = 'BackupFileService'
   ): Promise<boolean> {
-    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    AppUpdateHelper.beginSuppressNextLock();
     try {
       const saveOptions: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       saveOptions.newFileNames = [fileName];
@@ -29,7 +28,7 @@ export class BackupFileService {
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.save(saveOptions);
       if (uris.length === 0) {
-        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+        AppUpdateHelper.endSuppressNextLock();
         return false;
       }
 
@@ -38,17 +37,22 @@ export class BackupFileService {
         fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
       );
       try {
-        fileIo.writeSync(file.fd, content);
+        const encoder: util.TextEncoder = new util.TextEncoder();
+        const encoded: Uint8Array = encoder.encodeInto(content);
+        const written: number = fileIo.writeSync(file.fd, content);
+        if (written < encoded.byteLength && written <= 0 && content.length > 0) {
+          throw new Error('文件写入不完整，请检查剩余存储空间');
+        }
       } finally {
         fileIo.closeSync(file);
       }
       Logger.info(logTag, `Saved file: ${fileName}`);
       return true;
     } catch (err) {
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
-      const error: BusinessError = err as BusinessError;
-      Logger.error(logTag, `saveTextFile failed: code=${error.code}, msg=${error.message}`);
-      throw new Error(error.message || errorFallback);
+      AppUpdateHelper.endSuppressNextLock();
+      const msg: string = Logger.extractErrorMessage(err as Object, errorFallback);
+      Logger.error(logTag, `saveTextFile failed: ${msg}`);
+      throw new Error(msg);
     }
   }
 
@@ -68,18 +72,19 @@ export class BackupFileService {
   }
 
   public static async pickAndReadJsonBackup(context: common.UIAbilityContext): Promise<string | null> {
-    return await BackupFileService.pickAndReadTextFile(context, ['.json']);
+    return await BackupFileService.pickAndReadTextFile(context, ['.json'], false);
   }
 
   public static async pickAndReadCsvStatement(context: common.UIAbilityContext): Promise<string | null> {
-    return await BackupFileService.pickAndReadTextFile(context, ['.csv', '.txt']);
+    return await BackupFileService.pickAndReadTextFile(context, ['.csv', '.txt'], true);
   }
 
   private static async pickAndReadTextFile(
     context: common.UIAbilityContext,
-    suffixFilters: string[]
+    suffixFilters: string[],
+    allowGbkFallback: boolean
   ): Promise<string | null> {
-    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    AppUpdateHelper.beginSuppressNextLock();
     try {
       const selectOptions: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
       selectOptions.maxSelectNumber = 1;
@@ -88,31 +93,59 @@ export class BackupFileService {
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.select(selectOptions);
       if (uris.length === 0) {
-        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+        AppUpdateHelper.endSuppressNextLock();
         return null;
       }
-      return BackupFileService.readUtf8TextFromUri(uris[0]);
+      return BackupFileService.readTextFromUri(uris[0], allowGbkFallback);
     } catch (err) {
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
-      const error: BusinessError = err as BusinessError;
-      Logger.error('BackupFileService', `pickAndReadTextFile failed: code=${error.code}, msg=${error.message}`);
-      throw new Error(error.message || '读取本地文件失败');
+      AppUpdateHelper.endSuppressNextLock();
+      const msg: string = Logger.extractErrorMessage(err as Object, '读取本地文件失败');
+      Logger.error('BackupFileService', `pickAndReadTextFile failed: ${msg}`);
+      throw new Error(msg);
     }
   }
 
-  private static readUtf8TextFromUri(uri: string): string {
+  private static readTextFromUri(uri: string, allowGbkFallback: boolean): string {
     const file: fileIo.File = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
     try {
-      const stat: fileIo.Stat = fileIo.statSync(file.fd);
-      if (stat.size <= 0) {
+      const chunks: Uint8Array[] = [];
+      let totalRead: number = 0;
+      const chunkSize: number = 64 * 1024;
+      while (totalRead <= MAX_IMPORT_BYTES) {
+        const buffer: ArrayBuffer = new ArrayBuffer(chunkSize);
+        const bytesRead: number = fileIo.readSync(file.fd, buffer);
+        if (bytesRead <= 0) {
+          break;
+        }
+        totalRead += bytesRead;
+        if (totalRead > MAX_IMPORT_BYTES) {
+          throw new Error('所选文件超过 20MB 限制，请确认文件是否正确');
+        }
+        chunks.push(new Uint8Array(buffer, 0, bytesRead));
+      }
+      if (totalRead <= 0) {
         return '';
       }
-      if (stat.size > MAX_IMPORT_BYTES) {
-        throw new Error('所选文件超过 20MB 限制，请确认文件是否正确');
+      const bytes: Uint8Array = new Uint8Array(totalRead);
+      let offset: number = 0;
+      for (let i: number = 0; i < chunks.length; i++) {
+        bytes.set(chunks[i], offset);
+        offset += chunks[i].byteLength;
       }
-      const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-      const bytesRead: number = fileIo.readSync(file.fd, buffer);
-      const bytes: Uint8Array = new Uint8Array(buffer, 0, bytesRead);
+      if (allowGbkFallback) {
+        try {
+          const utf8Strict: util.TextDecoder = util.TextDecoder.create('utf-8', { fatal: true, ignoreBOM: true });
+          return utf8Strict.decodeToString(bytes, { stream: false });
+        } catch (_utfErr) {
+          try {
+            const gbkDecoder: util.TextDecoder = util.TextDecoder.create('gb18030', { ignoreBOM: true });
+            return gbkDecoder.decodeToString(bytes, { stream: false });
+          } catch (_gbkErr) {
+            const utf8Fallback: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
+            return utf8Fallback.decodeToString(bytes, { stream: false });
+          }
+        }
+      }
       const decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
       return decoder.decodeToString(bytes, { stream: false });
     } finally {

@@ -49,6 +49,16 @@ export struct ThemeSettingsSheet {
   @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_LABEL) timeSlotLabel: string = '晴昼';
   @StorageProp(AppConstants.KEY_THEME_TIME_SLOT_ICON) timeSlotIcon: string = IconRegistry.UI_SUN;
 
+  private isDisposed: boolean = false;
+
+  aboutToAppear(): void {
+    this.isDisposed = false;
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
+  }
+
   private getCurrentTimeSlotId(): string {
     const info: TimeSlotInfo = ThemeManager.getTimeSlotForHour(new Date().getHours());
     return info.slotId;
@@ -79,7 +89,9 @@ export struct ThemeSettingsSheet {
       await PreferencesManager.getInstance().setAppearanceMode(mode, hostCtx);
       await FormSyncManager.syncAllWidgets();
     } catch (_err) {
-      this.getUIContext().getPromptAction().showToast({ message: '切换外观模式失败，请稍后重试', duration: 1600 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: '切换外观模式失败，请稍后重试', duration: 1600 });
+      }
     }
   }
 
@@ -92,7 +104,9 @@ export struct ThemeSettingsSheet {
       await PreferencesManager.getInstance().setThemePalette(paletteId, hostCtx);
       await FormSyncManager.syncAllWidgets();
     } catch (_err) {
-      this.getUIContext().getPromptAction().showToast({ message: '切换主题配色失败，请稍后重试', duration: 1600 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: '切换主题配色失败，请稍后重试', duration: 1600 });
+      }
     }
   }
 
@@ -366,7 +380,7 @@ export struct ThemeSettingsSheet {
                     color: this.getCurrentTimeSlotId() === slot.slotId ? slot.color : $r('app.color.divider')
                   })
                   .alignItems(HorizontalAlign.Center)
-                }, (slot: TimeSlotPreviewSpec) => `tslot_${slot.slotId}_${this.timeSlotLabel}`)
+                }, (slot: TimeSlotPreviewSpec) => `tslot_${slot.slotId}_${this.getCurrentTimeSlotId()}_${this.timeSlotLabel}`)
               }
               .width('100%')
             }

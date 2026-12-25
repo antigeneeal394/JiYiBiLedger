@@ -12,7 +12,11 @@ export class FormatUtils {
       return 0;
     }
     const sign: number = amount < 0 ? -1 : 1;
-    return sign * Math.round((Math.abs(amount) + Number.EPSILON) * 100) / 100;
+    const clampedAbs: number = Math.min(Math.abs(amount), 1e13);
+    const scaled: number = clampedAbs * 100;
+    const rounded: number = Math.floor(scaled + 0.5 + 1e-9) / 100;
+    const result: number = sign * rounded;
+    return result === 0 ? 0 : result;
   }
 
   /**
@@ -61,6 +65,9 @@ export class FormatUtils {
    * 格式化紧凑金额用于图表坐标（如 12500 -> "1.3万"）
    */
   public static formatCompact(amount: number): string {
+    if (!Number.isFinite(amount) || amount === 0) {
+      return '0';
+    }
     const absVal: number = Math.abs(amount);
     const sign: string = amount < 0 ? '-' : '';
     if (absVal >= 10000) {
@@ -83,15 +90,15 @@ export class FormatUtils {
   }
 
   /**
-   * 安全解析金额输入（支持负余额，如信用卡欠款）
+   * 安全解析金额输入（严格十进制校验，支持负余额，如信用卡欠款）
    */
   public static parseAmount(raw: string): number {
     const cleaned: string = raw.trim().replace(/,/g, '');
-    if (cleaned.length === 0) {
+    if (cleaned.length === 0 || !/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
       return 0;
     }
     const parsed: number = Number(cleaned);
-    if (!Number.isFinite(parsed)) {
+    if (!Number.isFinite(parsed) || Math.abs(parsed) > 1e12) {
       return 0;
     }
     return FormatUtils.roundCurrency(parsed);

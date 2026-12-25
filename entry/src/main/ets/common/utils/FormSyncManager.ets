@@ -24,18 +24,18 @@ export class FormSyncManager {
     }
     const task: Promise<void> = FormSyncManager.runSyncAllLoop();
     FormSyncManager.syncAllInFlight = task;
-    try {
-      await task;
-    } finally {
-      FormSyncManager.syncAllInFlight = null;
-    }
+    await task;
   }
 
   private static async runSyncAllLoop(): Promise<void> {
-    do {
-      FormSyncManager.pendingSyncAll = false;
-      await FormSyncManager.doSyncAllOnce();
-    } while (FormSyncManager.pendingSyncAll);
+    try {
+      do {
+        FormSyncManager.pendingSyncAll = false;
+        await FormSyncManager.doSyncAllOnce();
+      } while (FormSyncManager.pendingSyncAll);
+    } finally {
+      FormSyncManager.syncAllInFlight = null;
+    }
   }
 
   private static async doSyncAllOnce(): Promise<void> {
@@ -60,7 +60,7 @@ export class FormSyncManager {
           await formProvider.updateForm(formId, bindingData);
         } catch (err) {
           const error: BusinessError = err as BusinessError;
-          Logger.warn('FormSyncManager', `updateForm(${formId}) failed: code=${error.code}, msg=${error.message}`);
+          Logger.warn('FormSyncManager', `updateForm(${formId}) failed: ${Logger.extractErrorMessage(err as Object, 'updateForm error')}`);
           // 若系统报告卡片已不存在（常见 16501001），清理无效 formId
           if (error.code === 16501001) {
             await prefs.removeFormId(formId);
@@ -69,8 +69,7 @@ export class FormSyncManager {
       }
       Logger.info('FormSyncManager', `Synced ${formIds.length} desktop widget(s)`);
     } catch (err) {
-      const msg: string = err instanceof Error ? err.message : '';
-      Logger.warn('FormSyncManager', `syncAllWidgets error: ${msg}`);
+      Logger.warn('FormSyncManager', `syncAllWidgets error: ${Logger.extractErrorMessage(err as Object, 'sync error')}`);
     }
   }
 

@@ -23,6 +23,7 @@ export struct AssetsView {
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
+  @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
@@ -44,17 +45,32 @@ export struct AssetsView {
   private isDirty: boolean = true;
   private loadSeq: number = 0;
   private sheetTransitionTimer: number = -1;
+  private isDisposed: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     if (this.isActiveTab) {
       this.reloadAssets();
     }
   }
 
   aboutToDisappear(): void {
+    this.isDisposed = true;
     if (this.sheetTransitionTimer >= 0) {
       clearTimeout(this.sheetTransitionTimer);
       this.sheetTransitionTimer = -1;
+    }
+  }
+
+  onAppLockedChange(): void {
+    if (this.isAppLocked) {
+      if (this.sheetTransitionTimer >= 0) {
+        clearTimeout(this.sheetTransitionTimer);
+        this.sheetTransitionTimer = -1;
+      }
+      this.showAccountDetailSheet = false;
+      this.showAccountSheet = false;
+      this.editingAccount = null;
     }
   }
 
@@ -65,11 +81,18 @@ export struct AssetsView {
     }
     this.sheetTransitionTimer = setTimeout(() => {
       this.sheetTransitionTimer = -1;
+      if (this.isDisposed || this.isAppLocked) {
+        return;
+      }
       action();
     }, 180);
   }
 
   onActiveTabChange(): void {
+    if (!this.isActiveTab && this.sheetTransitionTimer >= 0) {
+      clearTimeout(this.sheetTransitionTimer);
+      this.sheetTransitionTimer = -1;
+    }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadAssets();
     }
@@ -91,7 +114,7 @@ export struct AssetsView {
     try {
       const nextAccounts: AccountItem[] = await this.repo.getAccounts();
       const nextSummary: AccountSummary = await this.repo.getAccountSummary();
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       this.isDirty = false;
@@ -99,7 +122,7 @@ export struct AssetsView {
       this.accounts = nextAccounts;
       this.summary = nextSummary;
     } catch (_err) {
-      if (seq === this.loadSeq) {
+      if (seq === this.loadSeq && !this.isDisposed) {
         this.isDirty = true;
       }
     }
@@ -216,25 +239,32 @@ export struct AssetsView {
         Column({ space: 14 }) {
           // 净资产主卡片（薄荷马卡龙元气风格，随主题色与系统时段渐变）
           Column({ space: 16 }) {
-            Row() {
+            Row({ space: 10 }) {
               Column({ space: 5 }) {
                 Row({ space: 6 }) {
                   Text('净资产（资产 - 负债）')
                     .fontSize(12)
                     .fontColor('#E4FFFFFF')
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .flexShrink(1)
                   Row({ space: 3 }) {
                     Column().width(10).height(4).borderRadius(2).backgroundColor('#FF858F')
                     Column().width(10).height(4).borderRadius(2).backgroundColor('#FFE066')
                     Column().width(10).height(4).borderRadius(2).backgroundColor('#6CC8FF')
                   }
                 }
+                .width('100%')
                 .alignItems(VerticalAlign.Center)
 
                 Text(FormatUtils.formatCurrency(this.summary.netWorth, this.currencySymbol, this.hideAmount))
                   .fontSize(28)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Color.White)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
               }
+              .layoutWeight(1)
               .alignItems(HorizontalAlign.Start)
 
               Row({ space: 5 }) {
@@ -454,7 +484,9 @@ export struct AssetsView {
       dragBar: true,
       backgroundColor: $r('app.color.bg_card'),
       onDisappear: () => {
-        this.editingAccount = null;
+        if (!this.showAccountSheet) {
+          this.editingAccount = null;
+        }
       }
     })
   }

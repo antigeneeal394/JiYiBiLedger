@@ -1,9 +1,18 @@
 import { BusinessError } from '@kit.BasicServicesKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { userAuth } from '@kit.UserAuthenticationKit';
 import { Logger } from './Logger';
 
+export enum DeviceAuthStatus {
+  AVAILABLE = 'available',
+  NOT_ENROLLED = 'not_enrolled',
+  ERROR_OR_LOCKED = 'error_or_locked'
+}
+
+const AUTH_TIMEOUT_MS: number = 60000;
+
 /**
- * 鸿蒙原生生物识别与锁屏口令身份认证封装（@kit.UserAuthenticationKit）
+ * 鸿蒙原生生物识别与锁屏口令身份认证封装（@kit.UserAuthenticationKit + @kit.CryptoArchitectureKit）
  * 支持自动降级：人脸识别 -> 指纹识别 -> 锁屏口令
  */
 export class BiometricAuthHelper {
@@ -25,8 +34,47 @@ export class BiometricAuthHelper {
     return supported;
   }
 
+  public static getAuthAvailability(): DeviceAuthStatus {
+    const candidates: userAuth.UserAuthType[] = [
+      userAuth.UserAuthType.FACE,
+      userAuth.UserAuthType.FINGERPRINT,
+      userAuth.UserAuthType.PIN
+    ];
+    let sawErrorOrLock: boolean = false;
+    for (let i: number = 0; i < candidates.length; i++) {
+      try {
+        userAuth.getAvailableStatus(candidates[i], userAuth.AuthTrustLevel.ATL1);
+        return DeviceAuthStatus.AVAILABLE;
+      } catch (err) {
+        const error: BusinessError = err as BusinessError;
+        const code: number = typeof error.code === 'number' ? error.code : -1;
+        // 12500005=TYPE_NOT_SUPPORT, 12500010=NOT_ENROLLED, 12500006=TRUST_LEVEL_NOT_SUPPORT
+        if (code !== 12500005 && code !== 12500010 && code !== 12500006) {
+          sawErrorOrLock = true;
+        }
+      }
+    }
+    return sawErrorOrLock ? DeviceAuthStatus.ERROR_OR_LOCKED : DeviceAuthStatus.NOT_ENROLLED;
+  }
+
   public static isDeviceAuthSupported(): boolean {
     return BiometricAuthHelper.getAvailableAuthTypes().length > 0;
+  }
+
+  private static generateSecureChallenge(length: number): Uint8Array {
+    try {
+      const rand: cryptoFramework.Random = cryptoFramework.createRandom();
+      const blob: cryptoFramework.DataBlob = rand.generateRandomSync(length);
+      if (blob.data !== undefined && blob.data.byteLength === length) {
+        return blob.data;
+      }
+    } catch (err) {
+      Logger.warn(
+        'BiometricAuthHelper',
+        `CSPRNG challenge failed: ${Logger.extractErrorMessage(err as Object, 'random error')}`
+      );
+    }
+    return new Uint8Array(0);
   }
 
   public static authenticate(title: string = '验证身份以解锁记一笔账'): Promise<boolean> {
@@ -38,9 +86,11 @@ export class BiometricAuthHelper {
         return;
       }
 
-      const challenge: Uint8Array = new Uint8Array(16);
-      for (let i: number = 0; i < challenge.length; i++) {
-        challenge[i] = Math.floor(Math.random() * 256);
+      const challenge: Uint8Array = BiometricAuthHelper.generateSecureChallenge(16);
+      if (challenge.byteLength !== 16) {
+        Logger.error('BiometricAuthHelper', 'Aborted auth due to CSPRNG failure');
+        resolve(false);
+        return;
       }
 
       const authParam: userAuth.AuthParam = {
@@ -52,21 +102,34 @@ export class BiometricAuthHelper {
         title: title
       };
 
-      try {
-        const instance: userAuth.UserAuthInstance = userAuth.getUserAuthInstance(authParam, widgetParam);
-        let settled: boolean = false;
-        const finish: (ok: boolean) => void = (ok: boolean): void => {
-          if (settled) {
-            return;
-          }
-          settled = true;
+      let instance: userAuth.UserAuthInstance | null = null;
+      let settled: boolean = false;
+      let timeoutId: number = -1;
+      const finish: (ok: boolean) => void = (ok: boolean): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (timeoutId !== -1) {
+          clearTimeout(timeoutId);
+          timeoutId = -1;
+        }
+        if (instance !== null) {
           try {
             instance.off('result');
           } catch (_e) {
             // 忽略取消订阅异常
           }
-          resolve(ok);
-        };
+        }
+        resolve(ok);
+      };
+
+      try {
+        instance = userAuth.getUserAuthInstance(authParam, widgetParam);
+        timeoutId = setTimeout(() => {
+          Logger.warn('BiometricAuthHelper', 'Auth timed out');
+          finish(false);
+        }, AUTH_TIMEOUT_MS);
 
         instance.on('result', {
           onResult(result: userAuth.UserAuthResult): void {
@@ -77,9 +140,11 @@ export class BiometricAuthHelper {
         });
         instance.start();
       } catch (err) {
-        const error: BusinessError = err as BusinessError;
-        Logger.error('BiometricAuthHelper', `authenticate failed: code=${error.code}, msg=${error.message}`);
-        resolve(false);
+        Logger.error(
+          'BiometricAuthHelper',
+          `authenticate failed: ${Logger.extractErrorMessage(err as Object, 'auth error')}`
+        );
+        finish(false);
       }
     });
   }

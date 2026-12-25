@@ -66,11 +66,14 @@ export class AccountDao {
   }
 
   public async adjustBalance(accountId: number, delta: number): Promise<void> {
-    if (accountId <= 0 || delta === 0) {
+    if (accountId <= 0) {
+      return;
+    }
+    const roundedDelta: number = FormatUtils.roundCurrency(delta);
+    if (roundedDelta === 0) {
       return;
     }
     const store: relationalStore.RdbStore = this.getStore();
-    const roundedDelta: number = FormatUtils.roundCurrency(delta);
     const args: Array<relationalStore.ValueType> = [roundedDelta, accountId];
     await store.executeSql(
       'UPDATE accounts SET balance = ROUND(balance + ?, 2) WHERE id = ?',

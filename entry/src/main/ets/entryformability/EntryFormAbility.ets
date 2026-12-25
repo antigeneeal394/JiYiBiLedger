@@ -1,9 +1,11 @@
-import { Want } from '@kit.AbilityKit';
+import { ConfigurationConstant, Want } from '@kit.AbilityKit';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
+import { AppConstants } from '../common/constants/AppConstants';
 import { ResolvedThemeTokens, ThemeManager } from '../common/theme/ThemeManager';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
+import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
 import { RdbHelper } from '../data/RdbHelper';
 
@@ -48,6 +50,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const isLarge: boolean = dimension >= 4; // 4 = 4*4
 
     const now: Date = new Date();
+    this.syncSystemDarkFromContext();
     const tokens: ResolvedThemeTokens = ThemeManager.getCurrentTokens(now.getTime());
     const initialData: InitialCardPayload = {
       monthLabel: `${now.getMonth() + 1}月支出`,
@@ -83,6 +86,16 @@ export default class EntryFormAbility extends FormExtensionAbility {
     }
     Logger.info('EntryFormAbility', `onAddForm id=${formId} dimension=${dimension}`);
     return formBindingData.createFormBindingData(initialData);
+  }
+
+  private syncSystemDarkFromContext(): void {
+    if (this.context !== undefined &&
+      this.context.config !== undefined &&
+      this.context.config.colorMode !== undefined &&
+      this.context.config.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
+      const isDark: boolean = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, isDark);
+    }
   }
 
   private buildInitialMonthCells(now: Date): string[] {
@@ -134,7 +147,8 @@ export default class EntryFormAbility extends FormExtensionAbility {
   public onRemoveForm(formId: string): void {
     Logger.info('EntryFormAbility', `onRemoveForm id=${formId}`);
     PreferencesManager.getInstance()
-      .init(this.context)
+      .init(this.context, false)
+      .then(() => PreferencesManager.getInstance().refreshFromDisk(this.context, false))
       .then(() => PreferencesManager.getInstance().removeFormId(formId))
       .catch((err: Error) => {
         Logger.warn('EntryFormAbility', `removeFormId failed: ${err.message}`);
@@ -171,9 +185,11 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   private registerAndRefreshAsync(formId: string): void {
+    this.syncSystemDarkFromContext();
     PreferencesManager.getInstance()
-      .init(this.context)
+      .init(this.context, false)
       .then(async () => {
+        await PreferencesManager.getInstance().refreshFromDisk(this.context, false);
         await PreferencesManager.getInstance().addFormId(formId);
         const privacyAgreed: boolean = await PreferencesManager.getInstance().getPrivacyAgreed();
         if (!privacyAgreed) {
@@ -181,6 +197,7 @@ export default class EntryFormAbility extends FormExtensionAbility {
           return;
         }
         await RdbHelper.getInstance().init(this.context);
+        LedgerRepository.getInstance().invalidateMetaCache();
         await FormSyncManager.syncSingleWidget(formId);
       })
       .catch((err: Error) => {

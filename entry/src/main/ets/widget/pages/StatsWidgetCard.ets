@@ -107,7 +107,11 @@ struct StatsWidgetCard {
           .layoutWeight(1)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(`${this.getTopAmount(slot)} (${this.getTopPercent(slot)}%)`)
+        Text(
+          this.getTopAmount(slot) === '****'
+            ? '****'
+            : `${this.getTopAmount(slot)} (${this.getTopPercent(slot)}%)`
+        )
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_secondary'))
@@ -117,7 +121,7 @@ struct StatsWidgetCard {
       .alignItems(VerticalAlign.Center)
 
       Progress({
-        value: Math.max(2, Math.min(100, this.getTopPercent(slot))),
+        value: this.getTopPercent(slot) > 0 ? Math.max(2, Math.min(100, this.getTopPercent(slot))) : 0,
         total: 100,
         type: ProgressType.Linear
       })
@@ -132,7 +136,7 @@ struct StatsWidgetCard {
   build() {
     Column({ space: 10 }) {
       // 头部
-      Row() {
+      Row({ space: 8 }) {
         Row({ space: 5 }) {
           Image(IconRegistry.resolveMedia(IconRegistry.TAB_STATS_FILL))
             .width(15)
@@ -143,7 +147,11 @@ struct StatsWidgetCard {
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
         }
+        .layoutWeight(1)
         .alignItems(VerticalAlign.Center)
 
         Button('+ 记一笔')
@@ -212,7 +220,7 @@ struct StatsWidgetCard {
       // Top 消费分类（4x4 显示 Top 3 + 进度条；2x4 显示精简一行 Top 2 标签）
       if (this.isLarge) {
         Column({ space: 10 }) {
-          Row() {
+          Row({ space: 8 }) {
             Text('本月消费 Top 3')
               .fontSize(12)
               .fontWeight(FontWeight.Bold)
@@ -220,6 +228,9 @@ struct StatsWidgetCard {
             Text(this.budgetRemainingText)
               .fontSize(11)
               .fontColor(this.isOverBudget ? $r('app.color.expense_color') : this.themePrimary)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceBetween)
@@ -249,7 +260,11 @@ struct StatsWidgetCard {
               .height(12)
               .objectFit(ImageFit.Contain)
               .fillColor(this.top1Color)
-            Text(`TOP1 ${this.top1Name} ${this.top1Percent}%`)
+            Text(
+              this.top1Amount === '****'
+                ? `TOP1 ${this.top1Name}`
+                : `TOP1 ${this.top1Name} ${this.top1Percent}%`
+            )
               .fontSize(11)
               .fontColor($r('app.color.text_primary'))
               .layoutWeight(1)
@@ -266,7 +281,11 @@ struct StatsWidgetCard {
                 .height(12)
                 .objectFit(ImageFit.Contain)
                 .fillColor(this.top2Color)
-              Text(`TOP2 ${this.top2Name} ${this.top2Percent}%`)
+              Text(
+                this.top2Amount === '****'
+                  ? `TOP2 ${this.top2Name}`
+                  : `TOP2 ${this.top2Name} ${this.top2Percent}%`
+              )
                 .fontSize(11)
                 .fontColor($r('app.color.text_secondary'))
                 .layoutWeight(1)

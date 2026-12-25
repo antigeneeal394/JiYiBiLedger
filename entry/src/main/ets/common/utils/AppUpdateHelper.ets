@@ -86,7 +86,41 @@ export const APP_CHANGELOG: ReleaseNoteItem[] = [
  * - 通过华为应用市场系统服务检测新版本，应用自身无需申请 ohos.permission.INTERNET 权限
  * - 唤起应用市场弹窗或外部浏览器前自动设置 KEY_SUPPRESS_NEXT_LOCK，避免返回时误触应用锁
  */
+const SUPPRESS_LOCK_TTL_MS: number = 60 * 1000;
+
 export class AppUpdateHelper {
+  private static suppressLockRefCount: number = 0;
+
+  public static beginSuppressNextLock(): void {
+    const nowMs: number = Date.now();
+    const prevFlag: boolean = AppStorage.get<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK) ?? false;
+    const prevUntil: number = AppStorage.get<number>(AppConstants.KEY_SUPPRESS_NEXT_LOCK_UNTIL) ?? 0;
+    if (!prevFlag || (prevUntil > 0 && nowMs > prevUntil)) {
+      AppUpdateHelper.suppressLockRefCount = 0;
+    }
+    AppUpdateHelper.suppressLockRefCount += 1;
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_SUPPRESS_NEXT_LOCK_UNTIL, nowMs + SUPPRESS_LOCK_TTL_MS);
+  }
+
+  public static endSuppressNextLock(): void {
+    AppUpdateHelper.suppressLockRefCount = Math.max(0, AppUpdateHelper.suppressLockRefCount - 1);
+    if (AppUpdateHelper.suppressLockRefCount === 0) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+      AppStorage.setOrCreate<number>(AppConstants.KEY_SUPPRESS_NEXT_LOCK_UNTIL, 0);
+    }
+  }
+
+  public static consumeSuppressNextLock(nowMs: number = Date.now()): boolean {
+    const suppressFlag: boolean = AppStorage.get<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK) ?? false;
+    const suppressUntil: number = AppStorage.get<number>(AppConstants.KEY_SUPPRESS_NEXT_LOCK_UNTIL) ?? 0;
+    const suppressActive: boolean = suppressFlag && (suppressUntil <= 0 || nowMs <= suppressUntil);
+    AppUpdateHelper.suppressLockRefCount = 0;
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_SUPPRESS_NEXT_LOCK_UNTIL, 0);
+    return suppressActive;
+  }
+
   public static async checkForUpdate(context: common.UIAbilityContext | undefined): Promise<AppUpdateCheckResult> {
     if (context === undefined) {
       return {
@@ -108,12 +142,21 @@ export class AppUpdateHelper {
           errorCode: 0
         };
       }
-      Logger.info('AppUpdateHelper', 'StoreKit checkAppUpdate: already up to date');
+      if (checkResult.updateAvailable === updateManager.UpdateAvailableCode.LATER_VERSION_NOT_EXIST) {
+        Logger.info('AppUpdateHelper', 'StoreKit checkAppUpdate: already up to date');
+        return {
+          status: UpdateCheckStatus.UP_TO_DATE,
+          message: '当前已是最新版本',
+          detail: `正在运行 ${AppConstants.APP_NAME} v${AppConstants.APP_VERSION}（Build ${AppConstants.APP_VERSION_CODE}），暂无需更新。`,
+          errorCode: 0
+        };
+      }
+      Logger.warn('AppUpdateHelper', `StoreKit checkAppUpdate: unexpected code=${checkResult.updateAvailable}`);
       return {
-        status: UpdateCheckStatus.UP_TO_DATE,
-        message: '当前已是最新版本',
-        detail: `正在运行 ${AppConstants.APP_NAME} v${AppConstants.APP_VERSION}（Build ${AppConstants.APP_VERSION_CODE}），暂无需更新。`,
-        errorCode: 0
+        status: UpdateCheckStatus.UNAVAILABLE,
+        message: '无法确认最新版本状态',
+        detail: '华为应用市场返回了未知状态，您可以前往版本发布页手动查看最新版本。',
+        errorCode: -1
       };
     } catch (err) {
       const error: BusinessError = err as BusinessError;
@@ -166,38 +209,43 @@ export class AppUpdateHelper {
     if (context === undefined) {
       return false;
     }
-    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    AppUpdateHelper.beginSuppressNextLock();
     try {
       const resultCode: updateManager.ShowUpdateResultCode = await updateManager.showUpdateDialog(context);
       const ok: boolean = resultCode === updateManager.ShowUpdateResultCode.SHOW_DIALOG_SUCCESS;
       if (!ok) {
-        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+        AppUpdateHelper.endSuppressNextLock();
       }
       Logger.info('AppUpdateHelper', `showUpdateDialog result=${resultCode}, ok=${ok}`);
       return ok;
     } catch (err) {
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+      AppUpdateHelper.endSuppressNextLock();
       const error: BusinessError = err as BusinessError;
       Logger.warn('AppUpdateHelper', `showUpdateDialog failed: code=${error.code}, msg=${error.message}`);
       return false;
     }
   }
 
+  public static isAllowedExternalUrl(url: string): boolean {
+    const lower: string = url.trim().toLowerCase();
+    return lower.startsWith('https://') || lower.startsWith('http://') || lower.startsWith('mailto:');
+  }
+
   public static async openExternalUrl(context: common.UIAbilityContext | undefined, url: string): Promise<boolean> {
     const target: string = url.trim();
-    if (context === undefined || target.length === 0) {
+    if (context === undefined || target.length === 0 || !AppUpdateHelper.isAllowedExternalUrl(target)) {
       return false;
     }
-    AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, true);
+    AppUpdateHelper.beginSuppressNextLock();
     try {
       const options: OpenLinkOptions = {
         appLinkingOnly: false
       };
       await context.openLink(target, options);
-      Logger.info('AppUpdateHelper', `Opened external link successfully`);
+      Logger.info('AppUpdateHelper', 'Opened external link successfully');
       return true;
     } catch (err) {
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+      AppUpdateHelper.endSuppressNextLock();
       const error: BusinessError = err as BusinessError;
       Logger.warn('AppUpdateHelper', `openExternalUrl failed: code=${error.code}, msg=${error.message}`);
       return false;

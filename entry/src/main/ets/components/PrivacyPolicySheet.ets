@@ -28,9 +28,15 @@ export struct PrivacyPolicySheet {
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   @State activeTab: number = PRIVACY_TAB_POLICY;
+  private isDisposed: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     this.activeTab = this.initialTab;
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
   }
 
   private confirmWithdrawConsent(): void {
@@ -45,34 +51,22 @@ export struct PrivacyPolicySheet {
       },
       secondaryButton: {
         value: '确认撤回并退出',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          const ctx: common.UIAbilityContext | undefined =
+            this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
           AppBootstrapHelper.withdrawPrivacyConsent().then(() => {
-            const ctx: common.UIAbilityContext | undefined =
-              this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
             if (ctx !== undefined) {
               ctx.terminateSelf().catch(() => {});
             }
-          }).catch(() => {});
+          }).catch(() => {
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: '撤回失败，请重试', duration: 1800 });
+            }
+          });
         }
       }
     });
-  }
-
-  @Builder
-  private buildTabChip(tabIndex: number, label: string) {
-    Text(label)
-      .layoutWeight(1)
-      .height(34)
-      .textAlign(TextAlign.Center)
-      .borderRadius(10)
-      .fontSize(13)
-      .fontWeight(this.activeTab === tabIndex ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(this.activeTab === tabIndex ? Color.White : $r('app.color.text_secondary'))
-      .backgroundColor(this.activeTab === tabIndex ? this.themePrimary : Color.Transparent)
-      .onClick(() => {
-        this.activeTab = tabIndex;
-      })
   }
 
   @Builder
@@ -123,11 +117,40 @@ export struct PrivacyPolicySheet {
       .alignItems(VerticalAlign.Center)
       .padding({ left: 20, right: 20, top: 16, bottom: 10 })
 
-      // 顶部三段切换
+      // 顶部三段切换（直接内联以保持 @State 响应式重绘）
       Row({ space: 4 }) {
-        this.buildTabChip(PRIVACY_TAB_POLICY, '隐私政策')
-        this.buildTabChip(PRIVACY_TAB_TERMS, '用户协议')
-        this.buildTabChip(PRIVACY_TAB_ABOUT, '权限与关于')
+        Text('隐私政策')
+          .layoutWeight(1)
+          .height(34)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .fontSize(13)
+          .fontWeight(this.activeTab === PRIVACY_TAB_POLICY ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(this.activeTab === PRIVACY_TAB_POLICY ? Color.White : $r('app.color.text_secondary'))
+          .backgroundColor(this.activeTab === PRIVACY_TAB_POLICY ? this.themePrimary : Color.Transparent)
+          .onClick(() => { this.activeTab = PRIVACY_TAB_POLICY; })
+
+        Text('用户协议')
+          .layoutWeight(1)
+          .height(34)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .fontSize(13)
+          .fontWeight(this.activeTab === PRIVACY_TAB_TERMS ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(this.activeTab === PRIVACY_TAB_TERMS ? Color.White : $r('app.color.text_secondary'))
+          .backgroundColor(this.activeTab === PRIVACY_TAB_TERMS ? this.themePrimary : Color.Transparent)
+          .onClick(() => { this.activeTab = PRIVACY_TAB_TERMS; })
+
+        Text('权限与关于')
+          .layoutWeight(1)
+          .height(34)
+          .textAlign(TextAlign.Center)
+          .borderRadius(10)
+          .fontSize(13)
+          .fontWeight(this.activeTab === PRIVACY_TAB_ABOUT ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(this.activeTab === PRIVACY_TAB_ABOUT ? Color.White : $r('app.color.text_secondary'))
+          .backgroundColor(this.activeTab === PRIVACY_TAB_ABOUT ? this.themePrimary : Color.Transparent)
+          .onClick(() => { this.activeTab = PRIVACY_TAB_ABOUT; })
       }
       .width('100%')
       .padding(4)
@@ -187,7 +210,7 @@ export struct PrivacyPolicySheet {
           } else {
             // 权限清单与关于应用
             Column({ space: 8 }) {
-              Text('应用权限透明清单（共 1 项）')
+              Text(`应用权限透明清单（共 ${PrivacyPolicyContent.PERMISSION_DISCLOSURES.length} 项）`)
                 .fontSize(14)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
@@ -231,7 +254,7 @@ export struct PrivacyPolicySheet {
                 .borderRadius(14)
                 .backgroundColor($r('app.color.bg_card_elevated'))
                 .alignItems(HorizontalAlign.Start)
-              }, (item: PermissionDisclosureItem) => `perm_${item.permission}`)
+              }, (item: PermissionDisclosureItem) => `perm_${item.permission}_${this.themePrimary}`)
 
               Text('注：本应用未申请任何联网权限（INTERNET），不会接入第三方广告或统计 SDK。')
                 .fontSize(12)

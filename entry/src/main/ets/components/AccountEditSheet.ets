@@ -25,8 +25,15 @@ export struct AccountEditSheet {
   @State isSaving: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
+  private isDisposed: boolean = false;
+  private isDeleting: boolean = false;
+  private hasUserPickedIcon: boolean = false;
+  private hasUserPickedColor: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
+    this.hasUserPickedIcon = false;
+    this.hasUserPickedColor = false;
     if (this.editingAccount !== null) {
       this.nameText = this.editingAccount.name;
       this.accountType = this.editingAccount.accountType;
@@ -46,11 +53,19 @@ export struct AccountEditSheet {
     }
   }
 
+  aboutToDisappear(): void {
+    this.isDisposed = true;
+  }
+
   private selectType(meta: AccountTypeMeta): void {
     this.accountType = meta.type;
     if (this.editingAccount === null) {
-      this.selectedIcon = IconRegistry.normalizeKey(meta.defaultIcon);
-      this.selectedColor = meta.defaultColor;
+      if (!this.hasUserPickedIcon) {
+        this.selectedIcon = IconRegistry.normalizeKey(meta.defaultIcon);
+      }
+      if (!this.hasUserPickedColor) {
+        this.selectedColor = meta.defaultColor;
+      }
     }
   }
 
@@ -82,6 +97,9 @@ export struct AccountEditSheet {
   }
 
   private async handleSave(): Promise<void> {
+    if (this.isSaving || this.isDeleting) {
+      return;
+    }
     const trimmedName: string = this.nameText.trim();
     if (trimmedName.length === 0) {
       this.getUIContext().getPromptAction().showToast({ message: '请输入账户名称', duration: 1800 });
@@ -89,15 +107,17 @@ export struct AccountEditSheet {
     }
 
     const cleanedBalance: string = this.balanceText.trim().replace(/,/g, '');
-    if (cleanedBalance.length > 0 && !Number.isFinite(Number(cleanedBalance))) {
-      this.getUIContext().getPromptAction().showToast({ message: '请输入有效的余额数字', duration: 1800 });
+    if (cleanedBalance.length > 0 && !/^[+-]?\d+(?:\.\d{1,2})?$/.test(cleanedBalance)) {
+      this.getUIContext().getPromptAction().showToast({ message: '请输入有效的余额数字（最多两位小数）', duration: 1800 });
+      return;
+    }
+    const numericBalance: number = cleanedBalance.length === 0 ? 0 : Number(cleanedBalance);
+    if (!Number.isFinite(numericBalance) || Math.abs(numericBalance) > 1e12) {
+      this.getUIContext().getPromptAction().showToast({ message: '余额超出允许范围', duration: 1800 });
       return;
     }
 
-    const parsedBalance: number = FormatUtils.parseAmount(cleanedBalance);
-    if (this.isSaving) {
-      return;
-    }
+    const parsedBalance: number = FormatUtils.roundCurrency(numericBalance);
     this.isSaving = true;
     try {
       const account: AccountItem = new AccountItem();
@@ -112,21 +132,25 @@ export struct AccountEditSheet {
       account.sortOrder = this.editingAccount !== null ? this.editingAccount.sortOrder : 10;
 
       await this.repo.saveAccount(account);
-      this.getUIContext().getPromptAction().showToast({
-        message: this.editingAccount !== null ? '账户已更新' : '账户已添加',
-        duration: 1500
-      });
-      this.onDismiss();
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: this.editingAccount !== null ? '账户已更新' : '账户已添加',
+          duration: 1500
+        });
+        this.onDismiss();
+      }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '保存账户失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      }
     } finally {
       this.isSaving = false;
     }
   }
 
   private confirmDelete(): void {
-    if (this.editingAccount === null) {
+    if (this.editingAccount === null || this.isSaving || this.isDeleting) {
       return;
     }
     const targetId: number = this.editingAccount.id;
@@ -142,13 +166,23 @@ export struct AccountEditSheet {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.isDeleting) {
+            return;
+          }
+          this.isDeleting = true;
           this.repo.deleteAccount(targetId).then(() => {
-            this.getUIContext().getPromptAction().showToast({ message: '账户已删除', duration: 1500 });
-            this.onDismiss();
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: '账户已删除', duration: 1500 });
+              this.onDismiss();
+            }
           }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账户失败', duration: 1800 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账户失败', duration: 1800 });
+            }
+          }).finally(() => {
+            this.isDeleting = false;
           });
         }
       }
@@ -161,7 +195,11 @@ export struct AccountEditSheet {
         Text('取消')
           .fontSize(15)
           .fontColor($r('app.color.text_secondary'))
-          .onClick(() => this.onDismiss())
+          .onClick(() => {
+            if (!this.isSaving && !this.isDeleting) {
+              this.onDismiss();
+            }
+          })
 
         Text(this.editingAccount !== null ? '编辑账户' : '新建账户')
           .fontSize(17)
@@ -304,7 +342,7 @@ export struct AccountEditSheet {
 
             TextInput({ placeholder: '0.00', text: this.balanceText })
               .height(44)
-              .maxLength(14)
+              .maxLength(18)
               .borderRadius(12)
               .backgroundColor($r('app.color.bg_input'))
               .fontColor($r('app.color.text_primary'))
@@ -358,6 +396,7 @@ export struct AccountEditSheet {
                       .layoutWeight(1)
                       .alignItems(HorizontalAlign.Center)
                       .onClick(() => {
+                        this.hasUserPickedIcon = true;
                         this.selectedIcon = AppConstants.ACCOUNT_ICONS[iconIdx];
                       })
                     } else {
@@ -415,6 +454,7 @@ export struct AccountEditSheet {
                 .alignItems(HorizontalAlign.Center)
                 .padding({ top: 3, bottom: 3 })
                 .onClick(() => {
+                  this.hasUserPickedColor = true;
                   this.selectedColor = colorHex;
                 })
               }, (colorHex: string) => `acolor_${colorHex}_${this.selectedColor === colorHex}`)
@@ -476,6 +516,8 @@ export struct AccountEditSheet {
               .fontColor($r('app.color.expense_color'))
               .backgroundColor($r('app.color.danger_soft'))
               .margin({ top: 6 })
+              .enabled(!this.isSaving && !this.isDeleting)
+              .opacity(this.isSaving || this.isDeleting ? 0.5 : 1)
               .onClick(() => this.confirmDelete())
           }
         }

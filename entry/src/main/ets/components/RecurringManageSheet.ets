@@ -68,12 +68,20 @@ export struct RecurringManageSheet {
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private loadSeq: number = 0;
   private handledInitialEdit: boolean = false;
+  private isDisposed: boolean = false;
+  private togglingRuleId: number = 0;
+  private deletingRuleId: number = 0;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     if (this.initialShowCreateForm && this.initialEditRuleId <= 0) {
       this.showCreateForm = true;
     }
     this.loadData();
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
   }
 
   onDataChange(): void {
@@ -87,7 +95,7 @@ export struct RecurringManageSheet {
       const nextExpCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
       const nextIncCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.INCOME);
       const nextAccounts: AccountItem[] = await this.repo.getAccounts();
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       this.rules = nextRules;
@@ -106,7 +114,7 @@ export struct RecurringManageSheet {
       }
       this.ensureFormDefaults();
     } catch (_err) {
-      if (seq === this.loadSeq) {
+      if (seq === this.loadSeq && !this.isDisposed) {
         this.isLoaded = true;
       }
     }
@@ -282,18 +290,22 @@ export struct RecurringManageSheet {
     if (raw.length === 0) {
       return 0;
     }
-    const val: number = Number(raw);
-    if (!Number.isFinite(val)) {
+    if (!/^\d+$/.test(raw)) {
       return -1;
     }
-    return Math.floor(val);
+    const val: number = Number(raw);
+    if (!Number.isSafeInteger(val)) {
+      return -1;
+    }
+    return val;
   }
 
   private getLoanCalcPreview(): EqualPrincipalCalcResult | null {
     const principal: number = FormatUtils.parseAmount(this.loanPrincipalInput);
     const rateRaw: string = this.loanAnnualRateInput.trim();
-    const annualRate: number = rateRaw.length > 0 ? Number(rateRaw) : -1;
-    const months: number = Math.floor(Number(this.loanMonthsInput.trim()) || 0);
+    const annualRate: number = rateRaw.length > 0 && /^\d+(?:\.\d+)?$/.test(rateRaw) ? Number(rateRaw) : -1;
+    const monthsRaw: string = this.loanMonthsInput.trim();
+    const months: number = /^\d+$/.test(monthsRaw) ? Number(monthsRaw) : 0;
     if (principal <= 0 || !Number.isFinite(annualRate) || annualRate < 0 || annualRate > 50 || months < 1 || months > 600) {
       return null;
     }
@@ -315,20 +327,27 @@ export struct RecurringManageSheet {
     const res: EqualPrincipalCalcResult | null = this.getLoanCalcPreview();
     if (res === null) {
       this.getUIContext().getPromptAction().showToast({
-        message: '请输入有效的本金、年利率（0~50%）和期数（1~600月）',
+        message: '请输入有效的本金、年利率（0~50%）和期数（1~600月整数）',
         duration: 1800
       });
       return;
     }
-    const months: number = Math.max(1, Math.min(600, Math.floor(Number(this.loanMonthsInput.trim()) || 0)));
-    this.amountMode = RecurringAmountMode.DECREASING;
+    const months: number = Math.max(1, Math.min(600, Number(this.loanMonthsInput.trim())));
+    if (res.monthlyDecrease <= 0) {
+      this.amountMode = RecurringAmountMode.FIXED;
+      this.amountStepInput = '';
+    } else {
+      this.amountMode = RecurringAmountMode.DECREASING;
+      this.amountStepInput = res.monthlyDecrease.toFixed(2);
+    }
     this.amountInput = res.firstPayment.toFixed(2);
-    this.amountStepInput = res.monthlyDecrease.toFixed(2);
     this.remainingCountInput = `${months}`;
     this.selectedFrequency = RecurringFrequency.MONTHLY;
     this.showLoanCalc = false;
     this.getUIContext().getPromptAction().showToast({
-      message: '已自动填入下期金额、每月递减额与剩余期数',
+      message: res.monthlyDecrease <= 0
+        ? '0% 利率无递减额，已自动切换为固定金额并填入期数'
+        : '已自动填入下期金额、每月递减额与剩余期数',
       duration: 1800
     });
   }
@@ -400,6 +419,7 @@ export struct RecurringManageSheet {
       this.getUIContext().getPromptAction().showToast({ message: '请输入大于 0 的每期递减金额', duration: 1800 });
       return;
     }
+    const rawRem: string = this.remainingCountInput.trim();
     const rem: number = this.parseRemainingCountInput();
     if (rem < 0 || rem > 600) {
       this.getUIContext().getPromptAction().showToast({ message: '剩余期数请输入 0~600 之间的整数', duration: 1800 });
@@ -429,7 +449,11 @@ export struct RecurringManageSheet {
       rule.transactionType = this.selectedType;
       rule.amount = amount;
       rule.amountStep = step;
-      if (rem <= 0) {
+      if (rawRem === '0' && isEditing && prevTotalCount > 0) {
+        rule.totalCount = prevTotalCount;
+        rule.remainingCount = 0;
+        rule.enabled = false;
+      } else if (rem <= 0) {
         rule.totalCount = 0;
         rule.remainingCount = 0;
       } else {
@@ -467,15 +491,19 @@ export struct RecurringManageSheet {
       }
 
       await this.repo.saveRecurringRule(rule);
-      this.showCreateForm = false;
-      this.resetFormState();
-      this.getUIContext().getPromptAction().showToast({
-        message: isEditing ? '周期账单已更新' : '周期账单已创建，到期将自动记账',
-        duration: 1800
-      });
+      if (!this.isDisposed) {
+        this.showCreateForm = false;
+        this.resetFormState();
+        this.getUIContext().getPromptAction().showToast({
+          message: isEditing ? '周期账单已更新' : '周期账单已创建，到期将自动记账',
+          duration: 1800
+        });
+      }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '保存失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      }
     } finally {
       this.isSaving = false;
     }
@@ -488,28 +516,35 @@ export struct RecurringManageSheet {
     this.isSaving = true;
     try {
       await this.repo.triggerRecurringRuleNow(rule.id);
-      let toastMsg: string = `已立即记账「${rule.title}」`;
-      if (rule.hasInstallmentLimit() && rule.remainingCount <= 1) {
-        toastMsg = `已记账最后一期「${rule.title}」，该规则已自动标记还清`;
-      } else if (rule.isDecreasing()) {
-        const nextAmt: number = FormatUtils.roundCurrency(rule.amount - rule.amountStep);
-        toastMsg = nextAmt > 0
-          ? `已记账「${rule.title}」，下期将自动递减为 ${FormatUtils.formatCurrency(nextAmt, this.currencySymbol, false)}`
-          : `已记账「${rule.title}」，金额已递减完成并自动暂停`;
+      if (!this.isDisposed) {
+        let toastMsg: string = `已立即记账「${rule.title}」`;
+        if (rule.hasInstallmentLimit() && rule.remainingCount <= 1) {
+          toastMsg = `已记账最后一期「${rule.title}」，该规则已自动标记还清`;
+        } else if (rule.isDecreasing()) {
+          const nextAmt: number = FormatUtils.roundCurrency(rule.amount - rule.amountStep);
+          toastMsg = nextAmt > 0
+            ? `已记账「${rule.title}」，下期将自动递减为 ${FormatUtils.formatCurrency(nextAmt, this.currencySymbol, false)}`
+            : `已记账「${rule.title}」，金额已递减完成并自动暂停`;
+        }
+        this.getUIContext().getPromptAction().showToast({
+          message: toastMsg,
+          duration: 2000
+        });
       }
-      this.getUIContext().getPromptAction().showToast({
-        message: toastMsg,
-        duration: 2000
-      });
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '记账失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      }
     } finally {
       this.isSaving = false;
     }
   }
 
   private confirmDeleteRule(rule: RecurringRuleItem): void {
+    if (this.isSaving || this.deletingRuleId === rule.id) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '删除周期账单',
       message: `确认删除规则「${rule.title}」？已生成的历史账单不受影响。`,
@@ -518,38 +553,31 @@ export struct RecurringManageSheet {
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.deletingRuleId === rule.id) {
+            return;
+          }
+          this.deletingRuleId = rule.id;
           this.repo.deleteRecurringRule(rule.id).then(() => {
-            if (this.editingRule !== null && this.editingRule.id === rule.id) {
-              this.cancelForm();
+            if (!this.isDisposed) {
+              if (this.editingRule !== null && this.editingRule.id === rule.id) {
+                this.cancelForm();
+              }
+              this.getUIContext().getPromptAction().showToast({ message: '周期规则已删除', duration: 1500 });
             }
-            this.getUIContext().getPromptAction().showToast({ message: '周期规则已删除', duration: 1500 });
           }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除失败', duration: 1800 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: err.message || '删除失败', duration: 1800 });
+            }
+          }).finally(() => {
+            if (this.deletingRuleId === rule.id) {
+              this.deletingRuleId = 0;
+            }
           });
         }
       }
     });
-  }
-
-  @Builder
-  private buildFreqChip(label: string, freq: RecurringFrequency, defaultDay: number) {
-    Text(label)
-      .layoutWeight(1)
-      .textAlign(TextAlign.Center)
-      .fontSize(12)
-      .fontWeight(this.selectedFrequency === freq ? FontWeight.Bold : FontWeight.Normal)
-      .fontColor(this.selectedFrequency === freq ? Color.White : $r('app.color.text_secondary'))
-      .padding({ top: 7, bottom: 7 })
-      .borderRadius(12)
-      .backgroundColor(this.selectedFrequency === freq ? this.themePrimary : $r('app.color.bg_card'))
-      .onClick(() => {
-        if (this.selectedFrequency !== freq) {
-          this.selectedFrequency = freq;
-          this.selectedDayOfPeriod = defaultDay;
-        }
-      })
   }
 
   build() {
@@ -569,6 +597,7 @@ export struct RecurringManageSheet {
             .fontSize(12)
             .fontColor(Color.White)
             .backgroundColor(this.themePrimary)
+            .enabled(!this.isSaving)
             .onClick(() => {
               if (this.showCreateForm) {
                 this.cancelForm();
@@ -580,7 +609,11 @@ export struct RecurringManageSheet {
           Text('关闭')
             .fontSize(14)
             .fontColor($r('app.color.text_secondary'))
-            .onClick(() => this.onDismiss())
+            .onClick(() => {
+              if (!this.isSaving) {
+                this.onDismiss();
+              }
+            })
         }
       }
       .width('100%')
@@ -806,7 +839,7 @@ export struct RecurringManageSheet {
               if (this.amountMode === RecurringAmountMode.DECREASING) {
                 Row({ space: 8 }) {
                   Column({ space: 4 }) {
-                    Text('每期递减（元）')
+                    Text(`每期递减（${this.currencySymbol}）`)
                       .fontSize(11)
                       .fontWeight(FontWeight.Medium)
                       .fontColor($r('app.color.text_secondary'))
@@ -881,7 +914,7 @@ export struct RecurringManageSheet {
                   if (this.showLoanCalc) {
                     Row({ space: 6 }) {
                       Column({ space: 3 }) {
-                        Text('剩余本金(元)')
+                        Text(`剩余本金(${this.currencySymbol})`)
                           .fontSize(10)
                           .fontColor($r('app.color.text_tertiary'))
                         TextInput({ placeholder: '500000', text: this.loanPrincipalInput })
@@ -1026,9 +1059,53 @@ export struct RecurringManageSheet {
               .alignItems(VerticalAlign.Center)
 
               Row({ space: 8 }) {
-                this.buildFreqChip('每月', RecurringFrequency.MONTHLY, 1)
-                this.buildFreqChip('每周', RecurringFrequency.WEEKLY, 1)
-                this.buildFreqChip('每天', RecurringFrequency.DAILY, 1)
+                Text('每月')
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.Center)
+                  .fontSize(12)
+                  .fontWeight(this.selectedFrequency === RecurringFrequency.MONTHLY ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(this.selectedFrequency === RecurringFrequency.MONTHLY ? Color.White : $r('app.color.text_secondary'))
+                  .padding({ top: 7, bottom: 7 })
+                  .borderRadius(12)
+                  .backgroundColor(this.selectedFrequency === RecurringFrequency.MONTHLY ? this.themePrimary : $r('app.color.bg_card'))
+                  .onClick(() => {
+                    if (this.selectedFrequency !== RecurringFrequency.MONTHLY) {
+                      this.selectedFrequency = RecurringFrequency.MONTHLY;
+                      this.selectedDayOfPeriod = 1;
+                    }
+                  })
+
+                Text('每周')
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.Center)
+                  .fontSize(12)
+                  .fontWeight(this.selectedFrequency === RecurringFrequency.WEEKLY ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(this.selectedFrequency === RecurringFrequency.WEEKLY ? Color.White : $r('app.color.text_secondary'))
+                  .padding({ top: 7, bottom: 7 })
+                  .borderRadius(12)
+                  .backgroundColor(this.selectedFrequency === RecurringFrequency.WEEKLY ? this.themePrimary : $r('app.color.bg_card'))
+                  .onClick(() => {
+                    if (this.selectedFrequency !== RecurringFrequency.WEEKLY) {
+                      this.selectedFrequency = RecurringFrequency.WEEKLY;
+                      this.selectedDayOfPeriod = 1;
+                    }
+                  })
+
+                Text('每天')
+                  .layoutWeight(1)
+                  .textAlign(TextAlign.Center)
+                  .fontSize(12)
+                  .fontWeight(this.selectedFrequency === RecurringFrequency.DAILY ? FontWeight.Bold : FontWeight.Normal)
+                  .fontColor(this.selectedFrequency === RecurringFrequency.DAILY ? Color.White : $r('app.color.text_secondary'))
+                  .padding({ top: 7, bottom: 7 })
+                  .borderRadius(12)
+                  .backgroundColor(this.selectedFrequency === RecurringFrequency.DAILY ? this.themePrimary : $r('app.color.bg_card'))
+                  .onClick(() => {
+                    if (this.selectedFrequency !== RecurringFrequency.DAILY) {
+                      this.selectedFrequency = RecurringFrequency.DAILY;
+                      this.selectedDayOfPeriod = 1;
+                    }
+                  })
               }
               .width('100%')
 
@@ -1372,14 +1449,16 @@ export struct RecurringManageSheet {
                           .fontColor($r('app.color.text_primary'))
                           .maxLines(1)
                           .textOverflow({ overflow: TextOverflow.Ellipsis })
-                          .constraintSize({ maxWidth: '68%' })
+                          .flexShrink(1)
                         Text(getFrequencyLabel(rule.frequency, rule.dayOfPeriod))
                           .fontSize(10)
                           .fontColor(this.themePrimary)
                           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                           .borderRadius(6)
                           .backgroundColor(this.themePrimarySoft)
+                          .maxLines(1)
                       }
+                      .width('100%')
                       .alignItems(VerticalAlign.Center)
 
                       Text(
@@ -1444,13 +1523,20 @@ export struct RecurringManageSheet {
                         Toggle({ type: ToggleType.Switch, isOn: rule.enabled })
                           .selectedColor(this.themePrimary)
                           .onChange((isOn: boolean) => {
-                            if (isOn !== rule.enabled) {
+                            if (isOn !== rule.enabled && this.togglingRuleId !== rule.id) {
+                              this.togglingRuleId = rule.id;
                               this.repo.toggleRecurringRule(rule.id, isOn).catch((err: Error) => {
-                                this.loadData();
-                                this.getUIContext().getPromptAction().showToast({
-                                  message: err.message || '状态切换失败',
-                                  duration: 1600
-                                });
+                                if (!this.isDisposed) {
+                                  this.loadData();
+                                  this.getUIContext().getPromptAction().showToast({
+                                    message: err.message || '状态切换失败',
+                                    duration: 1600
+                                  });
+                                }
+                              }).finally(() => {
+                                if (this.togglingRuleId === rule.id) {
+                                  this.togglingRuleId = 0;
+                                }
                               });
                             }
                           })
@@ -1469,6 +1555,7 @@ export struct RecurringManageSheet {
                         .fontColor($r('app.color.text_primary'))
                         .backgroundColor($r('app.color.bg_card'))
                         .border({ width: 0.8, color: $r('app.color.divider') })
+                        .enabled(!this.isSaving)
                         .onClick(() => this.startEditRule(rule))
 
                       if (!rule.isPaidOff()) {

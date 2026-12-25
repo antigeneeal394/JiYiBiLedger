@@ -71,7 +71,7 @@ export struct LedgerCalendarView {
       const idx: number = start + col;
       if (idx < this.cells.length) {
         const c: CalendarDayCell = this.cells[idx];
-        sig += `|${c.dateKey}:${c.expense}:${c.income}:${c.count}`;
+        sig += `|${c.dateKey}:${c.dayOfMonth}:${c.isToday}:${c.expense}:${c.income}:${c.count}`;
       }
     }
     return sig;
@@ -130,7 +130,7 @@ export struct LedgerCalendarView {
                 }
               }
               .layoutWeight(1)
-              .height(46)
+              .height(48)
               .padding({ top: 3, bottom: 2, left: 2, right: 2 })
               .borderRadius(10)
               .backgroundColor(this.getCellBgColor(cell))
@@ -146,7 +146,7 @@ export struct LedgerCalendarView {
                 }
               })
             }, (cell: CalendarDayCell, colIdx: number) =>
-              `cal_${rowIdx}_${colIdx}_${cell.dateKey}_${cell.expense}_${cell.income}_${cell.count}_${this.selectedDateKey === cell.dateKey}_${this.hideAmount}_${this.themePrimary}`
+              `cal_${rowIdx}_${colIdx}_${cell.dateKey}_${cell.dayOfMonth}_${cell.isToday}_${cell.expense}_${cell.income}_${cell.count}_${this.selectedDateKey === cell.dateKey}_${this.hideAmount}_${this.themePrimary}`
             )
           }
           .width('100%')

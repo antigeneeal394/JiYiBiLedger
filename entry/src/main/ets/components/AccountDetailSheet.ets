@@ -32,10 +32,17 @@ export struct AccountDetailSheet {
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private loadSeq: number = 0;
+  private isDisposed: boolean = false;
+  private deletingTxId: number = 0;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     this.liveAccount = this.account.clone();
     this.reload();
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
   }
 
   onDataChange(): void {
@@ -55,7 +62,7 @@ export struct AccountDetailSheet {
       }
 
       const list: TransactionItem[] = await this.repo.getAccountTransactions(this.account.id);
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       if (matchedAcc !== null) {
@@ -90,6 +97,9 @@ export struct AccountDetailSheet {
   }
 
   private confirmDelete(tx: TransactionItem): void {
+    if (this.deletingTxId === tx.id) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
       message: `确认删除该笔「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？账户余额将自动回滚。`,
@@ -98,12 +108,24 @@ export struct AccountDetailSheet {
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.deletingTxId === tx.id) {
+            return;
+          }
+          this.deletingTxId = tx.id;
           this.repo.deleteTransaction(tx.id).then(() => {
-            this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            }
           }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            }
+          }).finally(() => {
+            if (this.deletingTxId === tx.id) {
+              this.deletingTxId = 0;
+            }
           });
         }
       }
@@ -400,9 +422,9 @@ export struct AccountDetailSheet {
             .backgroundColor($r('app.color.bg_card'))
             .swipeAction({ end: this.buildSwipeDelete(tx) })
           }, (tx: TransactionItem) =>
-            `acc_tx_${tx.id}_${tx.updatedAt}_${tx.transactionType}_${tx.amount}_${tx.categoryId}_` +
+            `acc_tx_${this.liveAccount.id}_${tx.id}_${tx.updatedAt}_${tx.transactionType}_${tx.amount}_${tx.categoryId}_` +
             `${tx.categoryName}_${tx.categoryIcon}_${tx.categoryColor}_${tx.occurredAt}_${tx.note}_` +
-            `${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
+            `${tx.toAccountId}_${tx.accountName}_${tx.toAccountName}_${this.hideAmount}_${this.currencySymbol}`
           )
         }
         .divider({ strokeWidth: 0.5, color: $r('app.color.divider'), startMargin: 46 })

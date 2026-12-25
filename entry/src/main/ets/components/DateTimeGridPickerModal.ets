@@ -57,12 +57,18 @@ export struct DateTimeGridPickerModal {
   private nowDay: number = new Date().getDate();
 
   aboutToAppear(): void {
-    const base: Date = new Date(this.initialTimestamp > 0 ? this.initialTimestamp : Date.now());
-    this.selectedYear = base.getFullYear();
-    this.selectedMonth = base.getMonth() + 1;
-    this.selectedDay = base.getDate();
-    this.selectedHour = base.getHours();
-    this.selectedMinute = base.getMinutes();
+    const rawTs: number = (Number.isFinite(this.initialTimestamp) && this.initialTimestamp > 0)
+      ? this.initialTimestamp
+      : Date.now();
+    const base: Date = new Date(rawTs);
+    const validBase: Date = Number.isNaN(base.getTime()) ? new Date() : base;
+    const rawYear: number = validBase.getFullYear();
+    this.selectedYear = Math.min(MAX_DT_YEAR, Math.max(MIN_DT_YEAR, rawYear));
+    this.selectedMonth = validBase.getMonth() + 1;
+    const maxDay: number = DateUtils.getDaysInMonth(this.selectedYear, this.selectedMonth);
+    this.selectedDay = Math.min(maxDay, Math.max(1, validBase.getDate()));
+    this.selectedHour = validBase.getHours();
+    this.selectedMinute = validBase.getMinutes();
     this.browsingYear = this.selectedYear;
     this.browsingMonth = this.selectedMonth;
     this.activePanel = PANEL_CALENDAR;

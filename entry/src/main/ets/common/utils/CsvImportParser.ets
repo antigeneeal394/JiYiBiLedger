@@ -30,6 +30,12 @@ enum CsvSourceKind {
   GENERIC = 3
 }
 
+const EXPENSE_SPECIFIC_RULES: KeywordCategoryRule[] = [
+  { categoryName: '日用购物', keywords: ['天猫', '小红书'] },
+  { categoryName: '交通出行', keywords: ['美团单车', '美团打车'] },
+  { categoryName: '医疗健康', keywords: ['美团买药'] }
+];
+
 const EXPENSE_CATEGORY_RULES: KeywordCategoryRule[] = [
   { categoryName: '饮品零食', keywords: ['咖啡', '星巴克', '瑞幸', '喜茶', '霸王茶姬', '蜜雪', '奶茶', '饮品', '零食', '面包', '甜品', '蛋糕', '茶饮'] },
   { categoryName: '餐饮', keywords: ['餐', '饭', '美食', '外卖', '美团', '饿了么', '火锅', '烧烤', '麦当劳', '肯德基', '面馆', '食堂', '早餐', '午餐', '晚餐', '快餐'] },
@@ -82,7 +88,7 @@ export class CsvImportParser {
           currentCell += ch;
         }
       } else {
-        if (ch === '"') {
+        if (ch === '"' && currentCell.length === 0) {
           inQuotes = true;
         } else if (ch === ',') {
           currentRow.push(currentCell.trim());
@@ -110,6 +116,9 @@ export class CsvImportParser {
       }
     }
 
+    if (inQuotes) {
+      throw new Error('CSV 文件存在未闭合的双引号，请检查文件格式');
+    }
     currentRow.push(currentCell.trim());
     if (!CsvImportParser.isRowEmpty(currentRow)) {
       rows.push(currentRow);
@@ -137,13 +146,16 @@ export class CsvImportParser {
         break;
       }
       if (joined.indexOf('交易时间') >= 0 && joined.indexOf('交易对方') >= 0 &&
-        (joined.indexOf('金额(元)') >= 0 || joined.indexOf('商品') >= 0) && joined.indexOf('商品说明') < 0) {
+        (joined.indexOf('金额(元)') >= 0 || joined.indexOf('金额（元）') >= 0 || joined.indexOf('商品') >= 0) &&
+        joined.indexOf('商品说明') < 0 && joined.indexOf('商品名称') < 0) {
         headerRowIdx = i;
         sourceKind = CsvSourceKind.WECHAT;
         batch.detectedSource = '微信支付账单';
         break;
       }
-      if (joined.indexOf('交易时间') >= 0 && joined.indexOf('商品说明') >= 0 && joined.indexOf('收/支') >= 0) {
+      if ((joined.indexOf('交易时间') >= 0 || joined.indexOf('交易创建时间') >= 0) &&
+        (joined.indexOf('商品说明') >= 0 || joined.indexOf('商品名称') >= 0) &&
+        joined.indexOf('收/支') >= 0) {
         headerRowIdx = i;
         sourceKind = CsvSourceKind.ALIPAY;
         batch.detectedSource = '支付宝账单';
@@ -168,15 +180,15 @@ export class CsvImportParser {
     }
 
     const header: string[] = rows[headerRowIdx];
-    const colTime: number = CsvImportParser.findCol(header, ['日期时间', '交易时间', '时间', '日期']);
-    const colType: number = CsvImportParser.findCol(header, ['类型', '收/支', '收支']);
+    const colTime: number = CsvImportParser.findCol(header, ['日期时间', '交易时间', '交易创建时间', '时间', '日期']);
+    const colType: number = CsvImportParser.findCol(header, ['收/支', '收支', '类型']);
     const colCategory: number = CsvImportParser.findCol(header, ['分类', '交易分类', '交易类型']);
     const colAccount: number = CsvImportParser.findCol(header, ['账户', '支付方式', '收/付款方式']);
     const colToAccount: number = CsvImportParser.findCol(header, ['转入账户']);
-    const colAmount: number = CsvImportParser.findCol(header, ['金额(元)', '金额']);
+    const colAmount: number = CsvImportParser.findCol(header, ['金额(元)', '金额（元）', '金额']);
     const colNote: number = CsvImportParser.findCol(header, ['备注']);
     const colMerchant: number = CsvImportParser.findCol(header, ['交易对方']);
-    const colProduct: number = CsvImportParser.findCol(header, ['商品说明', '商品']);
+    const colProduct: number = CsvImportParser.findCol(header, ['商品说明', '商品名称', '商品']);
     const colStatus: number = CsvImportParser.findCol(header, ['当前状态', '交易状态']);
 
     for (let i: number = headerRowIdx + 1; i < rows.length; i++) {
@@ -252,6 +264,16 @@ export class CsvImportParser {
       return '账户转账';
     }
     const combined: string = `${categoryHint} ${note}`.toLowerCase();
+    if (type !== TransactionType.INCOME) {
+      for (let i: number = 0; i < EXPENSE_SPECIFIC_RULES.length; i++) {
+        const spec: KeywordCategoryRule = EXPENSE_SPECIFIC_RULES[i];
+        for (let j: number = 0; j < spec.keywords.length; j++) {
+          if (combined.indexOf(spec.keywords[j]) >= 0) {
+            return spec.categoryName;
+          }
+        }
+      }
+    }
     const rules: KeywordCategoryRule[] = type === TransactionType.INCOME
       ? INCOME_CATEGORY_RULES
       : EXPENSE_CATEGORY_RULES;
@@ -334,11 +356,14 @@ export class CsvImportParser {
     if (extraNote.length > 0 && extraNote !== merchant && extraNote !== product) {
       parts.push(extraNote);
     }
-    return parts.join(' · ').slice(0, 60);
+    return Array.from(parts.join(' · ')).slice(0, 60).join('');
   }
 
   private static isIgnoredStatus(status: string): boolean {
     if (status.length === 0) {
+      return false;
+    }
+    if (status.indexOf('部分退款') >= 0) {
       return false;
     }
     return status.indexOf('已退款') >= 0 ||
@@ -346,18 +371,22 @@ export class CsvImportParser {
       status.indexOf('已全额退款') >= 0 ||
       status.indexOf('交易关闭') >= 0 ||
       status.indexOf('已关闭') >= 0 ||
+      status.indexOf('已撤回') >= 0 ||
+      status.indexOf('已取消') >= 0 ||
+      status.indexOf('待付款') >= 0 ||
+      status.indexOf('未支付') >= 0 ||
       status.indexOf('失败') >= 0;
   }
 
   private static parseMoneyString(raw: string): number {
     const cleaned: string = raw
-      .replace(/[¥￥$,\s]/g, '')
+      .replace(/HK\$|US\$|NT\$|[¥￥$€£,\s]/gi, '')
       .replace(/元/g, '');
-    if (cleaned.length === 0) {
+    if (cleaned.length === 0 || !/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
       return 0;
     }
     const parsed: number = Number(cleaned);
-    if (!Number.isFinite(parsed) || parsed === 0) {
+    if (!Number.isFinite(parsed) || parsed === 0 || Math.abs(parsed) > 1e12) {
       return 0;
     }
     return FormatUtils.roundCurrency(Math.abs(parsed));

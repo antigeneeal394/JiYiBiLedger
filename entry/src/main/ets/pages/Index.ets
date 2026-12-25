@@ -49,8 +49,10 @@ struct Index {
   private pendingPresetCategory: string = '';
   private unlockSheetTimer: number = -1;
   private themeClockTimer: number = -1;
+  private isDisposed: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     if (this.targetTabTrigger > this.lastHandledTabTrigger) {
       this.handleTargetTabTrigger(true);
     }
@@ -61,6 +63,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.isDisposed = true;
     if (this.unlockSheetTimer >= 0) {
       clearTimeout(this.unlockSheetTimer);
       this.unlockSheetTimer = -1;
@@ -85,9 +88,16 @@ struct Index {
   }
 
   onAppLockedChange(): void {
-    if (this.isAppLocked && this.showQuickRecordSheet) {
-      this.showQuickRecordSheet = false;
+    if (this.isAppLocked) {
+      if (this.unlockSheetTimer >= 0) {
+        clearTimeout(this.unlockSheetTimer);
+        this.unlockSheetTimer = -1;
+      }
+      if (this.showQuickRecordSheet) {
+        this.showQuickRecordSheet = false;
+      }
       this.editingTransaction = null;
+      this.quickRecordCategoryName = '';
     }
   }
 
@@ -144,6 +154,9 @@ struct Index {
     }
     this.unlockSheetTimer = setTimeout(() => {
       this.unlockSheetTimer = -1;
+      if (this.isDisposed || this.isAppLocked || !this.privacyAgreed) {
+        return;
+      }
       this.openQuickRecord(pType, null, pCat);
     }, 160);
   }
@@ -364,8 +377,10 @@ struct Index {
         dragBar: false,
         backgroundColor: $r('app.color.bg_card'),
         onDisappear: () => {
-          this.editingTransaction = null;
-          this.quickRecordCategoryName = '';
+          if (!this.showQuickRecordSheet) {
+            this.editingTransaction = null;
+            this.quickRecordCategoryName = '';
+          }
         }
       })
 

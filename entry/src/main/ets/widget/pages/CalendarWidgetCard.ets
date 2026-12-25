@@ -2,7 +2,6 @@ import { IconRegistry } from '../../common/utils/IconRegistry';
 
 const calendarWidgetStorage: LocalStorage = new LocalStorage();
 const WEEKDAY_TITLES: string[] = ['日', '一', '二', '三', '四', '五', '六'];
-const COL_INDICES: number[] = [0, 1, 2, 3, 4, 5, 6];
 
 interface ParsedCalendarCell {
   dayText: string;
@@ -171,10 +170,21 @@ struct CalendarWidgetCard {
     return list;
   }
 
-  private getMonthCellAt(rowIdx: number, colIdx: number): ParsedCalendarCell {
+  private getMonthRowCells(rowIdx: number): ParsedCalendarCell[] {
     const cells: string[] = this.getEffectiveMonthCells();
-    const idx: number = rowIdx * 7 + colIdx;
-    return parseMonthCellRaw(idx < cells.length ? cells[idx] : '');
+    const row: ParsedCalendarCell[] = [];
+    for (let c: number = 0; c < 7; c++) {
+      const idx: number = rowIdx * 7 + c;
+      row.push(parseMonthCellRaw(idx < cells.length ? cells[idx] : ''));
+    }
+    return row;
+  }
+
+  private getTranslucentTheme(alphaHex: string): string {
+    if (/^#[0-9A-Fa-f]{6}$/.test(this.themePrimary)) {
+      return `#${alphaHex}${this.themePrimary.slice(1)}`;
+    }
+    return this.themePrimarySoft;
   }
 
   private getCellBg(cell: ParsedCalendarCell): ResourceColor {
@@ -182,16 +192,16 @@ struct CalendarWidgetCard {
       return Color.Transparent;
     }
     if (cell.isToday) {
-      return this.themePrimarySoft;
+      return this.getTranslucentTheme('2B');
     }
     if (cell.heat >= 3) {
       return $r('app.color.danger_soft');
     }
     if (cell.heat === 2) {
-      return '#22F59E0B';
+      return '#24F59E0B';
     }
     if (cell.heat === 1) {
-      return this.themePrimarySoft;
+      return this.getTranslucentTheme('1A');
     }
     return Color.Transparent;
   }
@@ -207,20 +217,20 @@ struct CalendarWidgetCard {
   }
 
   @Builder
-  private buildMonthDayCell(rowIdx: number, colIdx: number) {
+  private buildMonthDayCell(cell: ParsedCalendarCell) {
     Column({ space: 1 }) {
-      if (this.getMonthCellAt(rowIdx, colIdx).dayText.length > 0) {
-        Text(this.getMonthCellAt(rowIdx, colIdx).dayText)
+      if (cell.dayText.length > 0) {
+        Text(cell.dayText)
           .fontSize(11)
-          .fontWeight(this.getMonthCellAt(rowIdx, colIdx).isToday ? FontWeight.Bold : FontWeight.Medium)
-          .fontColor(this.getMonthCellAt(rowIdx, colIdx).isToday ? this.themePrimary : $r('app.color.text_primary'))
+          .fontWeight(cell.isToday ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(cell.isToday ? this.themePrimary : $r('app.color.text_primary'))
           .maxLines(1)
 
-        if (this.getMonthCellAt(rowIdx, colIdx).subText.length > 0) {
-          Text(this.getMonthCellAt(rowIdx, colIdx).subText)
+        if (cell.subText.length > 0) {
+          Text(cell.subText)
             .fontSize(9)
             .fontWeight(FontWeight.Medium)
-            .fontColor(this.getSubTextColor(this.getMonthCellAt(rowIdx, colIdx)))
+            .fontColor(this.getSubTextColor(cell))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Clip })
         }
@@ -229,16 +239,16 @@ struct CalendarWidgetCard {
     .layoutWeight(1)
     .height('100%')
     .borderRadius(8)
-    .backgroundColor(this.getCellBg(this.getMonthCellAt(rowIdx, colIdx)))
+    .backgroundColor(this.getCellBg(cell))
     .border(
-      this.getMonthCellAt(rowIdx, colIdx).isToday
+      cell.isToday
         ? { width: 1, color: this.themePrimary }
         : { width: 0, color: Color.Transparent }
     )
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .onClick(() => {
-      this.openCalendarView(this.getMonthCellAt(rowIdx, colIdx).dateKey);
+      this.openCalendarView(cell.dateKey);
     })
   }
 
@@ -287,7 +297,7 @@ struct CalendarWidgetCard {
       // 4×4 整月记账热力日历卡片
       Column({ space: 6 }) {
         // 顶部标题行 + 快捷记一笔
-        Row() {
+        Row({ space: 8 }) {
           Row({ space: 5 }) {
             Image(IconRegistry.resolveMedia(IconRegistry.UI_CALENDAR))
               .width(15)
@@ -298,13 +308,18 @@ struct CalendarWidgetCard {
               .fontSize(14)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
             Text(`记账${this.calActiveDays}天`)
               .fontSize(10)
               .fontColor(this.themePrimary)
               .padding({ left: 6, right: 6, top: 2, bottom: 2 })
               .borderRadius(8)
-              .backgroundColor(this.themePrimarySoft)
+              .backgroundColor(this.getTranslucentTheme('1F'))
+              .maxLines(1)
           }
+          .layoutWeight(1)
           .alignItems(VerticalAlign.Center)
 
           Button('+ 记一笔')
@@ -370,19 +385,17 @@ struct CalendarWidgetCard {
         Column({ space: 2 }) {
           ForEach(this.getMonthRowIndices(), (rowIdx: number) => {
             Row({ space: 2 }) {
-              ForEach(COL_INDICES, (colIdx: number) => {
-                this.buildMonthDayCell(rowIdx, colIdx)
-              }, (colIdx: number) => {
-                const idx: number = rowIdx * 7 + colIdx;
-                const val: string = idx < this.getEffectiveMonthCells().length ? this.getEffectiveMonthCells()[idx] : '';
-                return `cal_c_${idx}_${val}_${this.themePrimary}`;
-              })
+              ForEach(this.getMonthRowCells(rowIdx), (cell: ParsedCalendarCell, colIdx: number) => {
+                this.buildMonthDayCell(cell)
+              }, (cell: ParsedCalendarCell, colIdx: number) =>
+                `cal_c_${rowIdx}_${colIdx}_${cell.dateKey}_${cell.dayText}_${cell.subText}_${cell.kind}_${cell.isToday}_${cell.heat}_${this.themePrimary}_${this.themePrimarySoft}`
+              )
             }
             .width('100%')
             .layoutWeight(1)
           }, (rowIdx: number) => {
             const cells: string[] = this.getEffectiveMonthCells();
-            let rowSig: string = `cal_r_${rowIdx}_${this.themePrimary}`;
+            let rowSig: string = `cal_r_${rowIdx}_${this.themePrimary}_${this.themePrimarySoft}`;
             for (let c: number = 0; c < 7; c++) {
               const i: number = rowIdx * 7 + c;
               if (i < cells.length) {
@@ -403,7 +416,7 @@ struct CalendarWidgetCard {
     } else {
       // 2×4 本周记账日历条卡片
       Column({ space: 8 }) {
-        Row() {
+        Row({ space: 8 }) {
           Row({ space: 5 }) {
             Image(IconRegistry.resolveMedia(IconRegistry.UI_CALENDAR))
               .width(14)
@@ -416,6 +429,7 @@ struct CalendarWidgetCard {
               .fontColor($r('app.color.text_primary'))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
           }
           .layoutWeight(1)
           .alignItems(VerticalAlign.Center)
@@ -437,7 +451,7 @@ struct CalendarWidgetCard {
         Row({ space: 4 }) {
           ForEach(this.getEffectiveWeekCells(), (raw: string) => {
             this.buildWeekDayCell(parseWeekCellRaw(raw))
-          }, (raw: string, idx: number) => `cal_wk_${idx}_${raw}_${this.themePrimary}`)
+          }, (raw: string, idx: number) => `cal_wk_${idx}_${raw}_${this.themePrimary}_${this.themePrimarySoft}`)
         }
         .width('100%')
         .layoutWeight(1)

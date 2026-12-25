@@ -1,3 +1,4 @@
+import { AppConstants } from '../common/constants/AppConstants';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { TrendPoint } from '../model/StatisticsModel';
 
@@ -13,6 +14,7 @@ export struct TrendBarChartCanvas {
   @Prop @Watch('scheduleAnimatedRedraw') barColor: string = '#12B896';
   @Prop @Watch('scheduleAnimatedRedraw') highlightColor: string = '#F25C69';
   @Prop @Watch('scheduleAnimatedRedraw') hideAmount: boolean = false;
+  @StorageProp(AppConstants.KEY_THEME_IS_DARK) @Watch('scheduleAnimatedRedraw') isDark: boolean = false;
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
@@ -21,6 +23,7 @@ export struct TrendBarChartCanvas {
   private animTimer: number = -1;
 
   aboutToDisappear(): void {
+    this.isCanvasReady = false;
     this.clearTimers();
   }
 
@@ -44,11 +47,17 @@ export struct TrendBarChartCanvas {
     }
     this.coalesceTimer = setTimeout(() => {
       this.coalesceTimer = -1;
-      this.startGrowAnimation();
+      if (this.isCanvasReady) {
+        this.startGrowAnimation();
+      }
     }, 16);
   }
 
   private startGrowAnimation(): void {
+    if (this.coalesceTimer >= 0) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = -1;
+    }
     if (this.animTimer >= 0) {
       clearInterval(this.animTimer);
       this.animTimer = -1;
@@ -60,6 +69,11 @@ export struct TrendBarChartCanvas {
     const startTime: number = Date.now();
     this.drawBars(0.1);
     this.animTimer = setInterval(() => {
+      if (!this.isCanvasReady) {
+        clearInterval(this.animTimer);
+        this.animTimer = -1;
+        return;
+      }
       const elapsed: number = Date.now() - startTime;
       const linear: number = Math.min(1, elapsed / BAR_ANIM_DURATION_MS);
       const eased: number = 1 - Math.pow(1 - linear, 3);
@@ -80,7 +94,28 @@ export struct TrendBarChartCanvas {
 
     this.ctx.clearRect(0, 0, w, h);
 
-    const padLeft: number = 36;
+    let maxVal: number = 0;
+    for (let i: number = 0; i < this.points.length; i++) {
+      const amt: number = this.points[i].amount;
+      if (Number.isFinite(amt) && amt > maxVal) {
+        maxVal = amt;
+      }
+    }
+    const axisMax: number = maxVal > 0 ? maxVal * 1.15 : 100;
+    const gridSteps: number = 3;
+
+    this.ctx.font = '10vp sans-serif';
+    let maxTickWidth: number = 28;
+    for (let s: number = 0; s <= gridSteps; s++) {
+      const tickVal: number = axisMax * (s / gridSteps);
+      const tickText: string = this.hideAmount ? '--' : FormatUtils.formatCompact(tickVal);
+      const measured: number = this.ctx.measureText(tickText).width;
+      if (Number.isFinite(measured) && measured > maxTickWidth) {
+        maxTickWidth = measured;
+      }
+    }
+
+    const padLeft: number = Math.max(34, Math.min(60, Math.ceil(maxTickWidth) + 10));
     const padRight: number = 12;
     const padTop: number = 22;
     const padBottom: number = 24;
@@ -90,22 +125,15 @@ export struct TrendBarChartCanvas {
       return;
     }
 
-    let maxVal: number = 0;
-    for (let i: number = 0; i < this.points.length; i++) {
-      if (this.points[i].amount > maxVal) {
-        maxVal = this.points[i].amount;
-      }
-    }
-    const axisMax: number = maxVal > 0 ? maxVal * 1.15 : 100;
+    const axisTextColor: string = this.isDark ? '#94A3B8' : '#64748B';
+    const gridStrokeColor: string = this.isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(100, 116, 139, 0.20)';
 
     // 水平参考线与 Y 轴刻度
-    this.ctx.strokeStyle = 'rgba(156, 163, 175, 0.28)';
+    this.ctx.strokeStyle = gridStrokeColor;
     this.ctx.lineWidth = 0.8;
-    this.ctx.fillStyle = '#9CA3AF';
-    this.ctx.font = '10vp sans-serif';
+    this.ctx.fillStyle = axisTextColor;
     this.ctx.textAlign = 'right';
 
-    const gridSteps: number = 3;
     for (let s: number = 0; s <= gridSteps; s++) {
       const ratio: number = s / gridSteps;
       const y: number = padTop + chartH - chartH * ratio;
@@ -125,14 +153,15 @@ export struct TrendBarChartCanvas {
     }
 
     const slotW: number = chartW / count;
-    const barW: number = Math.max(4, Math.min(18, slotW * 0.56));
+    const barW: number = Math.max(2, Math.min(18, slotW * 0.56, slotW * 0.85));
     const labelStep: number = count > 20 ? 5 : (count > 12 ? 3 : 1);
     const clampedProgress: number = Math.max(0.02, Math.min(1, progress));
 
     for (let i: number = 0; i < count; i++) {
       const pt: TrendPoint = this.points[i];
+      const amt: number = (Number.isFinite(pt.amount) && pt.amount > 0) ? pt.amount : 0;
       const cx: number = padLeft + slotW * i + slotW / 2;
-      const fullBarH: number = pt.amount > 0 ? Math.max(3, (pt.amount / axisMax) * chartH) : 0;
+      const fullBarH: number = amt > 0 ? Math.max(3, (amt / axisMax) * chartH) : 0;
       const barH: number = fullBarH * clampedProgress;
       const bx: number = cx - barW / 2;
       const by: number = padTop + chartH - barH;
@@ -151,15 +180,19 @@ export struct TrendBarChartCanvas {
         this.ctx.fill();
 
         if (pt.isHighlight && !this.hideAmount && clampedProgress > 0.7) {
-          this.ctx.fillStyle = this.highlightColor;
+          const peakText: string = FormatUtils.formatCompact(amt);
           this.ctx.font = '10vp sans-serif';
+          const halfW: number = Math.min(chartW / 2, (this.ctx.measureText(peakText).width || 24) / 2);
+          const peakX: number = Math.max(padLeft + halfW, Math.min(w - padRight - halfW, cx));
+          this.ctx.fillStyle = this.highlightColor;
           this.ctx.textAlign = 'center';
-          this.ctx.fillText(FormatUtils.formatCompact(pt.amount), cx, Math.max(12, by - 5));
+          this.ctx.fillText(peakText, peakX, Math.max(12, by - 5));
         }
       }
 
-      if (i === 0 || i === count - 1 || i % labelStep === 0) {
-        this.ctx.fillStyle = '#9CA3AF';
+      const isCloseToLast: boolean = labelStep > 1 && i !== count - 1 && (count - 1 - i) < Math.ceil(labelStep * 0.6);
+      if (i === 0 || i === count - 1 || (i % labelStep === 0 && !isCloseToLast)) {
+        this.ctx.fillStyle = axisTextColor;
         this.ctx.font = '10vp sans-serif';
         this.ctx.textAlign = 'center';
         this.ctx.fillText(pt.label, cx, h - 6);

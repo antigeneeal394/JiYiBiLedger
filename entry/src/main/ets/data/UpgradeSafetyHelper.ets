@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { BackupUtils } from '../common/utils/BackupUtils';
@@ -36,6 +35,8 @@ export interface UpgradeGuardResult {
  * 3. 提供严格校验的一键读取能力，供用户极端情况下从本机最新安全快照无损恢复
  */
 export class UpgradeSafetyHelper {
+  private static writeQueue: Promise<void> = Promise.resolve();
+
   public static getSafetyBackupPath(context: common.Context): string {
     const dir: string = context.filesDir !== undefined ? context.filesDir.trim() : '';
     if (dir.length === 0) {
@@ -57,6 +58,27 @@ export class UpgradeSafetyHelper {
     }
   }
 
+  public static deleteLocalSafetyBackup(context: common.Context): boolean {
+    const targetPath: string = UpgradeSafetyHelper.getSafetyBackupPath(context);
+    if (targetPath.length === 0) {
+      return false;
+    }
+    try {
+      if (!fileIo.accessSync(targetPath)) {
+        return false;
+      }
+      fileIo.unlinkSync(targetPath);
+      Logger.info('UpgradeSafetyHelper', `Deleted local safety backup: ${SAFETY_BACKUP_FILENAME}`);
+      return true;
+    } catch (err) {
+      Logger.warn(
+        'UpgradeSafetyHelper',
+        `Delete safety backup skipped: ${Logger.extractErrorMessage(err as Object, 'unlink error')}`
+      );
+      return false;
+    }
+  }
+
   public static readLocalSafetyBackup(context: common.Context): string | null {
     const targetPath: string = UpgradeSafetyHelper.getSafetyBackupPath(context);
     if (targetPath.length === 0 || !UpgradeSafetyHelper.hasLocalSafetyBackup(context)) {
@@ -66,8 +88,10 @@ export class UpgradeSafetyHelper {
     try {
       file = fileIo.openSync(targetPath, fileIo.OpenMode.READ_ONLY);
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('UpgradeSafetyHelper', `Open safety backup failed: ${error.message}`);
+      Logger.warn(
+        'UpgradeSafetyHelper',
+        `Open safety backup failed: ${Logger.extractErrorMessage(err as Object, 'open error')}`
+      );
       return null;
     }
     try {
@@ -75,17 +99,37 @@ export class UpgradeSafetyHelper {
       if (stat.size <= 0 || stat.size > MAX_SAFETY_BACKUP_BYTES) {
         return null;
       }
-      const buffer: ArrayBuffer = new ArrayBuffer(stat.size);
-      const bytesRead: number = fileIo.readSync(file.fd, buffer);
-      if (bytesRead <= 0) {
+      const chunks: Uint8Array[] = [];
+      let totalRead: number = 0;
+      const chunkSize: number = 64 * 1024;
+      while (totalRead < MAX_SAFETY_BACKUP_BYTES) {
+        const buffer: ArrayBuffer = new ArrayBuffer(chunkSize);
+        const bytesRead: number = fileIo.readSync(file.fd, buffer);
+        if (bytesRead <= 0) {
+          break;
+        }
+        totalRead += bytesRead;
+        if (totalRead > MAX_SAFETY_BACKUP_BYTES) {
+          return null;
+        }
+        chunks.push(new Uint8Array(buffer, 0, bytesRead));
+      }
+      if (totalRead <= 0) {
         return null;
       }
-      const bytes: Uint8Array = new Uint8Array(buffer, 0, bytesRead);
+      const combined: Uint8Array = new Uint8Array(totalRead);
+      let offset: number = 0;
+      for (let i: number = 0; i < chunks.length; i++) {
+        combined.set(chunks[i], offset);
+        offset += chunks[i].byteLength;
+      }
       const decoder: util.TextDecoder = util.TextDecoder.create('utf-8', { ignoreBOM: true });
-      return decoder.decodeToString(bytes, { stream: false });
+      return decoder.decodeToString(combined, { stream: false });
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('UpgradeSafetyHelper', `Read safety backup failed: ${error.message}`);
+      Logger.warn(
+        'UpgradeSafetyHelper',
+        `Read safety backup failed: ${Logger.extractErrorMessage(err as Object, 'read error')}`
+      );
       return null;
     } finally {
       fileIo.closeSync(file);
@@ -93,7 +137,7 @@ export class UpgradeSafetyHelper {
   }
 
   /**
-   * 立即原子生成一份本机安全快照（供版本升级自动触发、每日保护及导入覆盖前自动兜底调用）
+   * 立即原子生成一份本机安全快照（串行化写入，供版本升级自动触发、每日保护及导入覆盖前自动兜底调用）
    */
   public static async createLocalSafetyBackupNow(
     context: common.Context,
@@ -106,19 +150,32 @@ export class UpgradeSafetyHelper {
     if (targetPath.length === 0) {
       return false;
     }
-    try {
-      const jsonText: string = await LedgerRepository.getInstance().exportBackupJson();
-      // 落盘前先做结构自检，确保存入的快照一定可被完整解析恢复
-      BackupUtils.parseBackup(jsonText);
-      UpgradeSafetyHelper.writeAtomicTextFile(targetPath, jsonText);
-      await PreferencesManager.getInstance().setLastUpgradeBackupAt(nowMs);
-      Logger.info('UpgradeSafetyHelper', `Atomic local safety backup updated: ${SAFETY_BACKUP_FILENAME}`);
-      return true;
-    } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('UpgradeSafetyHelper', `createLocalSafetyBackupNow skipped: ${error.message}`);
-      return false;
-    }
+    let ok: boolean = false;
+    const task: Promise<void> = UpgradeSafetyHelper.writeQueue.then(async () => {
+      try {
+        const jsonText: string = await LedgerRepository.getInstance().exportBackupJson();
+        const encoder: util.TextEncoder = new util.TextEncoder();
+        const encoded: Uint8Array = encoder.encodeInto(jsonText);
+        if (encoded.byteLength > MAX_SAFETY_BACKUP_BYTES) {
+          Logger.warn('UpgradeSafetyHelper', `Safety backup exceeds ${MAX_SAFETY_BACKUP_BYTES} bytes cap`);
+          return;
+        }
+        // 落盘前先做结构自检，确保存入的快照一定可被完整解析恢复
+        BackupUtils.parseBackup(jsonText);
+        UpgradeSafetyHelper.writeAtomicTextFile(targetPath, jsonText);
+        await PreferencesManager.getInstance().setLastUpgradeBackupAt(nowMs);
+        Logger.info('UpgradeSafetyHelper', `Atomic local safety backup updated: ${SAFETY_BACKUP_FILENAME}`);
+        ok = true;
+      } catch (err) {
+        Logger.warn(
+          'UpgradeSafetyHelper',
+          `createLocalSafetyBackupNow skipped: ${Logger.extractErrorMessage(err as Object, 'write error')}`
+        );
+      }
+    });
+    UpgradeSafetyHelper.writeQueue = task.catch(() => {});
+    await task;
+    return ok;
   }
 
   /**
@@ -137,6 +194,7 @@ export class UpgradeSafetyHelper {
     const overview: LedgerOverview = await repo.getLedgerOverview();
     const rules: RecurringRuleItem[] = await repo.getRecurringRules();
     const accounts: AccountItem[] = await repo.getAccounts();
+    const hasCustomBudgetOrCategory: boolean = await repo.hasBudgetsOrCustomCategories();
     let hasNonZeroBalance: boolean = false;
     for (let i: number = 0; i < accounts.length; i++) {
       if (Math.abs(accounts[i].balance) > 0.005) {
@@ -146,7 +204,11 @@ export class UpgradeSafetyHelper {
     }
     const hasCustomAccountCount: boolean = accounts.length > 0 && accounts.length !== PRESET_ACCOUNT_COUNT;
     const hasExistingUserData: boolean =
-      overview.totalRecordCount > 0 || rules.length > 0 || hasNonZeroBalance || hasCustomAccountCount;
+      overview.totalRecordCount > 0 ||
+      rules.length > 0 ||
+      hasNonZeroBalance ||
+      hasCustomAccountCount ||
+      hasCustomBudgetOrCategory;
 
     const isAppUpgrade: boolean =
       (previousVersionCode > 0 && previousVersionCode < currentVersionCode) ||
@@ -186,7 +248,7 @@ export class UpgradeSafetyHelper {
   }
 
   private static writeAtomicTextFile(targetPath: string, content: string): void {
-    const tmpPath: string = `${targetPath}${SAFETY_BACKUP_TMP_SUFFIX}`;
+    const tmpPath: string = `${targetPath}.${Date.now()}.${Math.floor(Math.random() * 100000)}${SAFETY_BACKUP_TMP_SUFFIX}`;
     const file: fileIo.File = fileIo.openSync(
       tmpPath,
       fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
@@ -198,9 +260,20 @@ export class UpgradeSafetyHelper {
       } catch (_fsyncErr) {
         // 部分虚拟文件系统不支持 fsync，忽略即可
       }
-    } finally {
       fileIo.closeSync(file);
+      fileIo.renameSync(tmpPath, targetPath);
+    } catch (err) {
+      try {
+        fileIo.closeSync(file);
+      } catch (_closeErr) {
+        // 可能已关闭
+      }
+      try {
+        fileIo.unlinkSync(tmpPath);
+      } catch (_unlinkErr) {
+        // 清理临时文件失败忽略
+      }
+      throw err instanceof Error ? err : new Error(Logger.extractErrorMessage(err as Object, 'write failed'));
     }
-    fileIo.renameSync(tmpPath, targetPath);
   }
 }

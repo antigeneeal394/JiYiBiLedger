@@ -14,13 +14,13 @@ struct AssetsWidgetCard {
   @LocalStorageProp('totalLiabilitiesText') totalLiabilitiesText: string = '¥0.00';
   @LocalStorageProp('accountCount') accountCount: number = 0;
   @LocalStorageProp('acc1Name') acc1Name: string = '';
-  @LocalStorageProp('acc1Icon') acc1Icon: string = 'ic_acc_credit';
+  @LocalStorageProp('acc1Icon') acc1Icon: string = 'ic_acc_wallet';
   @LocalStorageProp('acc1Balance') acc1Balance: string = '';
   @LocalStorageProp('acc2Name') acc2Name: string = '';
-  @LocalStorageProp('acc2Icon') acc2Icon: string = 'ic_acc_credit';
+  @LocalStorageProp('acc2Icon') acc2Icon: string = 'ic_acc_wallet';
   @LocalStorageProp('acc2Balance') acc2Balance: string = '';
   @LocalStorageProp('acc3Name') acc3Name: string = '';
-  @LocalStorageProp('acc3Icon') acc3Icon: string = 'ic_acc_credit';
+  @LocalStorageProp('acc3Icon') acc3Icon: string = 'ic_acc_wallet';
   @LocalStorageProp('acc3Balance') acc3Balance: string = '';
   @LocalStorageProp('themeGradStart') themeGradStart: string = '#10B290';
   @LocalStorageProp('themeGradMid') themeGradMid: string = '#1AC4A4';
@@ -78,6 +78,7 @@ struct AssetsWidgetCard {
         .fontWeight(FontWeight.Bold)
         .fontColor(Color.White)
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .width('100%')
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -122,10 +123,12 @@ struct AssetsWidgetCard {
             .fontSize(10)
             .fontColor('#E4FFF6')
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`负债 ${this.totalLiabilitiesText} · ${this.accountCount}账户`)
             .fontSize(10)
             .fontColor('#FFE0E3')
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .layoutWeight(1)
         .height('100%')
@@ -185,10 +188,12 @@ struct AssetsWidgetCard {
             .fontSize(10)
             .fontColor('#E4FFF6')
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`总负债 ${this.totalLiabilitiesText}`)
             .fontSize(10)
             .fontColor('#FFE0E3')
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .width('100%')
         .alignItems(HorizontalAlign.Start)

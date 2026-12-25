@@ -38,6 +38,7 @@ export struct StatisticsView {
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
+  @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
@@ -62,7 +63,7 @@ export struct StatisticsView {
   @State cmpYearB: number = new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear();
   @State cmpMonthB: number = new Date().getMonth() === 0 ? 12 : new Date().getMonth();
   @State cmpYearOnlyA: number = new Date().getFullYear();
-  @State cmpYearOnlyB: number = new Date().getFullYear() - 1;
+  @State cmpYearOnlyB: number = Math.max(2010, new Date().getFullYear() - 1);
   @State comparison: PeriodComparisonResult = new PeriodComparisonResult();
 
   // 宫格日期选择器弹层状态
@@ -86,17 +87,33 @@ export struct StatisticsView {
   private isDirty: boolean = true;
   private loadSeq: number = 0;
   private editTransitionTimer: number = -1;
+  private isDisposed: boolean = false;
+  private deletingTxId: number = 0;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     if (this.isActiveTab) {
       this.reloadActiveData();
     }
   }
 
   aboutToDisappear(): void {
+    this.isDisposed = true;
     if (this.editTransitionTimer >= 0) {
       clearTimeout(this.editTransitionTimer);
       this.editTransitionTimer = -1;
+    }
+  }
+
+  onAppLockedChange(): void {
+    if (this.isAppLocked) {
+      if (this.editTransitionTimer >= 0) {
+        clearTimeout(this.editTransitionTimer);
+        this.editTransitionTimer = -1;
+      }
+      this.showPickerModal = false;
+      this.showCategoryDetailSheet = false;
+      this.showBillDetailSheet = false;
     }
   }
 
@@ -136,7 +153,7 @@ export struct StatisticsView {
           monthB,
           this.activeType
         );
-        if (seq !== this.loadSeq) {
+        if (seq !== this.loadSeq || this.isDisposed) {
           return;
         }
         this.isDirty = false;
@@ -150,7 +167,7 @@ export struct StatisticsView {
           this.currentMonth,
           this.activeType
         );
-        if (seq !== this.loadSeq) {
+        if (seq !== this.loadSeq || this.isDisposed) {
           return;
         }
         this.isDirty = false;
@@ -158,7 +175,7 @@ export struct StatisticsView {
         this.stats = nextStats;
       }
     } catch (_err) {
-      if (seq === this.loadSeq) {
+      if (seq === this.loadSeq && !this.isDisposed) {
         this.isDirty = true;
       }
     }
@@ -179,13 +196,13 @@ export struct StatisticsView {
     this.compareIsYearly = yearly;
     if (yearly) {
       this.cmpYearOnlyA = this.currentYear;
-      this.cmpYearOnlyB = this.currentYear - 1;
+      this.cmpYearOnlyB = Math.max(2010, this.currentYear - 1);
     } else {
       this.cmpYearA = this.currentYear;
       this.cmpMonthA = this.currentMonth;
       if (this.currentMonth === 1) {
-        this.cmpYearB = this.currentYear - 1;
-        this.cmpMonthB = 12;
+        this.cmpYearB = Math.max(2010, this.currentYear - 1);
+        this.cmpMonthB = this.currentYear > 2010 ? 12 : 1;
       } else {
         this.cmpYearB = this.currentYear;
         this.cmpMonthB = this.currentMonth - 1;
@@ -200,7 +217,11 @@ export struct StatisticsView {
   private shiftPeriod(delta: number): void {
     this.isBillRankExpanded = false;
     if (this.viewMode === VIEW_MODE_YEAR) {
-      this.currentYear += delta;
+      const targetYear: number = Math.max(2010, Math.min(2040, this.currentYear + delta));
+      if (targetYear === this.currentYear) {
+        return;
+      }
+      this.currentYear = targetYear;
     } else {
       let targetMonth: number = this.currentMonth + delta;
       let targetYear: number = this.currentYear;
@@ -210,6 +231,9 @@ export struct StatisticsView {
       } else if (targetMonth > 12) {
         targetMonth = 1;
         targetYear += 1;
+      }
+      if (targetYear < 2010 || targetYear > 2040) {
+        return;
       }
       this.currentYear = targetYear;
       this.currentMonth = targetMonth;
@@ -329,32 +353,32 @@ export struct StatisticsView {
 
   private applyComparePreset(preset: string): void {
     const now: Date = new Date();
-    const curY: number = now.getFullYear();
+    const curY: number = Math.max(2010, Math.min(2040, now.getFullYear()));
     const curM: number = now.getMonth() + 1;
     if (preset === 'mom') {
       // 环比：本月 vs 上月
       this.compareIsYearly = false;
       this.cmpYearA = curY;
       this.cmpMonthA = curM;
-      this.cmpYearB = curM === 1 ? curY - 1 : curY;
-      this.cmpMonthB = curM === 1 ? 12 : curM - 1;
+      this.cmpYearB = curM === 1 ? Math.max(2010, curY - 1) : curY;
+      this.cmpMonthB = curM === 1 ? (curY > 2010 ? 12 : 1) : curM - 1;
     } else if (preset === 'yoy_month') {
       // 同比：今年同月 vs 去年同月
       this.compareIsYearly = false;
       this.cmpYearA = curY;
       this.cmpMonthA = curM;
-      this.cmpYearB = curY - 1;
+      this.cmpYearB = Math.max(2010, curY - 1);
       this.cmpMonthB = curM;
     } else if (preset === 'this_vs_last_year') {
       // 今年 vs 去年
       this.compareIsYearly = true;
       this.cmpYearOnlyA = curY;
-      this.cmpYearOnlyB = curY - 1;
+      this.cmpYearOnlyB = Math.max(2010, curY - 1);
     } else if (preset === 'last_vs_prev_year') {
       // 去年 vs 前年
       this.compareIsYearly = true;
-      this.cmpYearOnlyA = curY - 1;
-      this.cmpYearOnlyB = curY - 2;
+      this.cmpYearOnlyA = Math.max(2010, curY - 1);
+      this.cmpYearOnlyB = Math.max(2010, curY - 2);
     }
     this.reloadActiveData();
   }
@@ -428,7 +452,9 @@ export struct StatisticsView {
         }
         this.editTransitionTimer = setTimeout(() => {
           this.editTransitionTimer = -1;
-          this.onRequestEditTransaction(cloned);
+          if (!this.isDisposed && !this.isAppLocked) {
+            this.onRequestEditTransaction(cloned);
+          }
         }, 180);
       }
     })
@@ -440,6 +466,9 @@ export struct StatisticsView {
   }
 
   private confirmDeleteBill(tx: TransactionItem): void {
+    if (this.deletingTxId === tx.id) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
       message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
@@ -448,13 +477,25 @@ export struct StatisticsView {
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.deletingTxId === tx.id) {
+            return;
+          }
+          this.deletingTxId = tx.id;
           this.showBillDetailSheet = false;
           this.repo.deleteTransaction(tx.id).then(() => {
-            this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            }
           }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            }
+          }).finally(() => {
+            if (this.deletingTxId === tx.id) {
+              this.deletingTxId = 0;
+            }
           });
         }
       }
@@ -476,7 +517,9 @@ export struct StatisticsView {
         }
         this.editTransitionTimer = setTimeout(() => {
           this.editTransitionTimer = -1;
-          this.onRequestEditTransaction(cloned);
+          if (!this.isDisposed && !this.isAppLocked) {
+            this.onRequestEditTransaction(cloned);
+          }
         }, 180);
       },
       onDelete: (tx: TransactionItem) => {
@@ -1049,7 +1092,7 @@ export struct StatisticsView {
               .width('100%')
 
               // 结余与笔数摘要条
-              Row() {
+              Row({ space: 8 }) {
                 Column({ space: 2 }) {
                   Text('期间结余变化')
                     .fontSize(11)
@@ -1069,15 +1112,20 @@ export struct StatisticsView {
 
                 Column({ space: 2 }) {
                   Text(
-                    this.comparison.balanceDiff >= 0
-                      ? `多结余 ${this.formatSignedCurrency(this.comparison.balanceDiff)}`
-                      : `少结余 ${this.formatSignedCurrency(this.comparison.balanceDiff)}`
+                    this.comparison.balanceDiff === 0
+                      ? '结余持平'
+                      : (this.comparison.balanceDiff > 0
+                        ? `多结余 ${FormatUtils.formatCurrency(this.comparison.balanceDiff, this.currencySymbol, this.hideAmount)}`
+                        : `少结余 ${FormatUtils.formatCurrency(Math.abs(this.comparison.balanceDiff), this.currencySymbol, this.hideAmount)}`)
                   )
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(
-                      this.comparison.balanceDiff >= 0 ? $r('app.color.income_color') : $r('app.color.expense_color')
+                      this.comparison.balanceDiff === 0
+                        ? $r('app.color.text_tertiary')
+                        : (this.comparison.balanceDiff > 0 ? $r('app.color.income_color') : $r('app.color.expense_color'))
                     )
+                    .maxLines(1)
                   Text(`笔数 ${this.comparison.currentCount} vs ${this.comparison.compareCount}`)
                     .fontSize(10)
                     .fontColor($r('app.color.text_tertiary'))
@@ -1292,6 +1340,7 @@ export struct StatisticsView {
                     .onClick(() => this.openCompareCategoryDetail(item))
                   }, (item: CategoryComparisonItem) =>
                     `cmp_cat_${item.categoryId}_${item.currentAmount}_${item.compareAmount}_${item.diffAmount}_` +
+                    `${item.currentCount}_${item.compareCount}_${item.hasCompareBase}_${item.diffRatio.toFixed(4)}_` +
                     `${item.categoryName}_${item.categoryIcon}_${item.categoryColor}_${this.activeType}_` +
                     `${this.getMaxCategoryCompareAmount()}_${this.comparison.currentLabel}_${this.comparison.compareLabel}_` +
                     `${this.hideAmount}_${this.currencySymbol}`
@@ -1347,10 +1396,12 @@ export struct StatisticsView {
                   Text(
                     this.hideAmount
                       ? '单笔最高 ****'
-                      : `单笔最高 ${FormatUtils.formatCompact(this.stats.maxSingleAmount)}`
+                      : `单笔最高 ${this.currencySymbol}${FormatUtils.formatCompact(this.stats.maxSingleAmount)}`
                   )
                     .fontSize(10)
                     .fontColor($r('app.color.text_tertiary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
                 .layoutWeight(1)
                 .padding(12)
@@ -1390,7 +1441,7 @@ export struct StatisticsView {
                   })
                   Text(
                     this.viewMode === VIEW_MODE_YEAR
-                      ? `将 ${this.currentYear}年 与 ${this.currentYear - 1}年 做年度对比`
+                      ? `将 ${this.currentYear}年 与 ${Math.max(2010, this.currentYear - 1)}年 做年度对比`
                       : `将 ${this.currentYear}年${this.currentMonth}月 与上月做月度对比`
                   )
                     .fontSize(12)
@@ -1457,7 +1508,7 @@ export struct StatisticsView {
                         .alignItems(VerticalAlign.Center)
                         .onClick(() => this.openCategoryDetail(cat))
                       }, (cat: CategoryStatItem) =>
-                        `leg_${this.activeType}_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}_${cat.categoryColor}`
+                        `leg_${this.activeType}_${cat.categoryId}_${cat.totalAmount}_${cat.count}_${cat.ratio.toFixed(4)}_${cat.categoryName}_${cat.categoryColor}`
                       )
                     }
                   }
@@ -1500,7 +1551,7 @@ export struct StatisticsView {
 
               // 分时段收支列表卡片（月度：每日收入/支出/余额；年度：每月收入/支出/剩余）
               Column({ space: 10 }) {
-                Row() {
+                Row({ space: 8 }) {
                   Row({ space: 6 }) {
                     Text(this.viewMode === VIEW_MODE_YEAR ? '月度收支列表' : '每日收支列表')
                       .fontSize(15)
@@ -1518,8 +1569,10 @@ export struct StatisticsView {
                       .borderRadius(8)
                       .backgroundColor(this.themePrimarySoft)
                       .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .flexShrink(1)
                   }
-                  .flexShrink(1)
+                  .layoutWeight(1)
                   .alignItems(VerticalAlign.Center)
 
                   Text(
@@ -1827,15 +1880,19 @@ export struct StatisticsView {
 
               // 单笔明细排行板块（按单笔金额从高到低展示，支持点击查看/编辑详情及展开全部）
               Column({ space: 10 }) {
-                Row() {
+                Row({ space: 8 }) {
                   Text(this.activeType === TransactionType.EXPENSE ? '支出明细排行' : '收入明细排行')
                     .fontSize(15)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
                   if (this.stats.topTransactions.length > 0) {
                     Text(`共 ${this.stats.transactionCount} 笔 · 点击查看 ›`)
                       .fontSize(11)
                       .fontColor($r('app.color.text_tertiary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .flexShrink(1)
                   }
                 }
                 .width('100%')
@@ -1929,7 +1986,7 @@ export struct StatisticsView {
                       }
                       .width('100%')
                     }, (tx: TransactionItem, idx: number) =>
-                      `top_tx_${idx}_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.categoryName}_${tx.categoryIcon}_` +
+                      `top_tx_${this.activeType}_${idx}_${tx.id}_${tx.updatedAt}_${tx.amount}_${tx.categoryName}_${tx.categoryIcon}_` +
                       `${tx.categoryColor}_${tx.accountName}_${tx.note}_${tx.occurredAt}_${this.stats.activeTotal}_` +
                       `${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`
                     )

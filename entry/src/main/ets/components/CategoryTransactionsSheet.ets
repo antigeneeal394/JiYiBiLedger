@@ -29,9 +29,16 @@ export struct CategoryTransactionsSheet {
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private loadSeq: number = 0;
+  private isDisposed: boolean = false;
+  private deletingTxId: number = 0;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     this.loadTransactions();
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
   }
 
   onDataChange(): void {
@@ -48,7 +55,7 @@ export struct CategoryTransactionsSheet {
         this.targetType,
         this.categoryStat.categoryId
       );
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       let sum: number = 0;
@@ -63,6 +70,9 @@ export struct CategoryTransactionsSheet {
   }
 
   private confirmDelete(tx: TransactionItem): void {
+    if (this.deletingTxId === tx.id) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
       message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
@@ -71,12 +81,24 @@ export struct CategoryTransactionsSheet {
       primaryButton: { value: '取消', action: () => {} },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.deletingTxId === tx.id) {
+            return;
+          }
+          this.deletingTxId = tx.id;
           this.repo.deleteTransaction(tx.id).then(() => {
-            this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            }
           }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            }
+          }).finally(() => {
+            if (this.deletingTxId === tx.id) {
+              this.deletingTxId = 0;
+            }
           });
         }
       }

@@ -56,10 +56,19 @@ export struct CurrencyPickerModal {
   @State editingRateCode: string = '';
   @State editingRateInput: string = '';
 
+  private isDisposed: boolean = false;
+  @State isSavingRate: boolean = false;
+  @State isResettingRates: boolean = false;
+
   aboutToAppear(): void {
+    this.isDisposed = false;
     const baseMeta: CurrencyOptionMeta = ExchangeRateManager.getBySymbol(this.selectedSymbol);
     this.toCode = baseMeta.code;
     this.fromCode = baseMeta.code === 'USD' ? 'CNY' : 'USD';
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
   }
 
   private getCustomRatesMap(): Map<string, number> {
@@ -71,8 +80,12 @@ export struct CurrencyPickerModal {
   }
 
   private getConvertedAmountText(): string {
-    const raw: number = Number(this.convertInput.trim().replace(/,/g, ''));
+    const cleaned: string = this.convertInput.trim().replace(/,/g, '');
     const toMeta: CurrencyOptionMeta = ExchangeRateManager.getByCode(this.toCode);
+    if (cleaned.length === 0 || !/^\d+(?:\.\d+)?$/.test(cleaned)) {
+      return FormatUtils.formatCurrency(0, toMeta.symbol, false);
+    }
+    const raw: number = Number(cleaned);
     if (!Number.isFinite(raw) || raw < 0) {
       return FormatUtils.formatCurrency(0, toMeta.symbol, false);
     }
@@ -101,22 +114,28 @@ export struct CurrencyPickerModal {
   }
 
   private startEditRate(option: CurrencyOptionMeta): void {
-    const scaled: number = ExchangeRateManager.getScaledRateToCny(option, this.getCustomRatesMap());
     this.editingRateCode = option.code;
-    this.editingRateInput = ExchangeRateManager.formatCompactRate(scaled);
+    this.editingRateInput = ExchangeRateManager.formatEditScaledRate(option, this.getCustomRatesMap());
   }
 
   private async saveEditedRate(option: CurrencyOptionMeta): Promise<void> {
+    if (this.isSavingRate || this.isResettingRates) {
+      return;
+    }
     const unitRate: number = ExchangeRateManager.parseScaledInputToUnitRate(option, this.editingRateInput);
     if (unitRate <= 0) {
       this.getUIContext().getPromptAction().showToast({
-        message: '请输入大于 0 的有效汇率数值',
-        duration: 1800
+        message: '请输入有效汇率（单单位汇率需在 0.0001～1000 之间）',
+        duration: 2000
       });
       return;
     }
+    this.isSavingRate = true;
     try {
       await PreferencesManager.getInstance().setCustomExchangeRate(option.code, unitRate);
+      if (this.isDisposed) {
+        return;
+      }
       this.editingRateCode = '';
       this.editingRateInput = '';
       this.getUIContext().getPromptAction().showToast({
@@ -124,16 +143,27 @@ export struct CurrencyPickerModal {
         duration: 1600
       });
     } catch (_err) {
-      this.getUIContext().getPromptAction().showToast({
-        message: '保存自定义汇率失败，请稍后重试',
-        duration: 1800
-      });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '保存自定义汇率失败，请稍后重试',
+          duration: 1800
+        });
+      }
+    } finally {
+      this.isSavingRate = false;
     }
   }
 
   private async resetAllRates(): Promise<void> {
+    if (this.isSavingRate || this.isResettingRates) {
+      return;
+    }
+    this.isResettingRates = true;
     try {
       await PreferencesManager.getInstance().resetCustomExchangeRates();
+      if (this.isDisposed) {
+        return;
+      }
       this.editingRateCode = '';
       this.editingRateInput = '';
       this.getUIContext().getPromptAction().showToast({
@@ -141,10 +171,14 @@ export struct CurrencyPickerModal {
         duration: 1600
       });
     } catch (_err) {
-      this.getUIContext().getPromptAction().showToast({
-        message: '恢复默认汇率失败，请稍后重试',
-        duration: 1800
-      });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '恢复默认汇率失败，请稍后重试',
+          duration: 1800
+        });
+      }
+    } finally {
+      this.isResettingRates = false;
     }
   }
 
@@ -549,6 +583,8 @@ export struct CurrencyPickerModal {
                     .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                     .borderRadius(8)
                     .backgroundColor(this.themePrimarySoft)
+                    .enabled(!this.isSavingRate && !this.isResettingRates)
+                    .opacity(this.isSavingRate || this.isResettingRates ? 0.5 : 1)
                     .onClick(() => {
                       this.resetAllRates();
                     })
@@ -638,13 +674,14 @@ export struct CurrencyPickerModal {
                             .onChange((val: string) => {
                               this.editingRateInput = val;
                             })
-                          Button('保存')
+                          Button(this.isSavingRate ? '保存中' : '保存')
                             .height(34)
                             .padding({ left: 12, right: 12 })
                             .borderRadius(8)
                             .fontSize(12)
                             .fontColor(Color.White)
                             .backgroundColor(this.themePrimary)
+                            .enabled(!this.isSavingRate && !this.isResettingRates)
                             .onClick(() => {
                               this.saveEditedRate(opt);
                             })
@@ -658,7 +695,9 @@ export struct CurrencyPickerModal {
                     .borderRadius(11)
                     .backgroundColor($r('app.color.bg_input'))
                   }, (opt: CurrencyOptionMeta) =>
-                    `rate_${opt.code}_${this.customRatesJson}_${this.editingRateCode === opt.code}_${this.themePrimary}`
+                    this.editingRateCode === opt.code
+                      ? `rate_${opt.code}_editing_${this.themePrimary}`
+                      : `rate_${opt.code}_${this.customRatesJson}_idle_${this.themePrimary}`
                   )
                 }
                 .width('100%')

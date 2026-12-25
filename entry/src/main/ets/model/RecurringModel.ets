@@ -16,10 +16,11 @@ export function getFrequencyLabel(frequency: RecurringFrequency, dayOfPeriod: nu
     return '每天';
   }
   if (frequency === RecurringFrequency.WEEKLY) {
-    const idx: number = dayOfPeriod >= 0 && dayOfPeriod <= 6 ? dayOfPeriod : 1;
+    const intDay: number = Number.isFinite(dayOfPeriod) ? Math.floor(dayOfPeriod) : 1;
+    const idx: number = intDay >= 0 && intDay <= 6 ? intDay : 1;
     return `每${WEEKDAY_NAMES[idx]}`;
   }
-  const day: number = Math.max(1, Math.min(28, dayOfPeriod));
+  const day: number = Number.isFinite(dayOfPeriod) ? Math.max(1, Math.min(28, Math.floor(dayOfPeriod))) : 1;
   return `每月 ${day} 日`;
 }
 
@@ -179,13 +180,13 @@ export class WidgetSummaryData {
   public totalLiabilitiesText: string = '¥0.00';
   public accountCount: number = 0;
   public acc1Name: string = '';
-  public acc1Icon: string = 'ic_acc_credit';
+  public acc1Icon: string = 'ic_acc_wallet';
   public acc1Balance: string = '';
   public acc2Name: string = '';
-  public acc2Icon: string = 'ic_acc_credit';
+  public acc2Icon: string = 'ic_acc_wallet';
   public acc2Balance: string = '';
   public acc3Name: string = '';
-  public acc3Icon: string = 'ic_acc_credit';
+  public acc3Icon: string = 'ic_acc_wallet';
   public acc3Balance: string = '';
 
   // 统计 Top 3 消费分类卡片字段

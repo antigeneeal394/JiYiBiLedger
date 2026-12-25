@@ -49,7 +49,7 @@ export class AccountItem {
   public name: string = '';
   public accountType: AccountType = AccountType.CASH;
   public balance: number = 0;
-  public icon: string = 'ic_acc_credit';
+  public icon: string = 'ic_acc_wallet';
   public color: string = '#12B896';
   public includeInNetWorth: boolean = true;
   public note: string = '';

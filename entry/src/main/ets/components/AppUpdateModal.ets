@@ -78,27 +78,48 @@ export struct AppUpdateModal {
     }
   }
 
+  private isOpeningLink: boolean = false;
+  private isCopying: boolean = false;
+
   private async openReleasesPage(): Promise<void> {
-    const ok: boolean = await AppUpdateHelper.openExternalUrl(
-      this.getAbilityContext(),
-      AppConstants.REPO_RELEASES_URL
-    );
-    if (!ok && !this.isDisposed) {
-      const copied: boolean = await AppUpdateHelper.copyTextToClipboard(AppConstants.REPO_RELEASES_URL);
-      this.getUIContext().getPromptAction().showToast({
-        message: copied ? '未能唤起浏览器，已将发布页链接复制到剪贴板' : '未能唤起系统浏览器，请手动访问 GitHub 发布页',
-        duration: 2200
-      });
+    if (this.isOpeningLink) {
+      return;
+    }
+    this.isOpeningLink = true;
+    try {
+      const ok: boolean = await AppUpdateHelper.openExternalUrl(
+        this.getAbilityContext(),
+        AppConstants.REPO_RELEASES_URL
+      );
+      if (!ok && !this.isDisposed) {
+        const copied: boolean = await AppUpdateHelper.copyTextToClipboard(AppConstants.REPO_RELEASES_URL);
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({
+            message: copied ? '未能唤起浏览器，已将发布页链接复制到剪贴板' : '未能唤起系统浏览器，请手动访问 GitHub 发布页',
+            duration: 2200
+          });
+        }
+      }
+    } finally {
+      this.isOpeningLink = false;
     }
   }
 
   private async copyReleasesUrl(): Promise<void> {
-    const copied: boolean = await AppUpdateHelper.copyTextToClipboard(AppConstants.REPO_RELEASES_URL);
-    if (!this.isDisposed) {
-      this.getUIContext().getPromptAction().showToast({
-        message: copied ? '已复制版本发布页链接到剪贴板' : '复制链接失败，请稍后重试',
-        duration: 1800
-      });
+    if (this.isCopying) {
+      return;
+    }
+    this.isCopying = true;
+    try {
+      const copied: boolean = await AppUpdateHelper.copyTextToClipboard(AppConstants.REPO_RELEASES_URL);
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: copied ? '已复制版本发布页链接到剪贴板' : '复制链接失败，请稍后重试',
+          duration: 1800
+        });
+      }
+    } finally {
+      this.isCopying = false;
     }
   }
 

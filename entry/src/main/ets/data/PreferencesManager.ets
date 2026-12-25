@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
 import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
@@ -35,6 +34,8 @@ interface UserCategoryNoteBucket {
 export class PreferencesManager {
   private static instance: PreferencesManager = new PreferencesManager();
   private pref: preferences.Preferences | null = null;
+  private isLoaded: boolean = false;
+  private initPromise: Promise<void> | null = null;
   private formIdsQueue: Promise<void> = Promise.resolve();
   private noteHistoryQueue: Promise<void> = Promise.resolve();
   private feedbackQueue: Promise<void> = Promise.resolve();
@@ -46,37 +47,77 @@ export class PreferencesManager {
     return PreferencesManager.instance;
   }
 
-  public async init(context: common.Context): Promise<void> {
-    if (this.pref !== null) {
+  public async init(context: common.Context, syncSystemColorMode: boolean = true): Promise<void> {
+    if (this.isLoaded && this.pref !== null) {
       return;
     }
+    if (this.initPromise !== null) {
+      await this.initPromise;
+      return;
+    }
+    this.initPromise = this.doInit(context, syncSystemColorMode);
     try {
-      this.pref = await preferences.getPreferences(context, PREFS_NAME);
-      const privacyAgreed: boolean = await this.getPrivacyAgreed();
-      const hideAmount: boolean = await this.getHideAmount();
-      const currencySymbol: string = await this.getCurrencySymbol();
-      const exchangeRatesJson: string = await this.getCustomExchangeRatesJson();
-      const lastBackupAt: number = await this.getLastBackupAt();
-      const lastUpgradeBackupAt: number = await this.getLastUpgradeBackupAt();
-      const appLockEnabled: boolean = await this.getAppLockEnabled();
-      const themePalette: string = await this.getThemePalette();
-      const appearanceMode: string = await this.getAppearanceMode();
-      const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_AGREED, privacyAgreed);
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, hideAmount);
-      AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
-      AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, exchangeRatesJson);
-      AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, lastBackupAt);
-      AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, lastUpgradeBackupAt);
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
-      ThemeRuntimeHelper.applyTheme(context, themePalette, appearanceMode, systemIsDark);
+      await this.initPromise;
+    } finally {
+      this.initPromise = null;
+    }
+  }
+
+  private async doInit(context: common.Context, syncSystemColorMode: boolean): Promise<void> {
+    try {
+      const loadedPref: preferences.Preferences = await preferences.getPreferences(context, PREFS_NAME);
+      this.pref = loadedPref;
+      await this.syncAllToAppStorage(context, syncSystemColorMode);
+      this.isLoaded = true;
       Logger.info('PreferencesManager', 'Preferences initialized');
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
+      const msg: string = Logger.extractErrorMessage(err as Object, 'Preferences init failed');
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
-      Logger.error('PreferencesManager', `Init failed: code=${error.code}, msg=${error.message}`);
+      Logger.error('PreferencesManager', `Init failed: ${msg}`);
     }
+  }
+
+  /**
+   * 跨进程场景（EntryFormAbility 桌面卡片进程）重新从磁盘读取最新偏好设置
+   */
+  public async refreshFromDisk(context: common.Context, syncSystemColorMode: boolean = false): Promise<void> {
+    try {
+      if (typeof preferences.removePreferencesFromCache === 'function') {
+        await preferences.removePreferencesFromCache(context, PREFS_NAME);
+      }
+      this.pref = await preferences.getPreferences(context, PREFS_NAME);
+      await this.syncAllToAppStorage(context, syncSystemColorMode);
+      this.isLoaded = true;
+    } catch (err) {
+      const msg: string = Logger.extractErrorMessage(err as Object, 'Preferences refresh failed');
+      Logger.warn('PreferencesManager', `refreshFromDisk skipped: ${msg}`);
+    }
+  }
+
+  private async syncAllToAppStorage(context: common.Context, syncSystemColorMode: boolean): Promise<void> {
+    const privacyAgreed: boolean = await this.getPrivacyAgreed();
+    const hideAmount: boolean = await this.getHideAmount();
+    const currencySymbol: string = await this.getCurrencySymbol();
+    const exchangeRatesJson: string = await this.getCustomExchangeRatesJson();
+    const lastBackupAt: number = await this.getLastBackupAt();
+    const lastUpgradeBackupAt: number = await this.getLastUpgradeBackupAt();
+    const appLockEnabled: boolean = await this.getAppLockEnabled();
+    const themePalette: string = await this.getThemePalette();
+    const appearanceMode: string = await this.getAppearanceMode();
+    const systemIsDark: boolean = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK) ?? false;
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_AGREED, privacyAgreed);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_PRIVACY_LOADED, true);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_HIDE_AMOUNT, hideAmount);
+    AppStorage.setOrCreate<string>(AppConstants.KEY_CURRENCY_SYMBOL, currencySymbol);
+    AppStorage.setOrCreate<string>(AppConstants.KEY_EXCHANGE_RATES_JSON, exchangeRatesJson);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, lastBackupAt);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, lastUpgradeBackupAt);
+    AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, appLockEnabled);
+    // 冷启动阶段若已同意隐私且开启应用锁，立即置为锁定状态以消除首帧闪露账本
+    if (syncSystemColorMode && privacyAgreed && appLockEnabled) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, true);
+    }
+    ThemeRuntimeHelper.applyTheme(context, themePalette, appearanceMode, systemIsDark, Date.now(), syncSystemColorMode);
   }
 
   public async getPrivacyAgreed(): Promise<boolean> {
@@ -347,6 +388,7 @@ export class PreferencesManager {
     if (trimmed.length === 0 || categoryId < 0 || this.pref === null) {
       return await this.getUserCategoryNotesMap();
     }
+    const safeMax: number = Math.max(1, Math.floor(maxPerCategory));
     let latestMap: Map<number, string[]> = new Map<number, string[]>();
     const task: Promise<void> = this.noteHistoryQueue.then(async () => {
       if (this.pref === null) {
@@ -358,7 +400,7 @@ export class PreferencesManager {
       for (let i: number = 0; i < buckets.length; i++) {
         if (buckets[i].categoryId === categoryId) {
           const nextNotes: string[] = [trimmed];
-          for (let j: number = 0; j < buckets[i].notes.length && nextNotes.length < maxPerCategory; j++) {
+          for (let j: number = 0; j < buckets[i].notes.length && nextNotes.length < safeMax; j++) {
             if (buckets[i].notes[j] !== trimmed) {
               nextNotes.push(buckets[i].notes[j]);
             }
@@ -429,6 +471,7 @@ export class PreferencesManager {
     if (fromCategoryId <= 0 || this.pref === null) {
       return;
     }
+    const safeMax: number = Math.max(1, Math.floor(maxPerCategory));
     const task: Promise<void> = this.noteHistoryQueue.then(async () => {
       if (this.pref === null) {
         return;
@@ -458,10 +501,10 @@ export class PreferencesManager {
         if (targetBucket === null) {
           nextBuckets.push({
             categoryId: toCategoryId,
-            notes: sourceNotes.slice(0, maxPerCategory)
+            notes: sourceNotes.slice(0, safeMax)
           });
         } else {
-          for (let j: number = 0; j < sourceNotes.length && targetBucket.notes.length < maxPerCategory; j++) {
+          for (let j: number = 0; j < sourceNotes.length && targetBucket.notes.length < safeMax; j++) {
             if (targetBucket.notes.indexOf(sourceNotes[j]) < 0) {
               targetBucket.notes.push(sourceNotes[j]);
             }
@@ -469,6 +512,24 @@ export class PreferencesManager {
         }
       }
       await this.saveUserNoteBuckets(nextBuckets);
+    });
+    this.noteHistoryQueue = task.catch(() => {});
+    await task;
+  }
+
+  /**
+   * 备份恢复后清理旧账本遗留的分类备注历史，避免分类 ID 重映射错位
+   */
+  public async clearAllUserCategoryNotes(): Promise<void> {
+    if (this.pref === null) {
+      return;
+    }
+    const task: Promise<void> = this.noteHistoryQueue.then(async () => {
+      if (this.pref === null) {
+        return;
+      }
+      await this.pref.put(KEY_USER_CATEGORY_NOTES, '');
+      await this.pref.flush();
     });
     this.noteHistoryQueue = task.catch(() => {});
     await task;
@@ -647,11 +708,11 @@ export class PreferencesManager {
       return 0;
     }
     const val: preferences.ValueType = await this.pref.get(KEY_LAST_BACKUP_AT_PREF, 0);
-    return typeof val === 'number' && val > 0 ? val : 0;
+    return typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
   }
 
   public async setLastBackupAt(timestampMs: number): Promise<void> {
-    const safeTs: number = timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
+    const safeTs: number = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
     AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, safeTs);
     if (this.pref === null) {
       return;
@@ -665,7 +726,7 @@ export class PreferencesManager {
       return 0;
     }
     const val: preferences.ValueType = await this.pref.get(KEY_LAST_APP_VERSION_CODE, 0);
-    return typeof val === 'number' && val > 0 ? Math.floor(val) : 0;
+    return typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
   }
 
   public async setLastAppVersionCode(versionCode: number): Promise<void> {
@@ -682,11 +743,11 @@ export class PreferencesManager {
       return 0;
     }
     const val: preferences.ValueType = await this.pref.get(KEY_LAST_UPGRADE_BACKUP_AT, 0);
-    return typeof val === 'number' && val > 0 ? Math.floor(val) : 0;
+    return typeof val === 'number' && Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
   }
 
   public async setLastUpgradeBackupAt(timestampMs: number): Promise<void> {
-    const safeTs: number = timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
+    const safeTs: number = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
     AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, safeTs);
     if (this.pref === null) {
       return;
@@ -705,8 +766,7 @@ export class PreferencesManager {
     try {
       await this.pref.flush();
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('PreferencesManager', `flushSafely skipped: ${error.message}`);
+      Logger.warn('PreferencesManager', `flushSafely skipped: ${Logger.extractErrorMessage(err as Object, 'flush error')}`);
     }
   }
 }

@@ -53,6 +53,7 @@ export struct FeedbackSheet {
   @State isSubmitting: boolean = false;
 
   private isDisposed: boolean = false;
+  private deletingRecordId: string = '';
 
   aboutToAppear(): void {
     this.isDisposed = false;
@@ -103,55 +104,98 @@ export struct FeedbackSheet {
     this.isSubmitting = true;
     try {
       const catMeta: FeedbackCategoryMeta = FeedbackHelper.getCategoryMeta(this.selectedCategoryId);
+      const rawContent: string = this.contentInput;
+      const rawContact: string = this.contactInput;
+      const attachDiagnostics: boolean = this.includeDiagnostics;
       const nowMs: number = Date.now();
       const diag: DeviceDiagnosticInfo = FeedbackHelper.collectDiagnosticInfo(nowMs);
       this.diagnosticPreview = FeedbackHelper.formatDiagnosticsBlock(diag);
 
       const report: string = FeedbackHelper.buildFeedbackReport(
         catMeta.label,
-        this.contentInput,
-        this.contactInput,
-        this.includeDiagnostics,
+        rawContent,
+        rawContact,
+        attachDiagnostics,
         diag,
         nowMs
       );
 
       // 任何渠道均先备份到剪贴板，确保用户不会丢失已填写的反馈内容
       const copied: boolean = await FeedbackHelper.copyFeedbackReport(report);
+      if (this.isDisposed) {
+        return;
+      }
+      let opened: boolean = false;
       let channelLabel: string = '已复制报告';
-      let toastMsg: string = copied ? '反馈报告已复制到剪贴板并存入本机记录' : '反馈已存入本机记录';
+      let toastMsg: string = copied
+        ? '反馈报告已复制到剪贴板并存入本机记录'
+        : '剪贴板复制失败，已保留当前输入内容';
 
       if (channelType === FeedbackChannelType.GITHUB) {
-        const issueUrl: string = FeedbackHelper.buildGitHubIssueUrl(catMeta.label, this.contentInput, report);
-        const opened: boolean = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), issueUrl);
-        channelLabel = opened ? 'GitHub Issues' : 'GitHub（已复制）';
-        toastMsg = opened
-          ? '已打开 GitHub 反馈页并备份报告到剪贴板'
-          : '未能唤起浏览器，完整反馈报告已复制到剪贴板';
+        const issueUrl: string = FeedbackHelper.buildGitHubIssueUrl(catMeta.label, rawContent, report);
+        opened = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), issueUrl);
+        if (this.isDisposed) {
+          return;
+        }
+        channelLabel = opened ? 'GitHub Issues' : (copied ? 'GitHub（已复制）' : 'GitHub（未发出）');
+        if (opened) {
+          toastMsg = copied
+            ? '已打开 GitHub 反馈页并备份报告到剪贴板'
+            : '已打开 GitHub 反馈页（剪贴板备份未成功）';
+        } else {
+          toastMsg = copied
+            ? '未能唤起浏览器，完整反馈报告已复制到剪贴板'
+            : '未能唤起浏览器且复制失败，请保留内容稍后重试';
+        }
       } else if (channelType === FeedbackChannelType.EMAIL) {
-        const mailUrl: string = FeedbackHelper.buildMailtoUrl(catMeta.label, this.contentInput, report);
-        const opened: boolean = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), mailUrl);
-        channelLabel = opened ? '邮件反馈' : '邮件（已复制）';
-        toastMsg = opened
-          ? '已唤起系统邮件客户端并备份报告到剪贴板'
-          : '未检测到可用邮件应用，完整反馈报告已复制到剪贴板';
+        const mailUrl: string = FeedbackHelper.buildMailtoUrl(catMeta.label, rawContent, report);
+        opened = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), mailUrl);
+        if (this.isDisposed) {
+          return;
+        }
+        channelLabel = opened ? '邮件反馈' : (copied ? '邮件（已复制）' : '邮件（未发出）');
+        if (opened) {
+          toastMsg = copied
+            ? '已唤起系统邮件客户端并备份报告到剪贴板'
+            : '已唤起系统邮件客户端（剪贴板备份未成功）';
+        } else {
+          toastMsg = copied
+            ? '未检测到可用邮件应用，完整反馈报告已复制到剪贴板'
+            : '未检测到可用邮件应用且复制失败，请保留内容稍后重试';
+        }
       }
 
-      const record: FeedbackRecordItem = FeedbackHelper.createRecord(
-        catMeta.label,
-        this.contentInput,
-        this.contactInput,
-        this.includeDiagnostics,
-        channelLabel,
-        report,
-        nowMs
-      );
-      const updatedList: FeedbackRecordItem[] = await PreferencesManager.getInstance().addFeedbackRecord(record);
+      const delivered: boolean = channelType === FeedbackChannelType.COPY ? copied : (copied || opened);
+      let historySaved: boolean = false;
+      if (delivered) {
+        const record: FeedbackRecordItem = FeedbackHelper.createRecord(
+          catMeta.label,
+          rawContent,
+          rawContact,
+          attachDiagnostics,
+          channelLabel,
+          report,
+          nowMs
+        );
+        try {
+          const updatedList: FeedbackRecordItem[] = await PreferencesManager.getInstance().addFeedbackRecord(record);
+          historySaved = true;
+          if (!this.isDisposed) {
+            this.historyRecords = updatedList;
+          }
+        } catch (_saveErr) {
+          historySaved = false;
+        }
+      }
       if (!this.isDisposed) {
-        this.historyRecords = updatedList;
-        this.contentInput = '';
+        if (delivered) {
+          this.contentInput = '';
+        }
+        const finalMsg: string = delivered && !historySaved
+          ? `${toastMsg}（本机记录保存失败）`
+          : toastMsg;
         this.getUIContext().getPromptAction().showToast({
-          message: toastMsg,
+          message: finalMsg,
           duration: 2400
         });
       }
@@ -187,6 +231,9 @@ export struct FeedbackSheet {
   }
 
   private confirmDeleteHistoryItem(item: FeedbackRecordItem): void {
+    if (this.deletingRecordId.length > 0) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '删除反馈记录',
       message: '仅删除保存在本机的这条历史记录，是否确认删除？',
@@ -198,8 +245,12 @@ export struct FeedbackSheet {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.deletingRecordId.length > 0) {
+            return;
+          }
+          this.deletingRecordId = item.id;
           PreferencesManager.getInstance().deleteFeedbackRecord(item.id).then((nextList: FeedbackRecordItem[]) => {
             if (!this.isDisposed) {
               this.historyRecords = nextList;
@@ -215,6 +266,8 @@ export struct FeedbackSheet {
                 duration: 1800
               });
             }
+          }).finally(() => {
+            this.deletingRecordId = '';
           });
         }
       }
@@ -649,7 +702,7 @@ export struct FeedbackSheet {
                       Text('删除')
                         .fontSize(12)
                         .fontWeight(FontWeight.Medium)
-                        .fontColor('#F25C69')
+                        .fontColor($r('app.color.expense_color'))
                         .padding({ left: 8, right: 8, top: 4, bottom: 4 })
                         .borderRadius(8)
                         .backgroundColor($r('app.color.bg_input'))

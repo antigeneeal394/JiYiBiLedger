@@ -35,6 +35,7 @@ export struct LedgerHomeView {
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
+  @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_OPEN_CALENDAR_TRIGGER) @Watch('onOpenCalendarTriggerChange') openCalendarTrigger: number = 0;
@@ -60,7 +61,6 @@ export struct LedgerHomeView {
   @State isCategoryBudgetsExpanded: boolean = true;
   @State recurringRules: RecurringRuleItem[] = [];
   @State isRecurringExpanded: boolean = true;
-  @State isLoading: boolean = false;
 
   @State showDetailSheet: boolean = false;
   @State selectedTransaction: TransactionItem = new TransactionItem();
@@ -79,8 +79,12 @@ export struct LedgerHomeView {
   private calendarScrollTimer: number = -1;
   private loadSeq: number = 0;
   private lastHandledCalTrigger: number = 0;
+  private isDisposed: boolean = false;
+  private deletingTxId: number = 0;
+  private pendingScrollCalendar: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     if (this.openCalendarTrigger > this.lastHandledCalTrigger) {
       this.applyOpenCalendarIntent(false);
     }
@@ -90,6 +94,7 @@ export struct LedgerHomeView {
   }
 
   aboutToDisappear(): void {
+    this.isDisposed = true;
     if (this.searchTimer >= 0) {
       clearTimeout(this.searchTimer);
       this.searchTimer = -1;
@@ -101,6 +106,27 @@ export struct LedgerHomeView {
     if (this.calendarScrollTimer >= 0) {
       clearTimeout(this.calendarScrollTimer);
       this.calendarScrollTimer = -1;
+    }
+  }
+
+  onAppLockedChange(): void {
+    if (this.isAppLocked) {
+      if (this.searchTimer >= 0) {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = -1;
+      }
+      if (this.editTransitionTimer >= 0) {
+        clearTimeout(this.editTransitionTimer);
+        this.editTransitionTimer = -1;
+      }
+      if (this.calendarScrollTimer >= 0) {
+        clearTimeout(this.calendarScrollTimer);
+        this.calendarScrollTimer = -1;
+      }
+      this.showDetailSheet = false;
+      this.showBudgetSheet = false;
+      this.showRecurringSheet = false;
+      this.showMonthPickerModal = false;
     }
   }
 
@@ -122,7 +148,7 @@ export struct LedgerHomeView {
     }
     this.calendarScrollTimer = setTimeout(() => {
       this.calendarScrollTimer = -1;
-      if (this.isCalendarMode && !this.isYearlyMode) {
+      if (!this.isDisposed && this.isCalendarMode && !this.isYearlyMode) {
         try {
           this.listScroller.scrollToIndex(1, smooth, ScrollAlign.START);
         } catch (_err) {
@@ -157,22 +183,27 @@ export struct LedgerHomeView {
     const targetDate: string = AppStorage.get<string>(AppConstants.KEY_OPEN_CALENDAR_DATE) ?? '';
     this.isYearlyMode = false;
     this.isCalendarMode = true;
+    let appliedValidDate: boolean = false;
     if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
       const segs: string[] = targetDate.split('-');
       const yr: number = Number(segs[0]);
       const mo: number = Number(segs[1]);
-      if (yr >= 2010 && yr <= 2040 && mo >= 1 && mo <= 12) {
+      const dy: number = Number(segs[2]);
+      if (yr >= 2010 && yr <= 2040 && mo >= 1 && mo <= 12 && dy >= 1 && dy <= DateUtils.getDaysInMonth(yr, mo)) {
         this.currentYear = yr;
         this.currentMonth = mo;
+        this.selectedDateKey = targetDate;
+        appliedValidDate = true;
       }
-      this.selectedDateKey = targetDate;
-    } else {
+    }
+    if (!appliedValidDate) {
       const now: Date = new Date();
       this.currentYear = now.getFullYear();
       this.currentMonth = now.getMonth() + 1;
       this.selectedDateKey = '';
     }
     this.ensureCalendarSkeleton();
+    this.pendingScrollCalendar = true;
     this.scrollToCalendarSection(false);
     if (shouldReload) {
       if (this.isActiveTab) {
@@ -206,7 +237,9 @@ export struct LedgerHomeView {
     }
     this.searchTimer = setTimeout(() => {
       this.searchTimer = -1;
-      this.reloadData();
+      if (!this.isDisposed) {
+        this.reloadData();
+      }
     }, 150);
   }
 
@@ -217,7 +250,6 @@ export struct LedgerHomeView {
     const seq: number = ++this.loadSeq;
     this.isDirty = false;
     this.hasLoadedOnce = true;
-    this.isLoading = true;
     try {
       const snapshot: MonthHomeSnapshot = this.isYearlyMode
         ? await this.repo.getYearHomeSnapshot(
@@ -235,7 +267,7 @@ export struct LedgerHomeView {
           this.selectedDateKey
         );
       const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       this.monthlyExpense = snapshot.monthlyExpense;
@@ -247,13 +279,13 @@ export struct LedgerHomeView {
       this.budgetProgress = snapshot.budgetProgress;
       this.categoryBudgets = snapshot.categoryBudgets;
       this.recurringRules = rules;
-    } catch (_err) {
-      if (seq === this.loadSeq) {
-        this.isDirty = true;
+      if (this.pendingScrollCalendar && this.isCalendarMode && !this.isYearlyMode) {
+        this.pendingScrollCalendar = false;
+        this.scrollToCalendarSection(false);
       }
-    } finally {
-      if (seq === this.loadSeq) {
-        this.isLoading = false;
+    } catch (_err) {
+      if (seq === this.loadSeq && !this.isDisposed) {
+        this.isDirty = true;
       }
     }
   }
@@ -338,6 +370,9 @@ export struct LedgerHomeView {
   }
 
   private confirmDeleteTransaction(tx: TransactionItem): void {
+    if (this.deletingTxId === tx.id) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
       message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
@@ -349,13 +384,25 @@ export struct LedgerHomeView {
       },
       secondaryButton: {
         value: '删除',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.deletingTxId === tx.id) {
+            return;
+          }
+          this.deletingTxId = tx.id;
           this.showDetailSheet = false;
           this.repo.deleteTransaction(tx.id).then(() => {
-            this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: '账单已删除', duration: 1500 });
+            }
           }).catch((err: Error) => {
-            this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账单失败', duration: 1800 });
+            }
+          }).finally(() => {
+            if (this.deletingTxId === tx.id) {
+              this.deletingTxId = 0;
+            }
           });
         }
       }
@@ -538,7 +585,9 @@ export struct LedgerHomeView {
         }
         this.editTransitionTimer = setTimeout(() => {
           this.editTransitionTimer = -1;
-          this.onRequestEditTransaction(cloned);
+          if (!this.isDisposed && !this.isAppLocked) {
+            this.onRequestEditTransaction(cloned);
+          }
         }, 180);
       },
       onDelete: (tx: TransactionItem) => {
@@ -574,22 +623,27 @@ export struct LedgerHomeView {
   @Builder
   private buildDayGroupHeader(group: DailyTransactionGroup) {
     Column() {
-      Row() {
+      Row({ space: 8 }) {
         Text(group.dateLabel)
           .fontSize(12)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .flexShrink(1)
 
         Row({ space: 10 }) {
           if (group.dayIncome > 0) {
             Text(`收 ${FormatUtils.formatCurrency(group.dayIncome, this.currencySymbol, this.hideAmount)}`)
               .fontSize(11)
               .fontColor($r('app.color.income_color'))
+              .maxLines(1)
           }
           if (group.dayExpense > 0) {
             Text(`支 ${FormatUtils.formatCurrency(group.dayExpense, this.currencySymbol, this.hideAmount)}`)
               .fontSize(11)
               .fontColor($r('app.color.text_secondary'))
+              .maxLines(1)
           }
         }
       }
@@ -608,7 +662,7 @@ export struct LedgerHomeView {
       Column() {
       // 固定顶部导航栏：方案 D 立体徽标 + 品牌标题、隐私掩码、月度/年度切换与账期宫格选择器（显式 zIndex 置顶，避免弹性回弹穿透）
       Column({ space: 8 }) {
-        Row() {
+        Row({ space: 8 }) {
           Row({ space: 8 }) {
             Stack({ alignContent: Alignment.Center }) {
               Column()
@@ -627,6 +681,9 @@ export struct LedgerHomeView {
               .fontSize(19)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .flexShrink(1)
             Row() {
               AppIcon({
                 icon: this.hideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
@@ -637,6 +694,7 @@ export struct LedgerHomeView {
             .padding({ left: 3, right: 3, top: 2, bottom: 2 })
             .onClick(() => this.toggleHideAmount())
           }
+          .layoutWeight(1)
           .alignItems(VerticalAlign.Center)
 
           Row({ space: 2 }) {
@@ -830,7 +888,7 @@ export struct LedgerHomeView {
               Column() {
                 // 上半区：月度总预算（点击打开预算配置半模态）
                 Column({ space: 8 }) {
-                  Row() {
+                  Row({ space: 8 }) {
                     Row({ space: 6 }) {
                       AppIcon({
                         icon: IconRegistry.UI_BUDGET,
@@ -841,6 +899,7 @@ export struct LedgerHomeView {
                         .fontSize(14)
                         .fontWeight(FontWeight.Bold)
                         .fontColor($r('app.color.text_primary'))
+                        .maxLines(1)
                     }
                     .alignItems(VerticalAlign.Center)
 
@@ -857,10 +916,14 @@ export struct LedgerHomeView {
                             ? $r('app.color.expense_color')
                             : (this.budgetProgress.isWarning ? $r('app.color.warning_color') : this.themePrimary)
                         )
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .flexShrink(1)
                     } else {
                       Text('未设置 · 点击配置 ›')
                         .fontSize(12)
                         .fontColor(this.themePrimary)
+                        .maxLines(1)
                     }
                   }
                   .width('100%')
@@ -1126,7 +1189,7 @@ export struct LedgerHomeView {
               Column() {
                 // 上半区：周期固定账单总览（点击打开管理/新建半模态）
                 Column({ space: 6 }) {
-                  Row() {
+                  Row({ space: 8 }) {
                     Row({ space: 6 }) {
                       AppIcon({
                         icon: IconRegistry.UI_RECURRING,
@@ -1137,6 +1200,7 @@ export struct LedgerHomeView {
                         .fontSize(14)
                         .fontWeight(FontWeight.Bold)
                         .fontColor($r('app.color.text_primary'))
+                        .maxLines(1)
                     }
                     .alignItems(VerticalAlign.Center)
 
@@ -1153,10 +1217,14 @@ export struct LedgerHomeView {
                             ? this.themePrimary
                             : $r('app.color.text_tertiary')
                         )
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .flexShrink(1)
                     } else {
                       Text('未设置 · 点击新增 ›')
                         .fontSize(12)
                         .fontColor(this.themePrimary)
+                        .maxLines(1)
                     }
                   }
                   .width('100%')
@@ -1324,15 +1392,17 @@ export struct LedgerHomeView {
                                 )
                                 .maxLines(1)
                                 .textOverflow({ overflow: TextOverflow.Ellipsis })
-                                .constraintSize({ maxWidth: '64%' })
+                                .flexShrink(1)
                               Text(getFrequencyLabel(rule.frequency, rule.dayOfPeriod))
                                 .fontSize(10)
                                 .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
                                 .padding({ left: 6, right: 6, top: 1, bottom: 1 })
                                 .borderRadius(6)
                                 .backgroundColor(rule.enabled ? this.themePrimarySoft : $r('app.color.bg_card'))
+                                .maxLines(1)
                             }
                             .layoutWeight(1)
+                            .width('100%')
                             .alignItems(VerticalAlign.Center)
 
                             Text(
@@ -1751,8 +1821,10 @@ export struct LedgerHomeView {
       dragBar: true,
       backgroundColor: $r('app.color.bg_card'),
       onDisappear: () => {
-        this.recurringInitialCreate = false;
-        this.recurringInitialEditId = 0;
+        if (!this.showRecurringSheet) {
+          this.recurringInitialCreate = false;
+          this.recurringInitialEditId = 0;
+        }
       }
     })
   }

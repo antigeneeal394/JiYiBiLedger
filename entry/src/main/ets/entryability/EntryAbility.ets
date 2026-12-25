@@ -4,6 +4,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import { AppearanceMode, ThemeManager, ThemePaletteId } from '../common/theme/ThemeManager';
 import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
+import { AppUpdateHelper } from '../common/utils/AppUpdateHelper';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
 import { AppBootstrapHelper } from '../data/AppBootstrapHelper';
@@ -27,6 +28,7 @@ const APP_LOCK_GRACE_MS: number = 10000; // 10 秒后台宽限期，避免切回
  */
 export default class EntryAbility extends UIAbility {
   private lastBackgroundAt: number = 0;
+  private isWindowStageDestroyed: boolean = false;
   private mainWindow: window.Window | null = null;
   private avoidAreaListener: ((data: window.AvoidAreaOptions) => void) | null = null;
 
@@ -46,6 +48,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCK_ENABLED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+    AppStorage.setOrCreate<number>(AppConstants.KEY_SUPPRESS_NEXT_LOCK_UNTIL, 0);
     AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER, 0);
     AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TYPE, 0);
     AppStorage.setOrCreate<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY, '');
@@ -68,10 +71,11 @@ export default class EntryAbility extends UIAbility {
   public onConfigurationUpdate(newConfig: Configuration): void {
     if (newConfig.colorMode !== undefined &&
       newConfig.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
+      const isDark: boolean = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+      const prevSystemDark: boolean | undefined = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK);
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SYSTEM_IS_DARK, isDark);
       const currentMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
       if (currentMode === AppearanceMode.SYSTEM) {
-        const isDark: boolean = newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-        const prevSystemDark: boolean | undefined = AppStorage.get<boolean>(AppConstants.KEY_SYSTEM_IS_DARK);
         const prevEffectiveDark: boolean | undefined = AppStorage.get<boolean>(AppConstants.KEY_THEME_IS_DARK);
         if (prevSystemDark === isDark && prevEffectiveDark === isDark) {
           return;
@@ -90,6 +94,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   public onDestroy(): void {
+    this.isWindowStageDestroyed = true;
     LedgerRepository.getInstance().setOnDataChangedHook(null);
     if (RdbHelper.getInstance().isReady()) {
       RdbHelper.getInstance().checkpointSafely(true).catch(() => {});
@@ -100,12 +105,16 @@ export default class EntryAbility extends UIAbility {
 
   public onWindowStageCreate(windowStage: window.WindowStage): void {
     Logger.info('EntryAbility', 'onWindowStageCreate');
+    this.isWindowStageDestroyed = false;
 
     this.initStorageAsync();
 
     windowStage.getMainWindow((err: BusinessError, mainWindow: window.Window) => {
       if (err.code) {
         Logger.error('EntryAbility', `getMainWindow failed: code=${err.code}, msg=${err.message}`);
+        return;
+      }
+      if (this.isWindowStageDestroyed) {
         return;
       }
       this.configureImmersiveWindow(mainWindow);
@@ -121,6 +130,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   public onWindowStageDestroy(): void {
+    this.isWindowStageDestroyed = true;
     if (this.mainWindow !== null && this.avoidAreaListener !== null) {
       try {
         this.mainWindow.off('avoidAreaChange', this.avoidAreaListener);
@@ -136,9 +146,7 @@ export default class EntryAbility extends UIAbility {
 
   public onForeground(): void {
     Logger.info('EntryAbility', 'onForeground');
-    const currentMode: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
-    if (currentMode === AppearanceMode.SYSTEM &&
-      this.context.config !== undefined &&
+    if (this.context.config !== undefined &&
       this.context.config.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
       const liveSystemDark: boolean =
         this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
@@ -150,23 +158,27 @@ export default class EntryAbility extends UIAbility {
 
     const privacyAgreed: boolean = AppStorage.get<boolean>(AppConstants.KEY_PRIVACY_AGREED) ?? false;
     if (!privacyAgreed) {
+      this.lastBackgroundAt = 0;
       return;
     }
 
-    const suppress: boolean = AppStorage.get<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK) ?? false;
-    if (suppress) {
-      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
-    } else {
+    const nowMs: number = Date.now();
+    const suppressActive: boolean = AppUpdateHelper.consumeSuppressNextLock(nowMs);
+
+    const bgAt: number = this.lastBackgroundAt;
+    this.lastBackgroundAt = 0;
+    if (!suppressActive) {
       const lockEnabled: boolean = AppStorage.get<boolean>(AppConstants.KEY_APP_LOCK_ENABLED) ?? false;
-      const elapsed: number = this.lastBackgroundAt > 0 ? Date.now() - this.lastBackgroundAt : 0;
-      if (lockEnabled && elapsed >= APP_LOCK_GRACE_MS) {
+      const elapsed: number = bgAt > 0 ? nowMs - bgAt : 0;
+      // 超过宽限期或检测到系统时钟回拨（elapsed < 0）均重新锁定以防绕过
+      if (lockEnabled && (elapsed >= APP_LOCK_GRACE_MS || elapsed < 0)) {
         AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, true);
       }
     }
 
     if (RdbHelper.getInstance().isReady()) {
       LedgerRepository.getInstance()
-        .processDueRecurringRules(Date.now())
+        .processDueRecurringRules(nowMs)
         .then(() => FormSyncManager.syncAllWidgets())
         .catch((err: Error) => {
           Logger.warn('EntryAbility', `Foreground recurring sync skipped: ${err.message}`);
@@ -203,6 +215,10 @@ export default class EntryAbility extends UIAbility {
         AppStorage.setOrCreate<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY, pCat);
         const current: number = AppStorage.get<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER, current + 1);
+      } else if (payload.targetAction === 'home') {
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
+        const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
+        AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
       } else if (payload.targetAction === 'open_tab' && typeof payload.tabIndex === 'number') {
         const safeTab: number = Math.max(0, Math.min(3, Math.floor(payload.tabIndex)));
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, safeTab);
@@ -245,6 +261,9 @@ export default class EntryAbility extends UIAbility {
   private configureImmersiveWindow(mainWindow: window.Window): void {
     this.mainWindow = mainWindow;
     mainWindow.setWindowLayoutFullScreen(true).then(() => {
+      if (this.isWindowStageDestroyed || this.mainWindow !== mainWindow) {
+        return;
+      }
       try {
         const topAvoid: window.AvoidArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
         const bottomAvoid: window.AvoidArea =

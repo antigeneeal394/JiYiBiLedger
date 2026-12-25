@@ -213,27 +213,56 @@ export class FeedbackHelper {
   public static buildIssueTitle(categoryLabel: string, content: string): string {
     const cleanCategory: string = categoryLabel.trim().length > 0 ? categoryLabel.trim() : '问题反馈';
     const firstLine: string = content.trim().split(/\r?\n/)[0].trim();
-    const snippet: string = firstLine.length > 36 ? `${firstLine.slice(0, 36)}...` : firstLine;
+    const chars: string[] = Array.from(firstLine);
+    const snippet: string = chars.length > 36 ? `${chars.slice(0, 36).join('')}...` : firstLine;
     return `[${cleanCategory}] ${snippet.length > 0 ? snippet : '用户体验反馈'}`;
   }
 
-  private static trimBodyForUrl(fullReport: string): string {
-    if (fullReport.length <= MAX_URL_BODY_LENGTH) {
-      return fullReport;
+  private static sliceCodePoints(text: string, maxCodePoints: number): string {
+    const chars: string[] = Array.from(text);
+    if (chars.length <= maxCodePoints) {
+      return text;
     }
-    return `${fullReport.slice(0, MAX_URL_BODY_LENGTH)}\n\n...(报告较长，完整内容已自动复制到剪贴板，可直接粘贴补充)`;
+    return chars.slice(0, maxCodePoints).join('');
+  }
+
+  private static trimBodyForEncodedUrl(prefix: string, fullReport: string, maxUrlLength: number): string {
+    const suffix: string = '\n\n...(报告较长，完整内容已自动复制到剪贴板，可直接粘贴补充)';
+    const fullUrl: string = `${prefix}${encodeURIComponent(fullReport)}`;
+    if (fullUrl.length <= maxUrlLength && fullReport.length <= MAX_URL_BODY_LENGTH) {
+      return fullUrl;
+    }
+    const chars: string[] = Array.from(fullReport);
+    let low: number = 0;
+    let high: number = Math.min(chars.length, MAX_URL_BODY_LENGTH);
+    let bestEncoded: string = encodeURIComponent(suffix.trim());
+    while (low <= high) {
+      const mid: number = Math.floor((low + high) / 2);
+      const candidateBody: string = `${chars.slice(0, mid).join('')}${suffix}`;
+      const candidateUrl: string = `${prefix}${encodeURIComponent(candidateBody)}`;
+      if (candidateUrl.length <= maxUrlLength) {
+        bestEncoded = encodeURIComponent(candidateBody);
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return `${prefix}${bestEncoded}`;
   }
 
   public static buildGitHubIssueUrl(categoryLabel: string, content: string, fullReport: string): string {
-    const title: string = FeedbackHelper.buildIssueTitle(categoryLabel, content);
-    const safeBody: string = FeedbackHelper.trimBodyForUrl(fullReport);
-    return `${AppConstants.FEEDBACK_ISSUES_URL}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(safeBody)}`;
+    const title: string = FeedbackHelper.sliceCodePoints(FeedbackHelper.buildIssueTitle(categoryLabel, content), 80);
+    const prefix: string = `${AppConstants.FEEDBACK_ISSUES_URL}?title=${encodeURIComponent(title)}&body=`;
+    return FeedbackHelper.trimBodyForEncodedUrl(prefix, fullReport, 4000);
   }
 
   public static buildMailtoUrl(categoryLabel: string, content: string, fullReport: string): string {
-    const subject: string = `${AppConstants.APP_NAME} ${FeedbackHelper.buildIssueTitle(categoryLabel, content)}`;
-    const safeBody: string = FeedbackHelper.trimBodyForUrl(fullReport);
-    return `mailto:${AppConstants.FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(safeBody)}`;
+    const subject: string = FeedbackHelper.sliceCodePoints(
+      `${AppConstants.APP_NAME} ${FeedbackHelper.buildIssueTitle(categoryLabel, content)}`,
+      80
+    );
+    const prefix: string = `mailto:${AppConstants.FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=`;
+    return FeedbackHelper.trimBodyForEncodedUrl(prefix, fullReport, 1800);
   }
 
   public static createRecord(

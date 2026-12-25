@@ -43,7 +43,7 @@ struct LedgerWidgetCard {
   build() {
     Column({ space: 6 }) {
       // 顶部栏：方案 D 立体徽标 + 标题 + 快捷记一笔按钮
-      Row() {
+      Row({ space: 6 }) {
         Row({ space: 5 }) {
           Image($r('app.media.brand_mascot'))
             .width(18)
@@ -54,7 +54,10 @@ struct LedgerWidgetCard {
             .fontWeight(FontWeight.Medium)
             .fontColor('#F0FFFFFF')
             .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
         }
+        .layoutWeight(1)
         .alignItems(VerticalAlign.Center)
 
         Button(this.isWide ? '+ 记一笔' : '+ 记')
@@ -75,7 +78,7 @@ struct LedgerWidgetCard {
 
       // 主金额区
       if (this.isWide) {
-        Row() {
+        Row({ space: 8 }) {
           Column({ space: 2 }) {
             Text(this.monthExpenseText)
               .fontSize(24)
@@ -87,6 +90,7 @@ struct LedgerWidgetCard {
               .fontSize(11)
               .fontColor('#D9FFFFFF')
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
@@ -97,12 +101,15 @@ struct LedgerWidgetCard {
               .fontWeight(FontWeight.Medium)
               .fontColor(this.isOverBudget ? '#FFE0E3' : '#FFFFFF')
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
             if (this.updatedTime.length > 0) {
               Text(`更新 ${this.updatedTime}`)
                 .fontSize(10)
                 .fontColor('#B8FFFFFF')
+                .maxLines(1)
             }
           }
+          .constraintSize({ maxWidth: '48%' })
           .alignItems(HorizontalAlign.End)
         }
         .width('100%')

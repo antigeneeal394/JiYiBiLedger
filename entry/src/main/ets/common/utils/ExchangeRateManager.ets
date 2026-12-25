@@ -60,12 +60,13 @@ export class ExchangeRateManager {
   }
 
   public static getDisplayText(symbol: string): string {
+    const trimmed: string = symbol.trim();
     for (let i: number = 0; i < CURRENCY_OPTIONS.length; i++) {
-      if (CURRENCY_OPTIONS[i].symbol === symbol) {
+      if (CURRENCY_OPTIONS[i].symbol === trimmed) {
         return `${CURRENCY_OPTIONS[i].symbol} ${CURRENCY_OPTIONS[i].name}`;
       }
     }
-    return symbol;
+    return trimmed;
   }
 
   public static getEditableForeignCurrencies(): CurrencyOptionMeta[] {
@@ -176,11 +177,22 @@ export class ExchangeRateManager {
   }
 
   /**
+   * 返回用于编辑输入框的高精度牌价文本（保留最多 6 位有效小数，去除多余尾零）
+   */
+  public static formatEditScaledRate(option: CurrencyOptionMeta, customRates?: Map<string, number>): string {
+    const scaled: number = ExchangeRateManager.getScaledRateToCny(option, customRates);
+    if (!Number.isFinite(scaled) || scaled <= 0) {
+      return '';
+    }
+    return scaled.toFixed(6).replace(/\.?0+$/, '');
+  }
+
+  /**
    * 将用户输入的价格文本（按 option.unitScale 计价）换算为 1 单位外币对 CNY 的汇率；非法输入返回 0
    */
   public static parseScaledInputToUnitRate(option: CurrencyOptionMeta, rawInput: string): number {
     const cleaned: string = rawInput.trim().replace(/,/g, '');
-    if (cleaned.length === 0) {
+    if (cleaned.length === 0 || !/^\d+(?:\.\d+)?$/.test(cleaned)) {
       return 0;
     }
     const val: number = Number(cleaned);
@@ -224,7 +236,12 @@ export class ExchangeRateManager {
     if (!Number.isFinite(amount) || amount === 0) {
       return 0;
     }
-    const rate: number = ExchangeRateManager.getCrossRate(fromCode, toCode, customRates);
+    const fromUpper: string = fromCode.trim().toUpperCase();
+    const toUpper: string = toCode.trim().toUpperCase();
+    if (!ExchangeRateManager.hasCurrencyCode(fromUpper) || !ExchangeRateManager.hasCurrencyCode(toUpper)) {
+      return 0;
+    }
+    const rate: number = ExchangeRateManager.getCrossRate(fromUpper, toUpper, customRates);
     return FormatUtils.roundCurrency(amount * rate);
   }
 
@@ -267,6 +284,16 @@ export class ExchangeRateManager {
   }
 
   /**
+   * 剥离备注末尾已有的「原币 ...」自动标记，避免编辑外币金额时重复拼接
+   */
+  public static stripForeignAmountTag(existingNote: string): string {
+    return existingNote
+      .replace(/\s*·\s*原币\s+[^\s·]+$/g, '')
+      .replace(/^原币\s+[^\s·]+$/g, '')
+      .trim();
+  }
+
+  /**
    * 生成外币入账自动备注后缀，保留原始外币消费金额
    */
   public static appendForeignAmountToNote(
@@ -275,15 +302,15 @@ export class ExchangeRateManager {
     fromOption: CurrencyOptionMeta
   ): string {
     const rounded: number = FormatUtils.roundCurrency(foreignAmount);
+    const cleanedBase: string = ExchangeRateManager.stripForeignAmountTag(existingNote);
+    if (!Number.isFinite(rounded) || rounded <= 0) {
+      return cleanedBase;
+    }
     const amountText: string = Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(2);
     const tag: string = `原币 ${fromOption.symbol}${amountText}`;
-    const trimmed: string = existingNote.trim();
-    if (trimmed.length === 0) {
+    if (cleanedBase.length === 0) {
       return tag;
     }
-    if (trimmed.indexOf(tag) >= 0) {
-      return trimmed;
-    }
-    return `${trimmed} · ${tag}`;
+    return `${cleanedBase} · ${tag}`;
   }
 }

@@ -37,7 +37,11 @@ export struct CloudBackupGuideModal {
         .height('100%')
         .backgroundColor('#73000000')
         .hitTestBehavior(HitTestMode.Block)
-        .onClick(() => this.onCancel())
+        .onClick(() => {
+          if (!this.isBusy) {
+            this.onCancel();
+          }
+        })
 
       // 居中云备份与同步卡片
       Column() {
@@ -69,7 +73,12 @@ export struct CloudBackupGuideModal {
                   tintColor: $r('app.color.text_tertiary')
                 })
               }
-              .onClick(() => this.onCancel())
+              .opacity(this.isBusy ? 0.45 : 1)
+              .onClick(() => {
+                if (!this.isBusy) {
+                  this.onCancel();
+                }
+              })
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
@@ -219,7 +228,7 @@ export struct CloudBackupGuideModal {
                 Text('多设备互通')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
-                  .fontColor('#3B9EFF')
+                  .fontColor($r('app.color.transfer_color'))
                   .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                   .borderRadius(7)
                   .backgroundColor($r('app.color.bg_card'))

@@ -43,6 +43,7 @@ export struct ProfileView {
   @Prop @Watch('onActiveTabChange') isActiveTab: boolean = false;
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataVersionChange') dataVersion: number = 0;
+  @StorageProp(AppConstants.KEY_APP_LOCKED) @Watch('onAppLockedChange') isAppLocked: boolean = false;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_LAST_BACKUP_AT) lastBackupAt: number = 0;
@@ -81,8 +82,10 @@ export struct ProfileView {
   private loadSeq: number = 0;
   private lockRevertTimer: number = -1;
   private clearConfirmTimer: number = -1;
+  private isDisposed: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     this.lockSwitchOn = this.appLockEnabled;
     if (this.isActiveTab) {
       this.reloadOverview();
@@ -90,6 +93,7 @@ export struct ProfileView {
   }
 
   aboutToDisappear(): void {
+    this.isDisposed = true;
     if (this.lockRevertTimer >= 0) {
       clearTimeout(this.lockRevertTimer);
       this.lockRevertTimer = -1;
@@ -100,19 +104,35 @@ export struct ProfileView {
     }
   }
 
-  onActiveTabChange(): void {
-    if (!this.isActiveTab && this.clearConfirmTimer >= 0) {
+  private closeAllOverlays(): void {
+    if (this.clearConfirmTimer >= 0) {
       clearTimeout(this.clearConfirmTimer);
       this.clearConfirmTimer = -1;
     }
-    if (!this.isActiveTab && this.showCurrencyModal) {
-      this.showCurrencyModal = false;
+    this.showBudgetSheet = false;
+    this.showCategorySheet = false;
+    this.showRecurringSheet = false;
+    this.showThemeSheet = false;
+    this.showPrivacySheet = false;
+    this.showFeedbackSheet = false;
+    this.showCurrencyModal = false;
+    this.showUpdateModal = false;
+    this.showCloudBackupModal = false;
+  }
+
+  onAppLockedChange(): void {
+    if (this.isAppLocked) {
+      if (this.lockRevertTimer >= 0) {
+        clearTimeout(this.lockRevertTimer);
+        this.lockRevertTimer = -1;
+      }
+      this.closeAllOverlays();
     }
-    if (!this.isActiveTab && this.showUpdateModal) {
-      this.showUpdateModal = false;
-    }
-    if (!this.isActiveTab && this.showCloudBackupModal) {
-      this.showCloudBackupModal = false;
+  }
+
+  onActiveTabChange(): void {
+    if (!this.isActiveTab) {
+      this.closeAllOverlays();
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadOverview();
@@ -139,7 +159,7 @@ export struct ProfileView {
     try {
       const nextOverview: LedgerOverview = await this.repo.getLedgerOverview();
       const rules: RecurringRuleItem[] = await this.repo.getRecurringRules();
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       this.isDirty = false;
@@ -147,7 +167,7 @@ export struct ProfileView {
       this.overview = nextOverview;
       this.recurringCount = rules.length;
     } catch (_err) {
-      if (seq === this.loadSeq) {
+      if (seq === this.loadSeq && !this.isDisposed) {
         this.isDirty = true;
       }
     }
@@ -155,20 +175,27 @@ export struct ProfileView {
 
   private selectCurrencyOption(option: CurrencyOptionMeta): void {
     this.showCurrencyModal = false;
-    if (option.symbol === this.currencySymbol) {
+    if (this.isBusy || option.symbol === this.currencySymbol) {
       return;
     }
+    this.isBusy = true;
     PreferencesManager.getInstance().setCurrencySymbol(option.symbol).then(() => {
       FormSyncManager.syncAllWidgets();
-      this.getUIContext().getPromptAction().showToast({
-        message: `默认货币已切换为 ${option.name}（${option.symbol}）`,
-        duration: 1500
-      });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: `默认货币已切换为 ${option.name}（${option.symbol}）`,
+          duration: 1500
+        });
+      }
     }).catch((err: Error) => {
-      this.getUIContext().getPromptAction().showToast({
-        message: err.message || '切换货币符号失败',
-        duration: 1800
-      });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: err.message || '切换货币符号失败',
+          duration: 1800
+        });
+      }
+    }).finally(() => {
+      this.isBusy = false;
     });
   }
 
@@ -178,7 +205,9 @@ export struct ProfileView {
     }
     this.lockRevertTimer = setTimeout(() => {
       this.lockRevertTimer = -1;
-      this.lockSwitchOn = this.appLockEnabled;
+      if (!this.isDisposed && !this.isTogglingLock) {
+        this.lockSwitchOn = this.appLockEnabled;
+      }
     }, 50);
   }
 
@@ -186,15 +215,21 @@ export struct ProfileView {
     if (this.isTogglingLock || targetOn === this.appLockEnabled) {
       return;
     }
+    if (this.lockRevertTimer >= 0) {
+      clearTimeout(this.lockRevertTimer);
+      this.lockRevertTimer = -1;
+    }
     this.isTogglingLock = true;
     this.lockSwitchOn = targetOn;
     try {
       if (!BiometricAuthHelper.isDeviceAuthSupported()) {
         this.scheduleLockSwitchRevert();
-        this.getUIContext().getPromptAction().showToast({
-          message: '请先在系统设置中录入指纹、人脸或锁屏密码',
-          duration: 2200
-        });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({
+            message: '请先在系统设置中录入指纹、人脸或锁屏密码',
+            duration: 2200
+          });
+        }
         return;
       }
 
@@ -202,24 +237,30 @@ export struct ProfileView {
       const verified: boolean = await BiometricAuthHelper.authenticate(reason);
       if (verified) {
         await PreferencesManager.getInstance().setAppLockEnabled(targetOn);
-        this.lockSwitchOn = targetOn;
-        this.getUIContext().getPromptAction().showToast({
-          message: targetOn ? '隐私应用锁已开启' : '隐私应用锁已关闭',
-          duration: 1800
-        });
+        if (!this.isDisposed) {
+          this.lockSwitchOn = targetOn;
+          this.getUIContext().getPromptAction().showToast({
+            message: targetOn ? '隐私应用锁已开启' : '隐私应用锁已关闭',
+            duration: 1800
+          });
+        }
       } else {
         this.scheduleLockSwitchRevert();
-        this.getUIContext().getPromptAction().showToast({
-          message: '身份验证未通过，设置未更改',
-          duration: 1800
-        });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({
+            message: '身份验证未通过，设置未更改',
+            duration: 1800
+          });
+        }
       }
     } catch (_err) {
       this.scheduleLockSwitchRevert();
-      this.getUIContext().getPromptAction().showToast({
-        message: '身份验证异常，设置未更改',
-        duration: 1800
-      });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '身份验证异常，设置未更改',
+          duration: 1800
+        });
+      }
     } finally {
       this.isTogglingLock = false;
     }
@@ -233,24 +274,33 @@ export struct ProfileView {
       this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
       return;
     }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: '上下文不可用，请重试', duration: 1800 });
+      return;
+    }
     this.isBusy = true;
     try {
       const overview: LedgerOverview = await this.repo.getLedgerOverview();
       if (overview.totalRecordCount === 0) {
-        this.getUIContext().getPromptAction().showToast({ message: '暂无账单可导出，先记一笔吧', duration: 1800 });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({ message: '暂无账单可导出，先记一笔吧', duration: 1800 });
+        }
         return;
       }
       const csvContent: string = await this.repo.buildExportCsv();
-      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const dateStr: string = DateUtils.formatDateKey(Date.now()).replace(/-/g, '');
       const fileName: string = `记一笔账_${dateStr}.csv`;
       const saved: boolean = await CsvFileExporter.saveCsvFile(context, fileName, csvContent);
-      if (saved) {
+      if (saved && !this.isDisposed) {
         this.getUIContext().getPromptAction().showToast({ message: `已导出 ${fileName}`, duration: 2000 });
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '导出失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+      }
     } finally {
       this.isBusy = false;
     }
@@ -278,10 +328,15 @@ export struct ProfileView {
       this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
       return;
     }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: '上下文不可用，请重试', duration: 1800 });
+      return;
+    }
     this.isBusy = true;
     try {
       const jsonContent: string = await this.repo.exportBackupJson();
-      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const dateStr: string = DateUtils.formatDateKey(Date.now()).replace(/-/g, '');
       const fileName: string = customFileName !== undefined && customFileName.length > 0
         ? customFileName
@@ -289,11 +344,15 @@ export struct ProfileView {
       const saved: boolean = await BackupFileService.saveJsonBackup(context, fileName, jsonContent);
       if (saved) {
         await PreferencesManager.getInstance().setLastBackupAt(Date.now());
-        this.getUIContext().getPromptAction().showToast({ message: `已保存备份 ${fileName}`, duration: 2000 });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({ message: `已保存备份 ${fileName}`, duration: 2000 });
+        }
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '导出备份失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2000 });
+      }
     } finally {
       this.isBusy = false;
     }
@@ -307,11 +366,16 @@ export struct ProfileView {
       this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
       return;
     }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: '上下文不可用，请重试', duration: 1800 });
+      return;
+    }
     this.isBusy = true;
     try {
-      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const content: string | null = await BackupFileService.pickAndReadJsonBackup(context);
-      if (content === null) {
+      if (content === null || this.isDisposed || this.isAppLocked) {
         return;
       }
       const preview: BackupSnapshot = BackupUtils.parseBackup(content);
@@ -336,16 +400,20 @@ export struct ProfileView {
               .catch(() => false)
               .then(() => this.repo.restoreFromBackupJson(content))
               .then((txCount: number) => {
-                this.getUIContext().getPromptAction().showToast({
-                  message: `备份恢复成功（共 ${txCount} 笔账单）`,
-                  duration: 2200
-                });
+                if (!this.isDisposed) {
+                  this.getUIContext().getPromptAction().showToast({
+                    message: `备份恢复成功（共 ${txCount} 笔账单）`,
+                    duration: 2200
+                  });
+                }
               })
               .catch((err: Error) => {
-                this.getUIContext().getPromptAction().showToast({
-                  message: err.message || '恢复失败',
-                  duration: 2200
-                });
+                if (!this.isDisposed) {
+                  this.getUIContext().getPromptAction().showToast({
+                    message: err.message || '恢复失败',
+                    duration: 2200
+                  });
+                }
               })
               .finally(() => {
                 this.isBusy = false;
@@ -355,7 +423,9 @@ export struct ProfileView {
       });
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '读取备份文件失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+      }
     } finally {
       this.isBusy = false;
     }
@@ -369,16 +439,23 @@ export struct ProfileView {
       this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
       return;
     }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: '上下文不可用，请重试', duration: 1800 });
+      return;
+    }
     this.isBusy = true;
     try {
-      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const content: string | null = UpgradeSafetyHelper.readLocalSafetyBackup(context);
       if (content === null) {
         const created: boolean = await UpgradeSafetyHelper.createLocalSafetyBackupNow(context);
-        this.getUIContext().getPromptAction().showToast({
-          message: created ? '已立即生成本机升级安全快照' : '暂无可快照数据，记账或升级时将自动保护',
-          duration: 2200
-        });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({
+            message: created ? '已立即生成本机升级安全快照' : '暂无可快照数据，记账或升级时将自动保护',
+            duration: 2200
+          });
+        }
         return;
       }
       const preview: BackupSnapshot = BackupUtils.parseBackup(content);
@@ -402,15 +479,19 @@ export struct ProfileView {
             }
             this.isBusy = true;
             UpgradeSafetyHelper.createLocalSafetyBackupNow(context).then((ok: boolean) => {
-              this.getUIContext().getPromptAction().showToast({
-                message: ok ? '已刷新最新本机安全快照' : '刷新安全快照失败',
-                duration: 2000
-              });
+              if (!this.isDisposed) {
+                this.getUIContext().getPromptAction().showToast({
+                  message: ok ? '已刷新最新本机安全快照' : '刷新安全快照失败',
+                  duration: 2000
+                });
+              }
             }).catch(() => {
-              this.getUIContext().getPromptAction().showToast({
-                message: '刷新安全快照失败',
-                duration: 2000
-              });
+              if (!this.isDisposed) {
+                this.getUIContext().getPromptAction().showToast({
+                  message: '刷新安全快照失败',
+                  duration: 2000
+                });
+              }
             }).finally(() => {
               this.isBusy = false;
             });
@@ -425,15 +506,19 @@ export struct ProfileView {
             }
             this.isBusy = true;
             this.repo.restoreFromBackupJson(content).then((txCount: number) => {
-              this.getUIContext().getPromptAction().showToast({
-                message: `已从升级安全快照恢复（共 ${txCount} 笔账单）`,
-                duration: 2200
-              });
+              if (!this.isDisposed) {
+                this.getUIContext().getPromptAction().showToast({
+                  message: `已从升级安全快照恢复（共 ${txCount} 笔账单）`,
+                  duration: 2200
+                });
+              }
             }).catch((err: Error) => {
-              this.getUIContext().getPromptAction().showToast({
-                message: err.message || '从安全快照恢复失败',
-                duration: 2200
-              });
+              if (!this.isDisposed) {
+                this.getUIContext().getPromptAction().showToast({
+                  message: err.message || '从安全快照恢复失败',
+                  duration: 2200
+                });
+              }
             }).finally(() => {
               this.isBusy = false;
             });
@@ -442,7 +527,9 @@ export struct ProfileView {
       });
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '读取安全快照失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2200 });
+      }
     } finally {
       this.isBusy = false;
     }
@@ -456,32 +543,48 @@ export struct ProfileView {
       this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
       return;
     }
+    const context: common.UIAbilityContext | undefined =
+      this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
+    if (context === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: '上下文不可用，请重试', duration: 1800 });
+      return;
+    }
     this.isBusy = true;
     try {
-      const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const csvText: string | null = await BackupFileService.pickAndReadCsvStatement(context);
       if (csvText === null) {
         return;
       }
       const res: CsvImportResult = await this.repo.importFromCsvText(csvText);
-      this.getUIContext().getPromptAction().showToast({
-        message:
-          `[${res.detectedSource}] 导入 ${res.importedCount} 笔` +
-          (res.skippedDuplicateCount > 0 ? `，跳过重复 ${res.skippedDuplicateCount} 笔` : ''),
-        duration: 2600
-      });
+      if (!this.isDisposed) {
+        const dupHint: string = res.skippedDuplicateCount > 0 ? `，跳过重复 ${res.skippedDuplicateCount} 笔` : '';
+        const invHint: string = res.skippedInvalidCount > 0 ? `，忽略异常 ${res.skippedInvalidCount} 行` : '';
+        this.getUIContext().getPromptAction().showToast({
+          message: `[${res.detectedSource}] 导入 ${res.importedCount} 笔${dupHint}${invHint}`,
+          duration: 2600
+        });
+      }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '导入 CSV 失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2400 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 2400 });
+      }
     } finally {
       this.isBusy = false;
     }
   }
 
   private confirmClearAllBills(): void {
+    if (this.isBusy) {
+      return;
+    }
+    if (!RdbHelper.getInstance().isReady()) {
+      this.getUIContext().getPromptAction().showToast({ message: '数据库正在初始化，请稍候', duration: 1500 });
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '清空全部账单',
-      message: '将删除所有历史收支与转账记录，并自动回滚各账户余额。账户、分类与周期规则会保留。确认继续？',
+      message: '将删除所有历史收支与转账记录、自动回滚各账户余额，并同步清除本机升级安全快照。账户、分类与周期规则会保留。确认继续？',
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: {
@@ -490,7 +593,7 @@ export struct ProfileView {
       },
       secondaryButton: {
         value: '继续清空',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
           this.scheduleFinalClearAllBillsDialog();
         }
@@ -504,7 +607,7 @@ export struct ProfileView {
     }
     this.clearConfirmTimer = setTimeout(() => {
       this.clearConfirmTimer = -1;
-      if (this.isActiveTab) {
+      if (!this.isDisposed && !this.isAppLocked && this.isActiveTab) {
         this.showFinalClearAllBillsDialog();
       }
     }, 120);
@@ -517,7 +620,7 @@ export struct ProfileView {
     this.getUIContext().showAlertDialog({
       title: '再次确认：永久清空全部账单',
       message:
-        `【重要提示】清空后所有历史账单${countHint}将被永久删除，且无法撤销恢复！\n\n` +
+        `【重要提示】清空后所有历史账单${countHint}及本机升级安全快照将被永久删除，且无法撤销恢复！\n\n` +
         `建议先通过「导出账本备份 (JSON)」或「导出账单为 CSV」留存备份后再清空。确定要彻底清空吗？`,
       autoCancel: false,
       alignment: DialogAlignment.Center,
@@ -527,7 +630,7 @@ export struct ProfileView {
       },
       secondaryButton: {
         value: '确认永久清空',
-        fontColor: '#F25C69',
+        fontColor: $r('app.color.expense_color'),
         action: () => {
           this.executeClearAllBills();
         }
@@ -536,16 +639,30 @@ export struct ProfileView {
   }
 
   private executeClearAllBills(): void {
+    if (this.isBusy || !RdbHelper.getInstance().isReady()) {
+      return;
+    }
+    const hostContext: common.Context | undefined = this.getUIContext().getHostContext();
+    this.isBusy = true;
     this.repo.clearAllTransactions().then(() => {
-      this.getUIContext().getPromptAction().showToast({
-        message: '全部账单已永久清空，各账户余额已回滚',
-        duration: 2000
-      });
+      if (hostContext !== undefined) {
+        UpgradeSafetyHelper.deleteLocalSafetyBackup(hostContext).catch(() => false);
+      }
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: '全部账单已永久清空，各账户余额已回滚',
+          duration: 2000
+        });
+      }
     }).catch((err: Error) => {
-      this.getUIContext().getPromptAction().showToast({
-        message: err.message || '清空账单失败',
-        duration: 1800
-      });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({
+          message: err.message || '清空账单失败',
+          duration: 1800
+        });
+      }
+    }).finally(() => {
+      this.isBusy = false;
     });
   }
 
@@ -900,6 +1017,9 @@ export struct ProfileView {
               Toggle({ type: ToggleType.Switch, isOn: this.hideAmount })
                 .selectedColor(this.themePrimary)
                 .onChange((isOn: boolean) => {
+                  if (isOn === this.hideAmount) {
+                    return;
+                  }
                   PreferencesManager.getInstance().setHideAmount(isOn).then(() => {
                     FormSyncManager.syncAllWidgets();
                   }).catch(() => {});

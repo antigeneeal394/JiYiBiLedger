@@ -22,6 +22,7 @@ export struct DonutChartCanvas {
   private animTimer: number = -1;
 
   aboutToDisappear(): void {
+    this.isCanvasReady = false;
     this.clearTimers();
   }
 
@@ -46,22 +47,33 @@ export struct DonutChartCanvas {
     }
     this.coalesceTimer = setTimeout(() => {
       this.coalesceTimer = -1;
-      this.startSweepAnimation();
+      if (this.isCanvasReady) {
+        this.startSweepAnimation();
+      }
     }, 16);
   }
 
   private startSweepAnimation(): void {
+    if (this.coalesceTimer >= 0) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = -1;
+    }
     if (this.animTimer >= 0) {
       clearInterval(this.animTimer);
       this.animTimer = -1;
     }
-    if (this.items.length === 0 || this.totalAmount <= 0) {
+    if (!Number.isFinite(this.totalAmount) || this.items.length === 0 || this.totalAmount <= 0) {
       this.drawDonut(1);
       return;
     }
     const startTime: number = Date.now();
     this.drawDonut(0.08);
     this.animTimer = setInterval(() => {
+      if (!this.isCanvasReady) {
+        clearInterval(this.animTimer);
+        this.animTimer = -1;
+        return;
+      }
       const elapsed: number = Date.now() - startTime;
       const linear: number = Math.min(1, elapsed / ANIM_DURATION_MS);
       const eased: number = 1 - Math.pow(1 - linear, 3);
@@ -87,7 +99,7 @@ export struct DonutChartCanvas {
     const radius: number = Math.min(w, h) * 0.39;
     const lineWidth: number = Math.max(14, radius * 0.34);
 
-    if (this.items.length === 0 || this.totalAmount <= 0) {
+    if (!Number.isFinite(this.totalAmount) || this.items.length === 0 || this.totalAmount <= 0) {
       this.ctx.beginPath();
       this.ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       this.ctx.strokeStyle = 'rgba(156, 163, 175, 0.25)';
@@ -96,17 +108,30 @@ export struct DonutChartCanvas {
       return;
     }
 
-    const totalAngle: number = Math.PI * 2 * Math.max(0.02, Math.min(1, progress));
-    const gapAngle: number = this.items.length > 1 ? 0.03 : 0;
+    const clampedProgress: number = Math.max(0.02, Math.min(1, progress));
+    const totalAngle: number = Math.PI * 2 * clampedProgress;
+    let positiveCount: number = 0;
+    for (let i: number = 0; i < this.items.length; i++) {
+      const val: number = this.items[i].totalAmount;
+      if (Number.isFinite(val) && val > 0) {
+        positiveCount++;
+      }
+    }
+    const gapAngle: number = positiveCount > 1 ? 0.03 : 0;
     let startAngle: number = -Math.PI / 2;
 
     for (let i: number = 0; i < this.items.length; i++) {
       const seg: CategoryStatItem = this.items[i];
-      const rawSweep: number = (seg.totalAmount / this.totalAmount) * totalAngle;
-      if (rawSweep <= 0.005) {
+      if (!Number.isFinite(seg.totalAmount) || seg.totalAmount <= 0) {
         continue;
       }
-      const sweep: number = Math.max(0.015, rawSweep - gapAngle * progress);
+      const rawSweep: number = (seg.totalAmount / this.totalAmount) * totalAngle;
+      if (rawSweep <= 0.005) {
+        startAngle += rawSweep;
+        continue;
+      }
+      const gap: number = gapAngle * clampedProgress;
+      const sweep: number = rawSweep > gap + 0.005 ? rawSweep - gap : rawSweep * 0.7;
       const endAngle: number = startAngle + sweep;
 
       this.ctx.beginPath();

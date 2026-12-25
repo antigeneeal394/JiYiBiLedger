@@ -14,6 +14,7 @@ export struct TransactionDetailSheet {
   onEdit: (tx: TransactionItem) => void = () => {};
   onDelete: (tx: TransactionItem) => void = () => {};
 
+  @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
 
@@ -60,7 +61,7 @@ export struct TransactionDetailSheet {
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_primary'))
 
-            Text(`${this.getAmountPrefix()}${FormatUtils.formatCurrency(this.transaction.amount, this.currencySymbol, false)}`)
+            Text(`${this.getAmountPrefix()}${FormatUtils.formatCurrency(this.transaction.amount, this.currencySymbol, this.hideAmount)}`)
               .fontSize(30)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.getAmountColor())

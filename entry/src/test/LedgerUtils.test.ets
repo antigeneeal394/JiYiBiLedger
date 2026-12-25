@@ -11,6 +11,8 @@ import { CalculatorUtils } from '../main/ets/common/utils/CalculatorUtils';
 import { CsvFormatter, CsvTransactionRow } from '../main/ets/common/utils/CsvFormatter';
 import { CsvImportParser, ParsedCsvBatch } from '../main/ets/common/utils/CsvImportParser';
 import { DateUtils, TimeRange } from '../main/ets/common/utils/DateUtils';
+import { ExchangeRateManager } from '../main/ets/common/utils/ExchangeRateManager';
+import { FeedbackHelper } from '../main/ets/common/utils/FeedbackHelper';
 import { FormatUtils } from '../main/ets/common/utils/FormatUtils';
 import { IconRegistry } from '../main/ets/common/utils/IconRegistry';
 import { AccountItem, AccountType } from '../main/ets/model/AccountModel';
@@ -406,6 +408,85 @@ export default function ledgerUtilsTest(): void {
       expect(calculateEqualPrincipal(0, 3.6, 240) === null).assertTrue();
       expect(calculateEqualPrincipal(100000, -1, 12) === null).assertTrue();
       expect(calculateEqualPrincipal(100000, 3.6, 0) === null).assertTrue();
+    });
+
+    it('third_pass_audit_edge_cases', 0, () => {
+      // 1. 财务浮点半入精确度
+      expect(FormatUtils.roundCurrency(35.855)).assertEqual(35.86);
+
+      // 2. CalculatorUtils 非法运算符拦截与超限数字钳制
+      expect(CalculatorUtils.evaluate('10*5')).assertEqual(0);
+      expect(CalculatorUtils.evaluate('9999999999999')).assertEqual(999999999999.99);
+
+      // 3. DateUtils 非法时间拦截与 ISO 解析
+      expect(DateUtils.parseFlexibleDateTime('2026-12-25 25:00') === 0).assertTrue();
+      expect(DateUtils.parseFlexibleDateTime('2026-12-25T08:30:00Z') > 0).assertTrue();
+
+      // 4. CsvImportParser：天猫归类日用购物、旧版支付宝表头、未闭合引号抛错
+      expect(CsvImportParser.inferCategoryName(TransactionType.EXPENSE, '', '天猫超市订单')).assertEqual('日用购物');
+      const oldAlipayCsv: string =
+        '支付宝交易记录明细查询\n' +
+        '交易创建时间,交易分类,交易对方,对方账号,商品说明,收/支,金额（元）,收/付款方式,交易状态,交易号,商家订单号,备注\n' +
+        '2026-12-14 11:20:00,日用百货,天猫,tmall,纸巾,支出,29.90,支付宝,交易成功,OLD1,B1,';
+      const oldAliBatch: ParsedCsvBatch = CsvImportParser.parseStatement(oldAlipayCsv);
+      expect(oldAliBatch.detectedSource).assertEqual('支付宝账单');
+      expect(oldAliBatch.rows.length).assertEqual(1);
+      expect(oldAliBatch.rows[0].amount).assertEqual(29.9);
+
+      let threwUnclosedQuote: boolean = false;
+      try {
+        CsvImportParser.parseCsvRows('a,b\n"unclosed,value');
+      } catch (_err) {
+        threwUnclosedQuote = true;
+      }
+      expect(threwUnclosedQuote).assertTrue();
+
+      // 5. FeedbackHelper emoji 代理对安全截断与 URL 长度上限
+      const emojiTitle: string = FeedbackHelper.buildIssueTitle('问题', '😀'.repeat(60));
+      expect(emojiTitle.length > 0).assertTrue();
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emojiTitle)).assertFalse();
+      const longUrl: string = FeedbackHelper.buildGitHubIssueUrl('Bug', '测'.repeat(500), 'x'.repeat(8000));
+      expect(longUrl.length <= 7500).assertTrue();
+
+      // 6. BackupUtils 拒绝重复 ID 与未来 schemaVersion
+      let threwDupId: boolean = false;
+      try {
+        BackupUtils.parseBackup(JSON.stringify({
+          schemaVersion: 3,
+          accounts: [
+            { id: 1, name: 'A', balance: 0 },
+            { id: 1, name: 'B', balance: 0 }
+          ],
+          categories: [{ id: 1, name: '餐饮' }],
+          budgets: [],
+          transactions: []
+        }));
+      } catch (_err) {
+        threwDupId = true;
+      }
+      expect(threwDupId).assertTrue();
+
+      let threwFutureSchema: boolean = false;
+      try {
+        BackupUtils.parseBackup(JSON.stringify({
+          schemaVersion: 99,
+          accounts: [{ id: 1, name: 'A', balance: 0 }],
+          categories: [{ id: 1, name: '餐饮' }],
+          budgets: [],
+          transactions: []
+        }));
+      } catch (_err) {
+        threwFutureSchema = true;
+      }
+      expect(threwFutureSchema).assertTrue();
+
+      // 7. ExchangeRateManager 外币标签替换、剥离与未知币种归零
+      const usdMeta = ExchangeRateManager.getByCode('USD');
+      const replacedNote: string = ExchangeRateManager.appendForeignAmountToNote('午餐 · 原币 $10', 100, usdMeta);
+      expect(replacedNote).assertEqual('午餐 · 原币 $100');
+      expect(ExchangeRateManager.stripForeignAmountTag(replacedNote)).assertEqual('午餐');
+      expect(ExchangeRateManager.stripForeignAmountTag('原币 $10')).assertEqual('');
+      expect(ExchangeRateManager.convertAmount(100, 'XYZ', 'CNY')).assertEqual(0);
     });
   });
 }

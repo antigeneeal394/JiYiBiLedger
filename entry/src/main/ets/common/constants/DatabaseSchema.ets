@@ -94,9 +94,18 @@ export class DatabaseSchema {
   public static readonly SQL_INDEX_TX_ACCOUNT: string =
     'CREATE INDEX IF NOT EXISTS idx_tx_account_id ON transactions(account_id)';
 
+  public static readonly SQL_INDEX_TX_TO_ACCOUNT: string =
+    'CREATE INDEX IF NOT EXISTS idx_tx_to_account_id ON transactions(to_account_id)';
+
   public static readonly SQL_INDEX_BUDGET_YM: string =
     'CREATE INDEX IF NOT EXISTS idx_budget_year_month ON budgets(year_month)';
 
+  public static readonly SQL_INDEX_BUDGET_CATEGORY: string =
+    'CREATE INDEX IF NOT EXISTS idx_budget_category_id ON budgets(category_id)';
+
   public static readonly SQL_INDEX_RECURRING_NEXT: string =
     'CREATE INDEX IF NOT EXISTS idx_recurring_next_run ON recurring_rules(enabled, next_run_at)';
+
+  public static readonly SQL_INDEX_RECURRING_CATEGORY: string =
+    'CREATE INDEX IF NOT EXISTS idx_recurring_category_id ON recurring_rules(category_id)';
 }

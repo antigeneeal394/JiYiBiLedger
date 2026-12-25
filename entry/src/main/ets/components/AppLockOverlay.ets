@@ -1,5 +1,5 @@
 import { AppConstants } from '../common/constants/AppConstants';
-import { BiometricAuthHelper } from '../common/utils/BiometricAuthHelper';
+import { BiometricAuthHelper, DeviceAuthStatus } from '../common/utils/BiometricAuthHelper';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from './AppIcon';
 
@@ -18,19 +18,24 @@ export struct AppLockOverlay {
   @State isAuthenticating: boolean = false;
   @State hintMessage: string = '已开启隐私保护，请验证身份查看账本';
   private autoTriggerTimer: number = -1;
+  private isDisposed: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     if (this.autoTriggerTimer >= 0) {
       clearTimeout(this.autoTriggerTimer);
       this.autoTriggerTimer = -1;
     }
     this.autoTriggerTimer = setTimeout(() => {
       this.autoTriggerTimer = -1;
-      this.triggerUnlock();
+      if (!this.isDisposed) {
+        this.triggerUnlock();
+      }
     }, 220);
   }
 
   aboutToDisappear(): void {
+    this.isDisposed = true;
     if (this.autoTriggerTimer >= 0) {
       clearTimeout(this.autoTriggerTimer);
       this.autoTriggerTimer = -1;
@@ -38,21 +43,28 @@ export struct AppLockOverlay {
   }
 
   private async triggerUnlock(): Promise<void> {
-    if (this.isAuthenticating) {
+    if (this.isAuthenticating || this.isDisposed) {
       return;
     }
     this.isAuthenticating = true;
     this.hintMessage = '正在拉起系统生物识别验证...';
     try {
-      const supported: boolean = BiometricAuthHelper.isDeviceAuthSupported();
-      if (!supported) {
+      const status: DeviceAuthStatus = BiometricAuthHelper.getAuthAvailability();
+      if (status === DeviceAuthStatus.NOT_ENROLLED) {
         this.hintMessage = '当前设备未设置系统锁屏密码或生物识别，已自动放行';
         AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
         this.onUnlocked();
         return;
       }
+      if (status === DeviceAuthStatus.ERROR_OR_LOCKED) {
+        this.hintMessage = '系统安全验证暂时不可用或已锁定，请稍后点击重试';
+        return;
+      }
 
       const ok: boolean = await BiometricAuthHelper.authenticate('解锁《记一笔账》');
+      if (this.isDisposed) {
+        return;
+      }
       if (ok) {
         AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
         this.onUnlocked();
@@ -60,9 +72,13 @@ export struct AppLockOverlay {
         this.hintMessage = '身份验证未通过或已取消，点击下方按钮重试';
       }
     } catch (_err) {
-      this.hintMessage = '身份验证异常，请点击下方按钮重试';
+      if (!this.isDisposed) {
+        this.hintMessage = '身份验证异常，请点击下方按钮重试';
+      }
     } finally {
-      this.isAuthenticating = false;
+      if (!this.isDisposed) {
+        this.isAuthenticating = false;
+      }
     }
   }
 

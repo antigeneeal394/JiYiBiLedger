@@ -1,6 +1,5 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { DatabaseSchema } from '../common/constants/DatabaseSchema';
 import { AppConstants } from '../common/constants/AppConstants';
 import { Logger } from '../common/utils/Logger';
@@ -78,6 +77,7 @@ export class RdbHelper {
   private static instance: RdbHelper = new RdbHelper();
   private rdbStore: relationalStore.RdbStore | null = null;
   private initPromise: Promise<void> | null = null;
+  private txQueue: Promise<void> = Promise.resolve();
 
   private constructor() {}
 
@@ -116,18 +116,17 @@ export class RdbHelper {
         store.version = DatabaseSchema.DB_VERSION;
       } else if (currentVersion < DatabaseSchema.DB_VERSION) {
         await this.backupBeforeMigrationSafely(store, currentVersion);
-        store.beginTransaction();
         try {
-          await this.migrate(store, currentVersion, DatabaseSchema.DB_VERSION);
-          store.commit();
+          await this.runWithStoreTransaction(store, async () => {
+            await this.migrate(store, currentVersion, DatabaseSchema.DB_VERSION);
+          }, 'RdbHelper');
         } catch (migrateErr) {
-          RdbHelper.rollBackSafely(store, 'RdbHelper');
-          const mErr: BusinessError = migrateErr as BusinessError;
+          const msg: string = Logger.extractErrorMessage(migrateErr as Object, '数据库升级迁移失败，已自动回滚保留原数据');
           Logger.error(
             'RdbHelper',
-            `Migration v${currentVersion}->v${DatabaseSchema.DB_VERSION} rolled back: ${mErr.message}`
+            `Migration v${currentVersion}->v${DatabaseSchema.DB_VERSION} rolled back: ${msg}`
           );
-          throw new Error(mErr.message || '数据库升级迁移失败，已自动回滚保留原数据');
+          throw new Error(msg);
         }
         store.version = DatabaseSchema.DB_VERSION;
         await this.createSchema(store);
@@ -147,9 +146,9 @@ export class RdbHelper {
       AppStorage.setOrCreate<boolean>(AppConstants.KEY_DB_READY, true);
       Logger.info('RdbHelper', `Database ready: ${DatabaseSchema.DB_NAME} (v${store.version})`);
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.error('RdbHelper', `Database init failed: code=${error.code}, msg=${error.message}`);
-      throw new Error(error.message || '数据库初始化失败');
+      const msg: string = Logger.extractErrorMessage(err as Object, '数据库初始化失败');
+      Logger.error('RdbHelper', `Database init failed: ${msg}`);
+      throw new Error(msg);
     }
   }
 
@@ -165,23 +164,62 @@ export class RdbHelper {
   }
 
   /**
+   * 串行化执行数据库写事务，防止并发异步 beginTransaction()/commit() 交错导致事务损坏
+   */
+  public async runInTransaction<T>(fn: () => Promise<T>, moduleTag: string = 'RdbHelper'): Promise<T> {
+    const store: relationalStore.RdbStore = this.getStore();
+    return await this.runWithStoreTransaction(store, fn, moduleTag);
+  }
+
+  private async runWithStoreTransaction<T>(
+    store: relationalStore.RdbStore,
+    fn: () => Promise<T>,
+    moduleTag: string
+  ): Promise<T> {
+    const prev: Promise<void> = this.txQueue;
+    let release: (() => void) | null = null;
+    this.txQueue = new Promise<void>((resolve: () => void) => {
+      release = resolve;
+    });
+    await prev;
+    let began: boolean = false;
+    try {
+      store.beginTransaction();
+      began = true;
+      const result: T = await fn();
+      store.commit();
+      began = false;
+      return result;
+    } catch (err) {
+      if (began) {
+        RdbHelper.rollBackSafely(store, moduleTag);
+      }
+      throw err instanceof Error ? err : new Error(Logger.extractErrorMessage(err as Object, '数据库事务执行失败'));
+    } finally {
+      if (release !== null) {
+        release();
+      }
+    }
+  }
+
+  /**
    * 安全回滚数据库事务，避免回滚二次异常掩盖原始错误
    */
   public static rollBackSafely(store: relationalStore.RdbStore, moduleTag: string = 'RdbHelper'): void {
     try {
       store.rollBack();
     } catch (rollbackErr) {
-      const rErr: BusinessError = rollbackErr as BusinessError;
-      Logger.warn(moduleTag, `rollBack skipped: ${rErr.message}`);
+      const msg: string = Logger.extractErrorMessage(rollbackErr as Object, 'rollBack error');
+      Logger.warn(moduleTag, `rollBack skipped: ${msg}`);
     }
   }
 
   /**
    * 主动将 SQLite WAL 日志合并回主库文件，防止退后台或覆盖更新前尚有未落盘事务
    */
-  public async checkpointSafely(truncate: boolean = false): Promise<void> {
+  public async checkpointSafely(truncate: boolean = false): Promise<boolean> {
     if (this.rdbStore === null) {
-      return;
+      return false;
     }
     const mode: string = truncate ? 'TRUNCATE' : 'PASSIVE';
     try {
@@ -193,20 +231,23 @@ export class RdbHelper {
           const checkpointed: number = rs.getLong(2);
           Logger.info(
             'RdbHelper',
-            `WAL checkpoint(${mode}) ok: busy=${busy}, log=${logPages}, checkpointed=${checkpointed}`
+            `WAL checkpoint(${mode}): busy=${busy}, log=${logPages}, checkpointed=${checkpointed}`
           );
+          return busy === 0;
         }
+        return false;
       } finally {
         rs.close();
       }
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('RdbHelper', `WAL checkpoint(${mode}) skipped: ${error.message}`);
+      const msg: string = Logger.extractErrorMessage(err as Object, 'checkpoint error');
+      Logger.warn('RdbHelper', `WAL checkpoint(${mode}) skipped: ${msg}`);
+      return false;
     }
   }
 
   /**
-   * 校验当前 SQLite 数据库物理完整性
+   * 校验当前 SQLite 数据库物理完整性（遍历全部返回行）
    */
   public async verifyIntegrity(): Promise<boolean> {
     if (this.rdbStore === null) {
@@ -215,17 +256,23 @@ export class RdbHelper {
     try {
       const rs: relationalStore.ResultSet = await this.rdbStore.querySql('PRAGMA integrity_check');
       try {
-        if (rs.goToFirstRow()) {
+        let rowCount: number = 0;
+        let allOk: boolean = true;
+        while (rs.goToNextRow()) {
+          rowCount += 1;
           const val: string = rs.getString(0).trim().toLowerCase();
-          return val === 'ok';
+          if (val !== 'ok') {
+            allOk = false;
+            Logger.error('RdbHelper', `integrity_check issue: ${val}`);
+          }
         }
-        return false;
+        return rowCount > 0 && allOk;
       } finally {
         rs.close();
       }
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('RdbHelper', `verifyIntegrity skipped: ${error.message}`);
+      const msg: string = Logger.extractErrorMessage(err as Object, 'integrity error');
+      Logger.warn('RdbHelper', `verifyIntegrity skipped: ${msg}`);
       return false;
     }
   }
@@ -236,8 +283,8 @@ export class RdbHelper {
       await store.backup(backupName);
       Logger.info('RdbHelper', `Created pre-migration SQLite backup: ${backupName}`);
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('RdbHelper', `Pre-migration backup (${backupName}) skipped: ${error.message}`);
+      const msg: string = Logger.extractErrorMessage(err as Object, 'backup error');
+      Logger.warn('RdbHelper', `Pre-migration backup (${backupName}) skipped: ${msg}`);
     }
   }
 
@@ -298,8 +345,11 @@ export class RdbHelper {
     await store.executeSql(DatabaseSchema.SQL_INDEX_TX_OCCURRED);
     await store.executeSql(DatabaseSchema.SQL_INDEX_TX_CATEGORY);
     await store.executeSql(DatabaseSchema.SQL_INDEX_TX_ACCOUNT);
+    await store.executeSql(DatabaseSchema.SQL_INDEX_TX_TO_ACCOUNT);
     await store.executeSql(DatabaseSchema.SQL_INDEX_BUDGET_YM);
+    await store.executeSql(DatabaseSchema.SQL_INDEX_BUDGET_CATEGORY);
     await store.executeSql(DatabaseSchema.SQL_INDEX_RECURRING_NEXT);
+    await store.executeSql(DatabaseSchema.SQL_INDEX_RECURRING_CATEGORY);
   }
 
   /**
@@ -353,11 +403,9 @@ export class RdbHelper {
 
   private async seedInitialPresetsIfNeeded(store: relationalStore.RdbStore): Promise<void> {
     const now: number = Date.now();
-
-    const categoryCount: number = await this.queryRowCount(store, DatabaseSchema.TABLE_CATEGORIES);
-    if (categoryCount === 0) {
-      store.beginTransaction();
-      try {
+    await this.runWithStoreTransaction(store, async () => {
+      const categoryCount: number = await this.queryRowCount(store, DatabaseSchema.TABLE_CATEGORIES);
+      if (categoryCount === 0) {
         for (let i: number = 0; i < PRESET_CATEGORIES.length; i++) {
           const spec: PresetCategorySpec = PRESET_CATEGORIES[i];
           const bucket: relationalStore.ValuesBucket = {
@@ -370,19 +418,11 @@ export class RdbHelper {
           };
           await store.insert(DatabaseSchema.TABLE_CATEGORIES, bucket);
         }
-        store.commit();
         Logger.info('RdbHelper', `Seeded ${PRESET_CATEGORIES.length} preset categories`);
-      } catch (err) {
-        RdbHelper.rollBackSafely(store, 'RdbHelper');
-        const error: BusinessError = err as BusinessError;
-        Logger.error('RdbHelper', `Seed categories failed: ${error.message}`);
       }
-    }
 
-    const accountCount: number = await this.queryRowCount(store, DatabaseSchema.TABLE_ACCOUNTS);
-    if (accountCount === 0) {
-      store.beginTransaction();
-      try {
+      const accountCount: number = await this.queryRowCount(store, DatabaseSchema.TABLE_ACCOUNTS);
+      if (accountCount === 0) {
         for (let i: number = 0; i < PRESET_ACCOUNTS.length; i++) {
           const acc: PresetAccountSeed = PRESET_ACCOUNTS[i];
           const bucket: relationalStore.ValuesBucket = {
@@ -398,13 +438,8 @@ export class RdbHelper {
           };
           await store.insert(DatabaseSchema.TABLE_ACCOUNTS, bucket);
         }
-        store.commit();
         Logger.info('RdbHelper', `Seeded ${PRESET_ACCOUNTS.length} preset accounts`);
-      } catch (err) {
-        RdbHelper.rollBackSafely(store, 'RdbHelper');
-        const error: BusinessError = err as BusinessError;
-        Logger.error('RdbHelper', `Seed accounts failed: ${error.message}`);
       }
-    }
+    }, 'RdbHelper');
   }
 }

@@ -28,19 +28,33 @@ export class CsvFormatter {
     return `"${escaped}"`;
   }
 
+  public static escapeFormulaField(raw: string): string {
+    const firstChar: string = raw.length > 0 ? raw.charAt(0) : '';
+    const neutralized: string =
+      firstChar === '=' ||
+      firstChar === '+' ||
+      firstChar === '-' ||
+      firstChar === '@' ||
+      firstChar === '\t' ||
+      firstChar === '\r'
+        ? `'${raw}`
+        : raw;
+    return CsvFormatter.escapeField(neutralized);
+  }
+
   public static buildCsvContent(rows: CsvTransactionRow[]): string {
     const header: string = '日期时间,类型,分类,账户,转入账户,金额,备注';
     const lines: string[] = [header];
     for (let i: number = 0; i < rows.length; i++) {
       const r: CsvTransactionRow = rows[i];
       const cols: string[] = [
-        CsvFormatter.escapeField(r.dateTime),
-        CsvFormatter.escapeField(r.typeLabel),
-        CsvFormatter.escapeField(r.categoryName),
-        CsvFormatter.escapeField(r.accountName),
-        CsvFormatter.escapeField(r.toAccountName),
+        CsvFormatter.escapeFormulaField(r.dateTime),
+        CsvFormatter.escapeFormulaField(r.typeLabel),
+        CsvFormatter.escapeFormulaField(r.categoryName),
+        CsvFormatter.escapeFormulaField(r.accountName),
+        CsvFormatter.escapeFormulaField(r.toAccountName),
         CsvFormatter.escapeField(r.amount),
-        CsvFormatter.escapeField(r.note)
+        CsvFormatter.escapeFormulaField(r.note)
       ];
       lines.push(cols.join(','));
     }

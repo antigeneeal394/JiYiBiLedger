@@ -26,6 +26,7 @@ export class AppConstants {
   public static readonly KEY_APP_LOCK_ENABLED: string = 'appLockEnabled';
   public static readonly KEY_APP_LOCKED: string = 'appLocked';
   public static readonly KEY_SUPPRESS_NEXT_LOCK: string = 'suppressNextLock';
+  public static readonly KEY_SUPPRESS_NEXT_LOCK_UNTIL: string = 'suppressNextLockUntilMs';
   public static readonly KEY_QUICK_RECORD_TRIGGER: string = 'quickRecordTrigger';
   public static readonly KEY_QUICK_RECORD_TYPE: string = 'quickRecordPresetType';
   public static readonly KEY_QUICK_RECORD_CATEGORY: string = 'quickRecordPresetCategory';
@@ -37,7 +38,7 @@ export class AppConstants {
   public static readonly KEY_PRIVACY_LOADED: string = 'privacyPolicyLoaded';
 
   // 隐私合规文档、版本发布与问题反馈入口网址（纯离线应用，仅在用户主动点击外链时唤起系统浏览器或应用市场）
-  public static readonly PRIVACY_POLICY_VERSION: string = '2026年12月16日';
+  public static readonly PRIVACY_POLICY_VERSION: string = '2026年12月25日';
   public static readonly PRIVACY_POLICY_URL: string = 'https://antigeneeal394.github.io/JiYiBiLedger/privacy.html';
   public static readonly REPO_RELEASES_URL: string = 'https://github.com/antigeneeal394/JiYiBiLedger/releases';
   public static readonly FEEDBACK_ISSUES_URL: string = 'https://github.com/antigeneeal394/JiYiBiLedger/issues/new';

@@ -250,7 +250,11 @@ export struct PrivacyConsentModal {
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_secondary'))
             .backgroundColor($r('app.color.bg_input'))
+            .enabled(!this.isSubmitting)
             .onClick(() => {
+              if (this.isSubmitting) {
+                return;
+              }
               this.onDecline();
             })
 

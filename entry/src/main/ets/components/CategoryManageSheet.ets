@@ -41,16 +41,24 @@ export struct CategoryManageSheet {
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private scroller: Scroller = new Scroller();
   private loadSeq: number = 0;
+  private isDisposed: boolean = false;
 
   aboutToAppear(): void {
+    this.isDisposed = false;
     this.activeType = this.initialType === TransactionType.INCOME
       ? TransactionType.INCOME
       : TransactionType.EXPENSE;
+    this.selectedIcon = this.activeType === TransactionType.INCOME ? 'ic_cat_salary' : 'ic_cat_star';
     this.loadCategories();
+  }
+
+  aboutToDisappear(): void {
+    this.isDisposed = true;
   }
 
   private async loadCategories(): Promise<void> {
     const seq: number = ++this.loadSeq;
+    const requestedType: TransactionType = this.activeType;
     try {
       if (!RdbHelper.getInstance().isReady()) {
         const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
@@ -60,9 +68,9 @@ export struct CategoryManageSheet {
           return;
         }
       }
-      const nextCats: CategoryItem[] = await this.repo.getCategoriesByType(this.activeType);
+      const nextCats: CategoryItem[] = await this.repo.getCategoriesByType(requestedType);
       const nextCounts: Map<number, number> = await this.repo.getCategoryTransactionCountMap();
-      if (seq !== this.loadSeq) {
+      if (seq !== this.loadSeq || this.isDisposed || this.activeType !== requestedType) {
         return;
       }
       this.categories = nextCats;
@@ -73,7 +81,7 @@ export struct CategoryManageSheet {
   }
 
   private switchTab(type: TransactionType): void {
-    if (this.activeType === type) {
+    if (this.isSubmitting || this.activeType === type) {
       return;
     }
     this.activeType = type;
@@ -83,6 +91,9 @@ export struct CategoryManageSheet {
   }
 
   private startEditCategory(cat: CategoryItem): void {
+    if (this.isSubmitting) {
+      return;
+    }
     this.editingCategory = cat.clone();
     this.inputName = cat.name;
     this.selectedIcon = IconRegistry.normalizeKey(cat.icon);
@@ -98,6 +109,9 @@ export struct CategoryManageSheet {
   }
 
   private closeMigrateModal(): void {
+    if (this.isSubmitting) {
+      return;
+    }
     this.showMigrateModal = false;
     this.pendingDeleteCat = null;
     this.pendingUsage = new CategoryUsageSummary();
@@ -154,7 +168,7 @@ export struct CategoryManageSheet {
     for (let c: number = 0; c < 3; c++) {
       const idx: number = start + c;
       if (idx < cands.length) {
-        sig += `|${cands[idx].id}:${cands[idx].name}`;
+        sig += `|${cands[idx].id}:${cands[idx].name}:${cands[idx].icon}:${cands[idx].color}`;
       }
     }
     return sig;
@@ -209,9 +223,14 @@ export struct CategoryManageSheet {
         updated.icon = this.selectedIcon;
         updated.color = this.selectedColor;
         await this.repo.saveCategory(updated);
+        if (this.isDisposed) {
+          return;
+        }
         this.resetForm();
         await this.loadCategories();
-        this.getUIContext().getPromptAction().showToast({ message: `已保存分类「${trimmed}」`, duration: 1500 });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({ message: `已保存分类「${trimmed}」`, duration: 1500 });
+        }
       } else {
         const cat: CategoryItem = new CategoryItem();
         cat.name = trimmed;
@@ -221,13 +240,20 @@ export struct CategoryManageSheet {
         cat.isPreset = false;
         cat.sortOrder = this.categories.length + 1;
         await this.repo.saveCategory(cat);
+        if (this.isDisposed) {
+          return;
+        }
         this.resetForm();
         await this.loadCategories();
-        this.getUIContext().getPromptAction().showToast({ message: `已新增分类「${trimmed}」`, duration: 1500 });
+        if (!this.isDisposed) {
+          this.getUIContext().getPromptAction().showToast({ message: `已新增分类「${trimmed}」`, duration: 1500 });
+        }
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '保存分类失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      }
     } finally {
       this.isSubmitting = false;
     }
@@ -245,6 +271,9 @@ export struct CategoryManageSheet {
     this.isSubmitting = true;
     try {
       const usage: CategoryUsageSummary = await this.repo.getCategoryUsageSummary(cat.id);
+      if (this.isDisposed || this.activeType !== cat.transactionType) {
+        return;
+      }
       if (usage.hasRelatedRecords()) {
         this.pendingDeleteCat = cat.clone();
         this.pendingUsage = usage;
@@ -278,7 +307,7 @@ export struct CategoryManageSheet {
           },
           secondaryButton: {
             value: '删除',
-            fontColor: '#F25C69',
+            fontColor: $r('app.color.expense_color'),
             action: () => {
               this.executeDeleteCategory(cat, 0);
             }
@@ -287,7 +316,9 @@ export struct CategoryManageSheet {
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '读取分类记录失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      }
     } finally {
       this.isSubmitting = false;
     }
@@ -301,20 +332,30 @@ export struct CategoryManageSheet {
     try {
       const targetName: string = migrateToId > 0 ? this.getSelectedTargetName() : '';
       const ok: boolean = await this.repo.deleteCategory(cat.id, migrateToId);
+      if (this.isDisposed) {
+        return;
+      }
       if (ok) {
         if (this.editingCategory !== null && this.editingCategory.id === cat.id) {
           this.resetForm();
         }
-        this.closeMigrateModal();
+        this.showMigrateModal = false;
+        this.pendingDeleteCat = null;
+        this.pendingUsage = new CategoryUsageSummary();
+        this.migrateTargetId = 0;
         await this.loadCategories();
-        const toastMsg: string = migrateToId > 0
-          ? `已将记录迁至「${targetName}」并删除「${cat.name}」`
-          : `已删除分类「${cat.name}」`;
-        this.getUIContext().getPromptAction().showToast({ message: toastMsg, duration: 1800 });
+        if (!this.isDisposed) {
+          const toastMsg: string = migrateToId > 0
+            ? `已将记录迁至「${targetName}」并删除「${cat.name}」`
+            : `已删除分类「${cat.name}」`;
+          this.getUIContext().getPromptAction().showToast({ message: toastMsg, duration: 1800 });
+        }
       }
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '删除分类失败';
-      this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      if (!this.isDisposed) {
+        this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+      }
     } finally {
       this.isSubmitting = false;
     }
@@ -382,7 +423,7 @@ export struct CategoryManageSheet {
           Column({ space: 14 }) {
             // 新增 / 编辑分类表单区
             Column({ space: 10 }) {
-              Row() {
+              Row({ space: 8 }) {
                 Text(
                   this.editingCategory !== null
                     ? `编辑分类「${this.editingCategory.name}」`
@@ -393,6 +434,9 @@ export struct CategoryManageSheet {
                   .fontColor(
                     this.editingCategory !== null ? this.themePrimary : $r('app.color.text_primary')
                   )
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .flexShrink(1)
 
                 if (this.editingCategory !== null) {
                   Text('取消编辑')
@@ -775,7 +819,7 @@ export struct CategoryManageSheet {
                           const cands: CategoryItem[] = this.getMigrationCandidates();
                           if (candIdx >= 0 && candIdx < cands.length) {
                             const t: CategoryItem = cands[candIdx];
-                            return `mig_${rIdx}_${cIdx}_${t.id}_${t.name}_${this.migrateTargetId === t.id}`;
+                            return `mig_${rIdx}_${cIdx}_${t.id}_${t.name}_${t.icon}_${t.color}_${this.migrateTargetId === t.id}`;
                           }
                           return `mig_empty_${rIdx}_${cIdx}`;
                         })

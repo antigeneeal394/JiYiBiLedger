@@ -302,6 +302,7 @@ export struct AccountEditSheet {
 
             TextInput({ placeholder: '0.00', text: this.balanceText })
               .height(44)
+              .maxLength(14)
               .borderRadius(12)
               .backgroundColor($r('app.color.bg_input'))
               .fontColor($r('app.color.text_primary'))

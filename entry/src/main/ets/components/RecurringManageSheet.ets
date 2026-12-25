@@ -482,6 +482,10 @@ export struct RecurringManageSheet {
   }
 
   private async handleTriggerNow(rule: RecurringRuleItem): Promise<void> {
+    if (this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
     try {
       await this.repo.triggerRecurringRuleNow(rule.id);
       let toastMsg: string = `已立即记账「${rule.title}」`;
@@ -500,6 +504,8 @@ export struct RecurringManageSheet {
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '记账失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSaving = false;
     }
   }
 
@@ -707,6 +713,7 @@ export struct RecurringManageSheet {
                   .fontSize(18)
                   .fontWeight(FontWeight.Bold)
                   .type(InputType.NUMBER_DECIMAL)
+                  .maxLength(12)
                   .backgroundColor(Color.Transparent)
                   .fontColor(
                     this.selectedType === TransactionType.INCOME
@@ -809,6 +816,7 @@ export struct RecurringManageSheet {
                       .borderRadius(10)
                       .fontSize(13)
                       .type(InputType.NUMBER_DECIMAL)
+                      .maxLength(12)
                       .padding({ left: 10, right: 10 })
                       .backgroundColor($r('app.color.bg_card'))
                       .fontColor($r('app.color.text_primary'))
@@ -882,6 +890,7 @@ export struct RecurringManageSheet {
                           .borderRadius(9)
                           .fontSize(12)
                           .type(InputType.NUMBER_DECIMAL)
+                          .maxLength(12)
                           .padding({ left: 8, right: 8 })
                           .backgroundColor($r('app.color.bg_input'))
                           .fontColor($r('app.color.text_primary'))
@@ -901,6 +910,7 @@ export struct RecurringManageSheet {
                           .borderRadius(9)
                           .fontSize(12)
                           .type(InputType.NUMBER_DECIMAL)
+                          .maxLength(6)
                           .padding({ left: 8, right: 8 })
                           .backgroundColor($r('app.color.bg_input'))
                           .fontColor($r('app.color.text_primary'))
@@ -1467,6 +1477,7 @@ export struct RecurringManageSheet {
                           .fontSize(11)
                           .fontColor(this.themePrimary)
                           .backgroundColor(this.themePrimarySoft)
+                          .enabled(!this.isSaving)
                           .onClick(() => this.handleTriggerNow(rule))
                       }
 

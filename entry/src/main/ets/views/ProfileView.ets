@@ -52,6 +52,7 @@ export struct ProfileView {
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#4812B896';
   @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
   @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
   @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
@@ -745,7 +746,7 @@ export struct ProfileView {
             direction: GradientDirection.RightBottom,
             colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
           })
-          .shadow({ radius: 16, color: '#3812B896', offsetX: 0, offsetY: 6 })
+          .shadow({ radius: 16, color: this.themePrimaryShadow, offsetX: 0, offsetY: 6 })
 
           // 外观配色、账本设置与安全卡片（采用响应式 @Component ProfileMenuRow，所有动态角标实时刷新）
           Column() {

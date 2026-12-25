@@ -53,7 +53,7 @@ struct LedgerWidgetCard {
           Text(this.monthLabel)
             .fontSize(12)
             .fontWeight(FontWeight.Medium)
-            .fontColor('#FFFFFFF0')
+            .fontColor('#F0FFFFFF')
             .maxLines(1)
         }
         .alignItems(VerticalAlign.Center)
@@ -86,7 +86,7 @@ struct LedgerWidgetCard {
               .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(`今日 ${this.todayExpenseText} · 本月 ${this.recordCount} 笔`)
               .fontSize(11)
-              .fontColor('#FFFFFFD9')
+              .fontColor('#D9FFFFFF')
               .maxLines(1)
           }
           .layoutWeight(1)
@@ -101,7 +101,7 @@ struct LedgerWidgetCard {
             if (this.updatedTime.length > 0) {
               Text(`更新 ${this.updatedTime}`)
                 .fontSize(10)
-                .fontColor('#FFFFFFB8')
+                .fontColor('#B8FFFFFF')
             }
           }
           .alignItems(HorizontalAlign.End)
@@ -118,11 +118,11 @@ struct LedgerWidgetCard {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(`今日 ${this.todayExpenseText}`)
             .fontSize(10)
-            .fontColor('#FFFFFFD9')
+            .fontColor('#D9FFFFFF')
             .maxLines(1)
           Text(this.budgetRemainingText)
             .fontSize(10)
-            .fontColor(this.isOverBudget ? '#FFE0E3' : '#FFFFFFEB')
+            .fontColor(this.isOverBudget ? '#FFE0E3' : '#EBFFFFFF')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }

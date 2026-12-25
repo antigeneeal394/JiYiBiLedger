@@ -24,8 +24,8 @@ const PANEL_MONTH_GRID: number = 1;
 const PANEL_HOUR_GRID: number = 2;
 const PANEL_MINUTE_GRID: number = 3;
 
-const MIN_DT_YEAR: number = 2015;
-const MAX_DT_YEAR: number = 2035;
+const MIN_DT_YEAR: number = 2010;
+const MAX_DT_YEAR: number = 2040;
 
 /**
  * 合并式非滚轮日期时间点选弹窗：

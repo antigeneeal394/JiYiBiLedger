@@ -273,6 +273,8 @@ export struct AssetsView {
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Color.White)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
@@ -285,6 +287,8 @@ export struct AssetsView {
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.summary.totalLiabilities > 0 ? '#FFE0E3' : Color.White)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
               }
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
@@ -348,6 +352,9 @@ export struct AssetsView {
                       .fontSize(15)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .flexShrink(1)
                     Text(getAccountTypeLabel(acc.accountType))
                       .fontSize(10)
                       .fontColor(acc.color)
@@ -363,6 +370,7 @@ export struct AssetsView {
                         .backgroundColor($r('app.color.bg_input'))
                     }
                   }
+                  .width('100%')
 
                   Text(acc.note.length > 0 ? acc.note : '点击查看账户流水与校准余额')
                     .fontSize(12)

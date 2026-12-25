@@ -147,6 +147,8 @@ export struct CategoryTransactionsSheet {
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.targetType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.income_color'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .layoutWeight(1)
         .padding(12)
@@ -162,6 +164,8 @@ export struct CategoryTransactionsSheet {
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .layoutWeight(1)
         .padding(12)
@@ -183,6 +187,8 @@ export struct CategoryTransactionsSheet {
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         .layoutWeight(1)
         .padding(12)

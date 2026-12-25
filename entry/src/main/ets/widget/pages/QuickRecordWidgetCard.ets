@@ -76,7 +76,7 @@ struct QuickRecordWidgetCard {
         if (this.isWide) {
           Text(`今日 ${this.todayExpenseText}`)
             .fontSize(11)
-            .fontColor('#FFFFFFD9')
+            .fontColor('#D9FFFFFF')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }

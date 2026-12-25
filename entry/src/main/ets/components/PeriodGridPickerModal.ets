@@ -84,11 +84,7 @@ export struct PeriodGridPickerModal {
   }
 
   private handlePickCurrent(): void {
-    if (this.isYearOnly) {
-      this.onSelect(this.nowYear, this.nowMonth);
-    } else {
-      this.onSelect(this.nowYear, this.nowMonth);
-    }
+    this.onSelect(this.nowYear, this.nowMonth);
   }
 
   build() {

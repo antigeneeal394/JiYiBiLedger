@@ -108,7 +108,7 @@ export struct LedgerCalendarView {
                     if (cell.count > 0) {
                       Text('••')
                         .fontSize(9)
-                        .fontColor(this.isSelected(cell) ? '#FFFFFFCC' : this.themePrimary)
+                        .fontColor(this.isSelected(cell) ? '#CCFFFFFF' : this.themePrimary)
                         .maxLines(1)
                     }
                   } else {

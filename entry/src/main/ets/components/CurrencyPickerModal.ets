@@ -495,6 +495,7 @@ export struct CurrencyPickerModal {
                 Row({ space: 8 }) {
                   TextInput({ placeholder: '输入金额', text: this.convertInput })
                     .type(InputType.NUMBER_DECIMAL)
+                    .maxLength(12)
                     .layoutWeight(1)
                     .height(38)
                     .fontSize(15)
@@ -621,6 +622,7 @@ export struct CurrencyPickerModal {
                             .fontColor($r('app.color.text_secondary'))
                           TextInput({ placeholder: '输入牌价', text: this.editingRateInput })
                             .type(InputType.NUMBER_DECIMAL)
+                            .maxLength(12)
                             .layoutWeight(1)
                             .height(34)
                             .fontSize(13)

@@ -105,4 +105,23 @@ presetCategoryName
 tabIndex
 targetDateKey
 notes
+id
+name
+balance
+icon
+color
+note
+title
+amount
+frequency
+enabled
+appVersion
+category
+content
+contact
+includeDiagnostics
+channel
+fullReport
+code
+rateToCny
 

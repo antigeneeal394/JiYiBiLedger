@@ -20,6 +20,10 @@ export struct AppLockOverlay {
   private autoTriggerTimer: number = -1;
 
   aboutToAppear(): void {
+    if (this.autoTriggerTimer >= 0) {
+      clearTimeout(this.autoTriggerTimer);
+      this.autoTriggerTimer = -1;
+    }
     this.autoTriggerTimer = setTimeout(() => {
       this.autoTriggerTimer = -1;
       this.triggerUnlock();

@@ -268,6 +268,7 @@ export struct BudgetEditSheet {
             Row({ space: 10 }) {
               TextInput({ placeholder: '输入预算金额（0 表示不设限）', text: this.totalBudgetInput })
                 .type(InputType.NUMBER_DECIMAL)
+                .maxLength(12)
                 .layoutWeight(1)
                 .height(42)
                 .borderRadius(10)
@@ -285,6 +286,7 @@ export struct BudgetEditSheet {
                 .fontSize(14)
                 .fontColor(Color.White)
                 .backgroundColor(this.themePrimary)
+                .enabled(!this.isSaving)
                 .onClick(() => this.saveTotalBudget())
             }
             .width('100%')
@@ -435,6 +437,7 @@ export struct BudgetEditSheet {
                 text: this.categoryBudgetInput
               })
                 .type(InputType.NUMBER_DECIMAL)
+                .maxLength(12)
                 .layoutWeight(1)
                 .height(40)
                 .borderRadius(10)
@@ -452,6 +455,7 @@ export struct BudgetEditSheet {
                 .fontSize(14)
                 .fontColor(Color.White)
                 .backgroundColor(this.themePrimary)
+                .enabled(!this.isSaving)
                 .onClick(() => this.saveCategoryBudget())
             }
             .width('100%')

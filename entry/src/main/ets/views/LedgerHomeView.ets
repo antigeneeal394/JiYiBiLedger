@@ -161,7 +161,7 @@ export struct LedgerHomeView {
       const segs: string[] = targetDate.split('-');
       const yr: number = Number(segs[0]);
       const mo: number = Number(segs[1]);
-      if (yr >= 2020 && yr <= 2035 && mo >= 1 && mo <= 12) {
+      if (yr >= 2010 && yr <= 2040 && mo >= 1 && mo <= 12) {
         this.currentYear = yr;
         this.currentMonth = mo;
       }
@@ -785,6 +785,8 @@ export struct LedgerHomeView {
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(Color.White)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
@@ -803,6 +805,8 @@ export struct LedgerHomeView {
                     .fontSize(15)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(Color.White)
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
@@ -1107,7 +1111,7 @@ export struct LedgerHomeView {
               .width('100%')
               .borderRadius(20)
               .backgroundColor($r('app.color.bg_card'))
-              .shadow({ radius: 14, color: '#1610B290', offsetX: 0, offsetY: 4 })
+              .shadow({ radius: 14, color: '#14000000', offsetX: 0, offsetY: 4 })
             }
             .width('100%')
             .padding({ left: 16, right: 16 })
@@ -1408,7 +1412,7 @@ export struct LedgerHomeView {
               .width('100%')
               .borderRadius(20)
               .backgroundColor($r('app.color.bg_card'))
-              .shadow({ radius: 14, color: '#1610B290', offsetX: 0, offsetY: 4 })
+              .shadow({ radius: 14, color: '#14000000', offsetX: 0, offsetY: 4 })
             }
             .width('100%')
             .padding({ left: 16, right: 16 })
@@ -1431,6 +1435,7 @@ export struct LedgerHomeView {
                 TextInput({ placeholder: '搜索备注、分类或账户...', text: this.searchKeyword })
                   .layoutWeight(1)
                   .height(34)
+                  .maxLength(40)
                   .fontSize(13)
                   .backgroundColor(Color.Transparent)
                   .fontColor($r('app.color.text_primary'))

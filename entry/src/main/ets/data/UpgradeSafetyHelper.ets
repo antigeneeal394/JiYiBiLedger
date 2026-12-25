@@ -249,24 +249,41 @@ export class UpgradeSafetyHelper {
 
   private static writeAtomicTextFile(targetPath: string, content: string): void {
     const tmpPath: string = `${targetPath}.${Date.now()}.${Math.floor(Math.random() * 100000)}${SAFETY_BACKUP_TMP_SUFFIX}`;
+    const encoder: util.TextEncoder = new util.TextEncoder();
+    const encoded: Uint8Array = encoder.encodeInto(content);
     const file: fileIo.File = fileIo.openSync(
       tmpPath,
       fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
     );
+    let closed: boolean = false;
     try {
-      fileIo.writeSync(file.fd, content);
+      let writtenTotal: number = 0;
+      while (writtenTotal < encoded.byteLength) {
+        const remaining: number = encoded.byteLength - writtenTotal;
+        const written: number = fileIo.writeSync(file.fd, encoded.buffer, {
+          offset: encoded.byteOffset + writtenTotal,
+          length: remaining
+        });
+        if (written <= 0) {
+          throw new Error('安全快照写入不完整，请检查剩余存储空间');
+        }
+        writtenTotal += written;
+      }
       try {
         fileIo.fsyncSync(file.fd);
       } catch (_fsyncErr) {
         // 部分虚拟文件系统不支持 fsync，忽略即可
       }
       fileIo.closeSync(file);
+      closed = true;
       fileIo.renameSync(tmpPath, targetPath);
     } catch (err) {
-      try {
-        fileIo.closeSync(file);
-      } catch (_closeErr) {
-        // 可能已关闭
+      if (!closed) {
+        try {
+          fileIo.closeSync(file);
+        } catch (_closeErr) {
+          // 可能已关闭
+        }
       }
       try {
         fileIo.unlinkSync(tmpPath);

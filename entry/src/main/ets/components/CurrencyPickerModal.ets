@@ -284,19 +284,20 @@ export struct CurrencyPickerModal {
                   Row({ space: 8 }) {
                     ForEach(rowIndices, (optIdx: number) => {
                       Column({ space: 7 }) {
-                        // 首行：紧凑圆标 + 币种名 + ISO 码 + 选中对勾
-                        Row({ space: 6 }) {
+                        // 首行：紧凑圆标 + 币种名与ISO码双层 + 选中对勾（适配 320vp 无截断）
+                        Row({ space: 5 }) {
                           Stack({ alignContent: Alignment.Center }) {
                             Circle()
-                              .width(28)
-                              .height(28)
+                              .width(24)
+                              .height(24)
                               .fill(
                                 this.selectedSymbol === CURRENCY_OPTIONS[optIdx].symbol
                                   ? this.themePrimary
                                   : $r('app.color.bg_card')
                               )
                             Text(CURRENCY_OPTIONS[optIdx].symbol)
-                              .fontSize(CURRENCY_OPTIONS[optIdx].symbol.length >= 3 ? 10 : 14)
+                              .fontSize(CURRENCY_OPTIONS[optIdx].symbol.length >= 3 ? 9 : 12)
+                              .minFontSize(8)
                               .fontWeight(FontWeight.Bold)
                               .fontColor(
                                 this.selectedSymbol === CURRENCY_OPTIONS[optIdx].symbol
@@ -305,10 +306,12 @@ export struct CurrencyPickerModal {
                               )
                               .maxLines(1)
                           }
+                          .flexShrink(0)
 
-                          Row({ space: 4 }) {
+                          Column({ space: 1 }) {
                             Text(CURRENCY_OPTIONS[optIdx].name)
-                              .fontSize(13)
+                              .fontSize(12)
+                              .minFontSize(10)
                               .fontWeight(FontWeight.Bold)
                               .fontColor(
                                 this.selectedSymbol === CURRENCY_OPTIONS[optIdx].symbol
@@ -318,30 +321,32 @@ export struct CurrencyPickerModal {
                               .maxLines(1)
                             Text(CURRENCY_OPTIONS[optIdx].code)
                               .fontSize(10)
+                              .minFontSize(9)
                               .fontColor($r('app.color.text_tertiary'))
                               .maxLines(1)
                           }
-                          .alignItems(VerticalAlign.Bottom)
+                          .alignItems(HorizontalAlign.Start)
                           .layoutWeight(1)
 
                           if (this.selectedSymbol === CURRENCY_OPTIONS[optIdx].symbol) {
                             Stack({ alignContent: Alignment.Center }) {
                               Circle()
-                                .width(16)
-                                .height(16)
+                                .width(15)
+                                .height(15)
                                 .fill(this.themePrimary)
                               AppIcon({
                                 icon: IconRegistry.UI_CHECK,
-                                iconSize: 10,
+                                iconSize: 9,
                                 tintColor: Color.White
                               })
                             }
+                            .flexShrink(0)
                           }
                         }
                         .width('100%')
                         .alignItems(VerticalAlign.Center)
 
-                        // 次行：独占整张卡片宽度，完整显示相对当前主币种汇率（绝不出现 ... 省略号）
+                        // 次行：独占整张卡片宽度，minFontSize 自适应完整显示相对汇率（绝不使用省略号）
                         Text(
                           ExchangeRateManager.formatCardRateHint(
                             CURRENCY_OPTIONS[optIdx],
@@ -349,7 +354,8 @@ export struct CurrencyPickerModal {
                             this.getCustomRatesMap()
                           )
                         )
-                          .fontSize(11)
+                          .fontSize(10.5)
+                          .minFontSize(8.5)
                           .fontWeight(FontWeight.Medium)
                           .fontColor(
                             this.selectedSymbol === CURRENCY_OPTIONS[optIdx].symbol
@@ -360,7 +366,7 @@ export struct CurrencyPickerModal {
                           .maxLines(1)
                       }
                       .layoutWeight(1)
-                      .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+                      .padding({ left: 8, right: 8, top: 9, bottom: 9 })
                       .borderRadius(13)
                       .backgroundColor(
                         this.selectedSymbol === CURRENCY_OPTIONS[optIdx].symbol

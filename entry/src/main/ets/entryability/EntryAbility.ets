@@ -146,7 +146,9 @@ export default class EntryAbility extends UIAbility {
 
   public onForeground(): void {
     Logger.info('EntryAbility', 'onForeground');
-    if (this.context.config !== undefined &&
+    const activeAppearance: string = AppStorage.get<string>(AppConstants.KEY_THEME_APPEARANCE) ?? AppearanceMode.SYSTEM;
+    if (activeAppearance === AppearanceMode.SYSTEM &&
+      this.context.config !== undefined &&
       this.context.config.colorMode !== ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET) {
       const liveSystemDark: boolean =
         this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
@@ -209,8 +211,13 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       if (payload.targetAction === 'quick_record') {
-        const pType: number = typeof payload.presetType === 'number' ? payload.presetType : 0;
-        const pCat: string = typeof payload.presetCategoryName === 'string' ? payload.presetCategoryName : '';
+        const rawType: number = typeof payload.presetType === 'number' && Number.isFinite(payload.presetType)
+          ? Math.floor(payload.presetType)
+          : 0;
+        const pType: number = Math.max(0, Math.min(2, rawType));
+        const pCat: string = typeof payload.presetCategoryName === 'string'
+          ? payload.presetCategoryName.trim().slice(0, 32)
+          : '';
         AppStorage.setOrCreate<number>(AppConstants.KEY_QUICK_RECORD_TYPE, pType);
         AppStorage.setOrCreate<string>(AppConstants.KEY_QUICK_RECORD_CATEGORY, pCat);
         const current: number = AppStorage.get<number>(AppConstants.KEY_QUICK_RECORD_TRIGGER) ?? 0;
@@ -219,13 +226,14 @@ export default class EntryAbility extends UIAbility {
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
         const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
-      } else if (payload.targetAction === 'open_tab' && typeof payload.tabIndex === 'number') {
+      } else if (payload.targetAction === 'open_tab' && typeof payload.tabIndex === 'number' && Number.isFinite(payload.tabIndex)) {
         const safeTab: number = Math.max(0, Math.min(3, Math.floor(payload.tabIndex)));
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, safeTab);
         const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
       } else if (payload.targetAction === 'open_calendar') {
-        const dateKey: string = typeof payload.targetDateKey === 'string' ? payload.targetDateKey.trim() : '';
+        const rawDate: string = typeof payload.targetDateKey === 'string' ? payload.targetDateKey.trim() : '';
+        const dateKey: string = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(rawDate) ? rawDate : '';
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_INDEX, 0);
         const curTabTrig: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_TRIGGER) ?? 0;
         AppStorage.setOrCreate<number>(AppConstants.KEY_TARGET_TAB_TRIGGER, curTabTrig + 1);
@@ -246,10 +254,6 @@ export default class EntryAbility extends UIAbility {
         if (!privacyAgreed) {
           Logger.info('EntryAbility', 'Waiting for user privacy policy consent before initializing RDB');
           return;
-        }
-        const lockEnabled: boolean = await PreferencesManager.getInstance().getAppLockEnabled();
-        if (lockEnabled) {
-          AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, true);
         }
         await AppBootstrapHelper.ensureBusinessStorageReady(this.context);
       })

@@ -39,9 +39,17 @@ export class BackupFileService {
       try {
         const encoder: util.TextEncoder = new util.TextEncoder();
         const encoded: Uint8Array = encoder.encodeInto(content);
-        const written: number = fileIo.writeSync(file.fd, content);
-        if (written < encoded.byteLength && written <= 0 && content.length > 0) {
-          throw new Error('文件写入不完整，请检查剩余存储空间');
+        let writtenTotal: number = 0;
+        while (writtenTotal < encoded.byteLength) {
+          const remaining: number = encoded.byteLength - writtenTotal;
+          const written: number = fileIo.writeSync(file.fd, encoded.buffer, {
+            offset: encoded.byteOffset + writtenTotal,
+            length: remaining
+          });
+          if (written <= 0) {
+            throw new Error('文件写入不完整，请检查剩余存储空间');
+          }
+          writtenTotal += written;
         }
       } finally {
         fileIo.closeSync(file);

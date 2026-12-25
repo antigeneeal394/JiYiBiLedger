@@ -1,5 +1,4 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { AppConstants } from '../constants/AppConstants';
 import { Logger } from '../utils/Logger';
 import { AppearanceMode, ResolvedThemeTokens, ThemeManager, ThemePaletteId } from './ThemeManager';
@@ -97,8 +96,7 @@ export class ThemeRuntimeHelper {
       appCtx.setColorMode(targetMode);
       ThemeRuntimeHelper.lastAppliedColorMode = targetMode;
     } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('ThemeRuntimeHelper', `setColorMode skipped: ${error.message}`);
+      Logger.warn('ThemeRuntimeHelper', `setColorMode skipped: ${Logger.extractErrorMessage(err as Object, 'setColorMode error')}`);
     } finally {
       ThemeRuntimeHelper.isApplyingSystemColorMode = false;
     }

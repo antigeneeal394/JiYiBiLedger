@@ -36,6 +36,7 @@ export struct RecurringManageSheet {
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
@@ -317,10 +318,10 @@ export struct RecurringManageSheet {
     if (res === null) {
       return '输入剩余本金、年利率和期数，自动测算等额本金还款计划';
     }
-    return `月还本金 ${FormatUtils.formatCurrency(res.monthlyPrincipal, this.currencySymbol, false)} · ` +
-      `下期应还 ${FormatUtils.formatCurrency(res.firstPayment, this.currencySymbol, false)} · ` +
-      `每月递减 ${FormatUtils.formatCurrency(res.monthlyDecrease, this.currencySymbol, false)} · ` +
-      `剩余总息 ${FormatUtils.formatCurrency(res.totalInterest, this.currencySymbol, false)}`;
+    return `月还本金 ${FormatUtils.formatCurrency(res.monthlyPrincipal, this.currencySymbol, this.hideAmount)} · ` +
+      `下期应还 ${FormatUtils.formatCurrency(res.firstPayment, this.currencySymbol, this.hideAmount)} · ` +
+      `每月递减 ${FormatUtils.formatCurrency(res.monthlyDecrease, this.currencySymbol, this.hideAmount)} · ` +
+      `剩余总息 ${FormatUtils.formatCurrency(res.totalInterest, this.currencySymbol, this.hideAmount)}`;
   }
 
   private applyLoanCalcToForm(): void {
@@ -364,7 +365,7 @@ export struct RecurringManageSheet {
         return '请输入每期递减金额（如等额本金每月固定减少的利息额）';
       }
       if (rem === 1) {
-        return `当前为最后 1 期（${FormatUtils.formatCurrency(amt, this.currencySymbol, false)}），记账后自动标记已还清`;
+        return `当前为最后 1 期（${FormatUtils.formatCurrency(amt, this.currencySymbol, this.hideAmount)}），记账后自动标记已还清`;
       }
       const second: number = FormatUtils.roundCurrency(amt - step);
       if (second <= 0) {
@@ -372,9 +373,9 @@ export struct RecurringManageSheet {
       }
       const third: number = FormatUtils.roundCurrency(amt - step * 2);
       if (third > 0 && (rem <= 0 || rem >= 3)) {
-        return `走势预览：本期 ${FormatUtils.formatCurrency(amt, this.currencySymbol, false)} → 下期 ${FormatUtils.formatCurrency(second, this.currencySymbol, false)} → 第3期 ${FormatUtils.formatCurrency(third, this.currencySymbol, false)}`;
+        return `走势预览：本期 ${FormatUtils.formatCurrency(amt, this.currencySymbol, this.hideAmount)} → 下期 ${FormatUtils.formatCurrency(second, this.currencySymbol, this.hideAmount)} → 第3期 ${FormatUtils.formatCurrency(third, this.currencySymbol, this.hideAmount)}`;
       }
-      return `走势预览：本期 ${FormatUtils.formatCurrency(amt, this.currencySymbol, false)} → 下期 ${FormatUtils.formatCurrency(second, this.currencySymbol, false)}`;
+      return `走势预览：本期 ${FormatUtils.formatCurrency(amt, this.currencySymbol, this.hideAmount)} → 下期 ${FormatUtils.formatCurrency(second, this.currencySymbol, this.hideAmount)}`;
     }
     if (rem > 0) {
       return `按期计次：剩余 ${rem} 期，每记账 1 期自动减 1，还完自动暂停`;
@@ -390,7 +391,7 @@ export struct RecurringManageSheet {
     }
     const parts: string[] = [];
     if (rule.isDecreasing()) {
-      parts.push(`每期递减 ${FormatUtils.formatCurrency(rule.amountStep, this.currencySymbol, false)}`);
+      parts.push(`每期递减 ${FormatUtils.formatCurrency(rule.amountStep, this.currencySymbol, this.hideAmount)}`);
     }
     if (rule.hasInstallmentLimit()) {
       parts.push(`剩余 ${rule.remainingCount}/${rule.totalCount} 期`);
@@ -523,7 +524,7 @@ export struct RecurringManageSheet {
         } else if (rule.isDecreasing()) {
           const nextAmt: number = FormatUtils.roundCurrency(rule.amount - rule.amountStep);
           toastMsg = nextAmt > 0
-            ? `已记账「${rule.title}」，下期将自动递减为 ${FormatUtils.formatCurrency(nextAmt, this.currencySymbol, false)}`
+            ? `已记账「${rule.title}」，下期将自动递减为 ${FormatUtils.formatCurrency(nextAmt, this.currencySymbol, this.hideAmount)}`
             : `已记账「${rule.title}」，金额已递减完成并自动暂停`;
         }
         this.getUIContext().getPromptAction().showToast({
@@ -555,7 +556,7 @@ export struct RecurringManageSheet {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.deletingRuleId === rule.id) {
+          if (this.isDisposed || this.deletingRuleId === rule.id) {
             return;
           }
           this.deletingRuleId = rule.id;
@@ -1492,10 +1493,12 @@ export struct RecurringManageSheet {
                     .alignItems(HorizontalAlign.Start)
 
                     Text(
-                      `${rule.transactionType === TransactionType.INCOME ? '+' : '-'}${FormatUtils.formatCurrency(rule.amount, this.currencySymbol, false)}`
+                      `${rule.transactionType === TransactionType.INCOME ? '+' : '-'}${FormatUtils.formatCurrency(rule.amount, this.currencySymbol, this.hideAmount)}`
                     )
                       .fontSize(15)
                       .fontWeight(FontWeight.Bold)
+                      .maxLines(1)
+                      .flexShrink(0)
                       .fontColor(
                         rule.isPaidOff()
                           ? $r('app.color.text_tertiary')
@@ -1509,19 +1512,21 @@ export struct RecurringManageSheet {
 
                   Divider().color($r('app.color.divider')).strokeWidth(0.5)
 
-                  Row() {
+                  Row({ space: 6 }) {
                     if (rule.isPaidOff()) {
                       Text('已还清')
                         .fontSize(11)
                         .fontWeight(FontWeight.Medium)
                         .fontColor(this.themePrimary)
-                        .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                        .maxLines(1)
+                        .padding({ left: 8, right: 8, top: 4, bottom: 4 })
                         .borderRadius(10)
                         .backgroundColor(this.themePrimarySoft)
                     } else {
-                      Row({ space: 5 }) {
+                      Row({ space: 4 }) {
                         Toggle({ type: ToggleType.Switch, isOn: rule.enabled })
                           .selectedColor(this.themePrimary)
+                          .enabled(!this.isSaving && this.togglingRuleId !== rule.id)
                           .onChange((isOn: boolean) => {
                             if (isOn !== rule.enabled && this.togglingRuleId !== rule.id) {
                               this.togglingRuleId = rule.id;
@@ -1540,18 +1545,20 @@ export struct RecurringManageSheet {
                               });
                             }
                           })
-                        Text(rule.enabled ? '自动记账' : '已暂停')
+                        Text(rule.enabled ? '自动' : '暂停')
                           .fontSize(11)
+                          .maxLines(1)
                           .fontColor(rule.enabled ? this.themePrimary : $r('app.color.text_tertiary'))
                       }
+                      .flexShrink(1)
                     }
 
-                    Row({ space: 6 }) {
+                    Row({ space: 4 }) {
                       Button('编辑')
-                        .height(28)
-                        .padding({ left: 10, right: 10 })
-                        .borderRadius(14)
-                        .fontSize(11)
+                        .height(26)
+                        .padding({ left: 8, right: 8 })
+                        .borderRadius(13)
+                        .fontSize(10.5)
                         .fontColor($r('app.color.text_primary'))
                         .backgroundColor($r('app.color.bg_card'))
                         .border({ width: 0.8, color: $r('app.color.divider') })
@@ -1560,10 +1567,10 @@ export struct RecurringManageSheet {
 
                       if (!rule.isPaidOff()) {
                         Button('立即记账')
-                          .height(28)
-                          .padding({ left: 10, right: 10 })
-                          .borderRadius(14)
-                          .fontSize(11)
+                          .height(26)
+                          .padding({ left: 6, right: 6 })
+                          .borderRadius(13)
+                          .fontSize(10)
                           .fontColor(this.themePrimary)
                           .backgroundColor(this.themePrimarySoft)
                           .enabled(!this.isSaving)
@@ -1571,10 +1578,10 @@ export struct RecurringManageSheet {
                       }
 
                       Button('删除')
-                        .height(28)
-                        .padding({ left: 10, right: 10 })
-                        .borderRadius(14)
-                        .fontSize(11)
+                        .height(26)
+                        .padding({ left: 8, right: 8 })
+                        .borderRadius(13)
+                        .fontSize(10.5)
                         .fontColor($r('app.color.expense_color'))
                         .backgroundColor($r('app.color.danger_soft'))
                         .enabled(!this.isSaving)

@@ -215,8 +215,14 @@ export struct LedgerHomeView {
   }
 
   onActiveTabChange(): void {
-    if (!this.isActiveTab && this.showMonthPickerModal) {
-      this.showMonthPickerModal = false;
+    if (!this.isActiveTab) {
+      if (this.editTransitionTimer >= 0) {
+        clearTimeout(this.editTransitionTimer);
+        this.editTransitionTimer = -1;
+      }
+      if (this.showMonthPickerModal) {
+        this.showMonthPickerModal = false;
+      }
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadData();
@@ -248,8 +254,6 @@ export struct LedgerHomeView {
       return;
     }
     const seq: number = ++this.loadSeq;
-    this.isDirty = false;
-    this.hasLoadedOnce = true;
     try {
       const snapshot: MonthHomeSnapshot = this.isYearlyMode
         ? await this.repo.getYearHomeSnapshot(
@@ -270,6 +274,8 @@ export struct LedgerHomeView {
       if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
+      this.isDirty = false;
+      this.hasLoadedOnce = true;
       this.monthlyExpense = snapshot.monthlyExpense;
       this.monthlyIncome = snapshot.monthlyIncome;
       this.dailyGroups = snapshot.dailyGroups;
@@ -375,7 +381,7 @@ export struct LedgerHomeView {
     }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
-      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
+      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, this.hideAmount)}」？对应账户余额将同步回滚。`,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: {
@@ -386,7 +392,7 @@ export struct LedgerHomeView {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.deletingTxId === tx.id) {
+          if (this.isDisposed || this.isAppLocked || this.deletingTxId === tx.id) {
             return;
           }
           this.deletingTxId = tx.id;
@@ -542,7 +548,8 @@ export struct LedgerHomeView {
       .fontSize(12)
       .fontWeight(this.selectedTypeFilter === filterVal ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.selectedTypeFilter === filterVal ? Color.White : $r('app.color.text_secondary'))
-      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+      .maxLines(1)
+      .padding({ left: 8, right: 8, top: 5, bottom: 5 })
       .borderRadius(14)
       .backgroundColor(
         this.selectedTypeFilter === filterVal ? this.themePrimary : $r('app.color.bg_card')
@@ -944,18 +951,23 @@ export struct LedgerHomeView {
                       )
                       .backgroundColor($r('app.color.divider'))
 
-                    Row() {
+                    Row({ space: 8 }) {
                       Text(
                         `预算 ${FormatUtils.formatCurrency(this.budgetProgress.budgetAmount, this.currencySymbol, this.hideAmount)} · ` +
                         `已用 ${FormatUtils.formatPercent(this.budgetProgress.usageRatio)}`
                       )
                         .fontSize(11)
                         .fontColor($r('app.color.text_secondary'))
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .layoutWeight(1)
 
                       if (this.budgetProgress.dailyAllowance > 0) {
                         Text(`日均可用 ${FormatUtils.formatCurrency(this.budgetProgress.dailyAllowance, this.currencySymbol, this.hideAmount)}`)
                           .fontSize(11)
                           .fontColor($r('app.color.text_secondary'))
+                          .maxLines(1)
+                          .flexShrink(0)
                       }
                     }
                     .width('100%')
@@ -1099,6 +1111,8 @@ export struct LedgerHomeView {
                             )
                               .fontSize(12)
                               .fontWeight(FontWeight.Medium)
+                              .maxLines(1)
+                              .flexShrink(0)
                               .fontColor(
                                 bp.isOverBudget
                                   ? $r('app.color.expense_color')
@@ -1232,22 +1246,30 @@ export struct LedgerHomeView {
                   .alignItems(VerticalAlign.Center)
 
                   if (this.recurringRules.length > 0) {
-                    Row() {
-                      Row({ space: 10 }) {
+                    Row({ space: 6 }) {
+                      Row({ space: 8 }) {
                         if (this.getRecurringExpenseTotal() > 0) {
                           Text(`固定支 ${FormatUtils.formatCurrency(this.getRecurringExpenseTotal(), this.currencySymbol, this.hideAmount)}`)
                             .fontSize(11)
                             .fontColor($r('app.color.text_secondary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            .flexShrink(1)
                         }
                         if (this.getRecurringIncomeTotal() > 0) {
                           Text(`固定收 ${FormatUtils.formatCurrency(this.getRecurringIncomeTotal(), this.currencySymbol, this.hideAmount)}`)
                             .fontSize(11)
                             .fontColor($r('app.color.income_color'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            .flexShrink(1)
                         }
                         if (this.getRecurringExpenseTotal() === 0 && this.getRecurringIncomeTotal() === 0) {
                           Text('当前规则已全部暂停，点击可重新启用')
                             .fontSize(11)
                             .fontColor($r('app.color.text_tertiary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
                         }
                       }
                       .layoutWeight(1)
@@ -1257,6 +1279,8 @@ export struct LedgerHomeView {
                         Text(this.getNearestRecurringNextRunLabel())
                           .fontSize(11)
                           .fontColor($r('app.color.text_secondary'))
+                          .maxLines(1)
+                          .flexShrink(0)
                       }
                     }
                     .width('100%')
@@ -1402,7 +1426,6 @@ export struct LedgerHomeView {
                                 .maxLines(1)
                             }
                             .layoutWeight(1)
-                            .width('100%')
                             .alignItems(VerticalAlign.Center)
 
                             Text(
@@ -1411,6 +1434,8 @@ export struct LedgerHomeView {
                             )
                               .fontSize(12)
                               .fontWeight(FontWeight.Medium)
+                              .maxLines(1)
+                              .flexShrink(0)
                               .fontColor(
                                 !rule.enabled
                                   ? $r('app.color.text_tertiary')
@@ -1445,6 +1470,8 @@ export struct LedgerHomeView {
                                     : `下次 ${DateUtils.formatShortDate(rule.nextRunAt)}`))
                             )
                               .fontSize(11)
+                              .maxLines(1)
+                              .flexShrink(0)
                               .fontColor(
                                 rule.isPaidOff()
                                   ? this.themePrimary
@@ -1544,16 +1571,17 @@ export struct LedgerHomeView {
             .width('100%')
             .alignItems(VerticalAlign.Center)
 
-            Row() {
-              Row({ space: 6 }) {
+            Row({ space: 6 }) {
+              Row({ space: 4 }) {
                 this.buildFilterChip('全部', -1)
                 this.buildFilterChip('支出', TransactionType.EXPENSE)
                 this.buildFilterChip('收入', TransactionType.INCOME)
                 this.buildFilterChip('转账', TransactionType.TRANSFER)
               }
+              .flexShrink(1)
 
               Row({ space: 2 }) {
-                Row({ space: 3 }) {
+                Row({ space: 2 }) {
                   AppIcon({
                     icon: IconRegistry.UI_LIST,
                     iconSize: 12,
@@ -1561,10 +1589,11 @@ export struct LedgerHomeView {
                   })
                   Text('列表')
                     .fontSize(11)
+                    .maxLines(1)
                     .fontWeight((!this.isCalendarMode || this.isYearlyMode) ? FontWeight.Bold : FontWeight.Normal)
                     .fontColor((!this.isCalendarMode || this.isYearlyMode) ? Color.White : $r('app.color.text_secondary'))
                 }
-                .padding({ left: 8, right: 9, top: 5, bottom: 5 })
+                .padding({ left: 6, right: 7, top: 5, bottom: 5 })
                 .borderRadius(12)
                 .backgroundColor((!this.isCalendarMode || this.isYearlyMode) ? this.themePrimary : Color.Transparent)
                 .alignItems(VerticalAlign.Center)
@@ -1579,7 +1608,7 @@ export struct LedgerHomeView {
                   }
                 })
 
-                Row({ space: 3 }) {
+                Row({ space: 2 }) {
                   AppIcon({
                     icon: IconRegistry.UI_CALENDAR,
                     iconSize: 12,
@@ -1587,10 +1616,11 @@ export struct LedgerHomeView {
                   })
                   Text('日历')
                     .fontSize(11)
+                    .maxLines(1)
                     .fontWeight((this.isCalendarMode && !this.isYearlyMode) ? FontWeight.Bold : FontWeight.Normal)
                     .fontColor((this.isCalendarMode && !this.isYearlyMode) ? Color.White : $r('app.color.text_secondary'))
                 }
-                .padding({ left: 8, right: 9, top: 5, bottom: 5 })
+                .padding({ left: 6, right: 7, top: 5, bottom: 5 })
                 .borderRadius(12)
                 .backgroundColor((this.isCalendarMode && !this.isYearlyMode) ? this.themePrimary : Color.Transparent)
                 .alignItems(VerticalAlign.Center)
@@ -1616,6 +1646,7 @@ export struct LedgerHomeView {
               .padding(2)
               .borderRadius(14)
               .backgroundColor($r('app.color.bg_card'))
+              .flexShrink(0)
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)

@@ -12,8 +12,8 @@
       },
       "isDynamic": true,
       "isDefault": true,
+      "colorMode": "auto",
       "updateEnabled": true,
-      "scheduledUpdateTime": "00:05",
       "updateDuration": 2,
       "defaultDimension": "2*4",
       "supportDimensions": [
@@ -33,8 +33,8 @@
       },
       "isDynamic": true,
       "isDefault": false,
+      "colorMode": "auto",
       "updateEnabled": true,
-      "scheduledUpdateTime": "00:10",
       "updateDuration": 2,
       "defaultDimension": "2*4",
       "supportDimensions": [
@@ -54,8 +54,8 @@
       },
       "isDynamic": true,
       "isDefault": false,
+      "colorMode": "auto",
       "updateEnabled": true,
-      "scheduledUpdateTime": "00:15",
       "updateDuration": 2,
       "defaultDimension": "2*4",
       "supportDimensions": [
@@ -75,8 +75,8 @@
       },
       "isDynamic": true,
       "isDefault": false,
+      "colorMode": "auto",
       "updateEnabled": true,
-      "scheduledUpdateTime": "00:20",
       "updateDuration": 2,
       "defaultDimension": "4*4",
       "supportDimensions": [
@@ -96,8 +96,8 @@
       },
       "isDynamic": true,
       "isDefault": false,
+      "colorMode": "auto",
       "updateEnabled": true,
-      "scheduledUpdateTime": "00:25",
       "updateDuration": 2,
       "defaultDimension": "4*4",
       "supportDimensions": [

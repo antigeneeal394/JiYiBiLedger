@@ -7,13 +7,15 @@ import { IconRegistry } from '../common/utils/IconRegistry';
 export struct AppIcon {
   @Prop icon: string = 'ic_cat_bill';
   @Prop iconSize: number = 18;
-  @Prop tintColor: ResourceColor = Color.White;
+  @Prop tintColor: ResourceColor = $r('app.color.text_primary');
 
   build() {
     Image(IconRegistry.resolveMedia(this.icon))
-      .width(this.iconSize)
-      .height(this.iconSize)
+      .width(Number.isFinite(this.iconSize) && this.iconSize > 0 ? this.iconSize : 18)
+      .height(Number.isFinite(this.iconSize) && this.iconSize > 0 ? this.iconSize : 18)
       .objectFit(ImageFit.Contain)
       .fillColor(this.tintColor)
+      .draggable(false)
+      .accessibilityLevel('no')
   }
 }

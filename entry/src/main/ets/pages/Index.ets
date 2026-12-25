@@ -80,6 +80,9 @@ struct Index {
     }
     // 每分钟检查一次系统时间，支持“随时间流转配色”与“跟随时间日浅夜深”在前台无缝自动过渡
     this.themeClockTimer = setInterval(() => {
+      if (this.isDisposed) {
+        return;
+      }
       if (this.themePalette === ThemePaletteId.AUTO_TIME || this.themeAppearance === AppearanceMode.AUTO_TIME) {
         const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
         ThemeRuntimeHelper.refreshForCurrentTime(hostCtx);
@@ -171,11 +174,17 @@ struct Index {
       return;
     }
     AppBootstrapHelper.acceptPrivacyAndInit(hostCtx).then(() => {
+      if (this.isDisposed) {
+        return;
+      }
       if (!this.isAppLocked) {
         this.schedulePendingQuickRecord();
       }
     }).catch((err: Error) => {
       Logger.error('Index', `acceptPrivacyAndInit failed: ${err.message}`);
+      if (this.isDisposed) {
+        return;
+      }
       this.getUIContext().getPromptAction().showToast({
         message: err.message || '初始化失败，请重试',
         duration: 2200

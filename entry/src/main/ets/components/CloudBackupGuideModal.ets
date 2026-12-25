@@ -59,7 +59,11 @@ export struct CloudBackupGuideModal {
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .flexShrink(1)
               }
+              .layoutWeight(1)
               .alignItems(VerticalAlign.Center)
 
               Stack({ alignContent: Alignment.Center }) {
@@ -106,13 +110,18 @@ export struct CloudBackupGuideModal {
                       .fontSize(15)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(Color.White)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      .flexShrink(1)
                     Text('已就绪')
                       .fontSize(10)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(Color.White)
+                      .maxLines(1)
                       .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                       .borderRadius(7)
                       .backgroundColor('#38FFFFFF')
+                      .flexShrink(0)
                   }
                   .alignItems(VerticalAlign.Center)
 
@@ -141,18 +150,23 @@ export struct CloudBackupGuideModal {
 
             // 方式一：华为系统云备份与手机克隆（全自动）
             Column({ space: 10 }) {
-              Row() {
+              Row({ space: 6 }) {
                 Text('方式一：华为云空间自动备份（推荐）')
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
                 Text('全自动')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.themePrimary)
+                  .maxLines(1)
                   .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                   .borderRadius(7)
                   .backgroundColor(this.themePrimarySoft)
+                  .flexShrink(0)
               }
               .width('100%')
               .justifyContent(FlexAlign.SpaceBetween)
@@ -218,26 +232,31 @@ export struct CloudBackupGuideModal {
             .borderRadius(14)
             .backgroundColor($r('app.color.bg_input'))
 
-            // 方式二：华为云盘跨设备一键同步（手机 / 平板互通）
+            // 方式二：华为云盘跨手机一键同步（仅手机端适配）
             Column({ space: 10 }) {
-              Row() {
-                Text('方式二：华为云盘跨设备同步')
+              Row({ space: 6 }) {
+                Text('方式二：华为云盘跨手机同步')
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
-                Text('多设备互通')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
+                Text('多机互通')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
                   .fontColor($r('app.color.transfer_color'))
+                  .maxLines(1)
                   .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                   .borderRadius(7)
                   .backgroundColor($r('app.color.bg_card'))
+                  .flexShrink(0)
               }
               .width('100%')
               .justifyContent(FlexAlign.SpaceBetween)
               .alignItems(VerticalAlign.Center)
 
-              Text('点击下方按钮后，在系统文件选择器左侧选择「云盘（Huawei Drive）」保存或选取「记一笔账_云盘同步.json」，即可在手机、平板等设备间随时同步账本。')
+              Text('点击下方按钮后，在系统文件选择器左侧选择「云盘（Huawei Drive）」保存或选取「记一笔账_云盘同步.json」，即可在多台华为手机之间随时同步账本。')
                 .fontSize(11)
                 .lineHeight(17)
                 .fontColor($r('app.color.text_secondary'))

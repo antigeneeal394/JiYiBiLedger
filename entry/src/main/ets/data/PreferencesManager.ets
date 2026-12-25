@@ -77,14 +77,16 @@ export class PreferencesManager {
     }
   }
 
+  public isReady(): boolean {
+    return this.pref !== null;
+  }
+
   /**
    * 跨进程场景（EntryFormAbility 桌面卡片进程）重新从磁盘读取最新偏好设置
    */
   public async refreshFromDisk(context: common.Context, syncSystemColorMode: boolean = false): Promise<void> {
     try {
-      if (typeof preferences.removePreferencesFromCache === 'function') {
-        await preferences.removePreferencesFromCache(context, PREFS_NAME);
-      }
+      await preferences.removePreferencesFromCache(context, { name: PREFS_NAME });
       this.pref = await preferences.getPreferences(context, PREFS_NAME);
       await this.syncAllToAppStorage(context, syncSystemColorMode);
       this.isLoaded = true;
@@ -324,7 +326,7 @@ export class PreferencesManager {
       for (let i: number = 0; i < rawArr.length; i++) {
         const item: UserCategoryNoteBucket = rawArr[i];
         if (item !== undefined && item !== null &&
-          typeof item.categoryId === 'number' && item.categoryId >= 0 &&
+          typeof item.categoryId === 'number' && Number.isInteger(item.categoryId) && item.categoryId >= 0 &&
           Array.isArray(item.notes)) {
           const cleanNotes: string[] = [];
           for (let j: number = 0; j < item.notes.length; j++) {
@@ -557,7 +559,7 @@ export class PreferencesManager {
             contact: typeof item.contact === 'string' ? item.contact.trim() : '',
             includeDiagnostics: typeof item.includeDiagnostics === 'boolean' ? item.includeDiagnostics : true,
             channel: typeof item.channel === 'string' && item.channel.trim().length > 0 ? item.channel.trim() : '已复制',
-            createdAt: typeof item.createdAt === 'number' && item.createdAt > 0 ? item.createdAt : Date.now(),
+            createdAt: typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) && item.createdAt > 0 ? item.createdAt : Date.now(),
             fullReport: typeof item.fullReport === 'string' && item.fullReport.length > 0 ? item.fullReport : item.content.trim()
           });
         }
@@ -712,7 +714,7 @@ export class PreferencesManager {
   }
 
   public async setLastBackupAt(timestampMs: number): Promise<void> {
-    const safeTs: number = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
+    const safeTs: number = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : 0;
     AppStorage.setOrCreate<number>(AppConstants.KEY_LAST_BACKUP_AT, safeTs);
     if (this.pref === null) {
       return;
@@ -747,7 +749,7 @@ export class PreferencesManager {
   }
 
   public async setLastUpgradeBackupAt(timestampMs: number): Promise<void> {
-    const safeTs: number = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : Date.now();
+    const safeTs: number = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : 0;
     AppStorage.setOrCreate<number>(AppConstants.KEY_UPGRADE_BACKUP_AT, safeTs);
     if (this.pref === null) {
       return;

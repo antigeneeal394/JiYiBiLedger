@@ -72,12 +72,13 @@ export default class EntryBackupAbility extends BackupExtensionAbility {
       Logger.info('EntryBackupAbility', 'Database file does not exist yet; skipping checkpoint');
       return false;
     }
+    let store: relationalStore.RdbStore | null = null;
     try {
       const config: relationalStore.StoreConfig = {
         name: DatabaseSchema.DB_NAME,
         securityLevel: relationalStore.SecurityLevel.S1
       };
-      const store: relationalStore.RdbStore = await relationalStore.getRdbStore(this.context, config);
+      store = await relationalStore.getRdbStore(this.context, config);
       const rs: relationalStore.ResultSet = await store.querySql('PRAGMA wal_checkpoint(TRUNCATE)');
       try {
         if (rs.goToFirstRow()) {
@@ -107,6 +108,14 @@ export default class EntryBackupAbility extends BackupExtensionAbility {
         `checkpointRdbSafely skipped: ${Logger.extractErrorMessage(err as Object, 'checkpoint error')}`
       );
       return false;
+    } finally {
+      if (store !== null) {
+        try {
+          await store.close();
+        } catch (_closeErr) {
+          // 忽略关闭异常
+        }
+      }
     }
   }
 
@@ -130,6 +139,7 @@ export default class EntryBackupAbility extends BackupExtensionAbility {
    */
   private async sanitizeRestoredPreferencesSafely(): Promise<void> {
     try {
+      await preferences.removePreferencesFromCache(this.context, { name: PREFS_NAME });
       const pref: preferences.Preferences = await preferences.getPreferences(this.context, PREFS_NAME);
       await pref.put(KEY_ACTIVE_FORM_IDS, '');
       await pref.put(KEY_WIDGET_SNAPSHOT, '');
@@ -148,12 +158,13 @@ export default class EntryBackupAbility extends BackupExtensionAbility {
       Logger.info('EntryBackupAbility', 'No restored database file found; skipping integrity_check');
       return;
     }
+    let store: relationalStore.RdbStore | null = null;
     try {
       const config: relationalStore.StoreConfig = {
         name: DatabaseSchema.DB_NAME,
         securityLevel: relationalStore.SecurityLevel.S1
       };
-      const store: relationalStore.RdbStore = await relationalStore.getRdbStore(this.context, config);
+      store = await relationalStore.getRdbStore(this.context, config);
       const rs: relationalStore.ResultSet = await store.querySql('PRAGMA integrity_check');
       try {
         let rowCount: number = 0;
@@ -179,6 +190,14 @@ export default class EntryBackupAbility extends BackupExtensionAbility {
         'EntryBackupAbility',
         `verifyRestoredRdbSafely skipped: ${Logger.extractErrorMessage(err as Object, 'integrity error')}`
       );
+    } finally {
+      if (store !== null) {
+        try {
+          await store.close();
+        } catch (_closeErr) {
+          // 忽略关闭异常
+        }
+      }
     }
   }
 }

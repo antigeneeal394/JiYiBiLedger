@@ -11,7 +11,7 @@ import { CalculatorUtils } from '../main/ets/common/utils/CalculatorUtils';
 import { CsvFormatter, CsvTransactionRow } from '../main/ets/common/utils/CsvFormatter';
 import { CsvImportParser, ParsedCsvBatch } from '../main/ets/common/utils/CsvImportParser';
 import { DateUtils, TimeRange } from '../main/ets/common/utils/DateUtils';
-import { ExchangeRateManager } from '../main/ets/common/utils/ExchangeRateManager';
+import { CurrencyOptionMeta, ExchangeRateManager } from '../main/ets/common/utils/ExchangeRateManager';
 import { FeedbackHelper } from '../main/ets/common/utils/FeedbackHelper';
 import { FormatUtils } from '../main/ets/common/utils/FormatUtils';
 import { IconRegistry } from '../main/ets/common/utils/IconRegistry';
@@ -25,7 +25,7 @@ import {
   RecurringFrequency,
   RecurringRuleItem
 } from '../main/ets/model/RecurringModel';
-import { TransactionItem, TransactionType } from '../main/ets/model/TransactionModel';
+import { getTransactionTypeLabel, TransactionItem, TransactionType } from '../main/ets/model/TransactionModel';
 
 export default function ledgerUtilsTest(): void {
   describe('JiYiBiLedgerCoreUtilsTest', () => {
@@ -418,12 +418,14 @@ export default function ledgerUtilsTest(): void {
       expect(CalculatorUtils.evaluate('10*5')).assertEqual(0);
       expect(CalculatorUtils.evaluate('9999999999999')).assertEqual(999999999999.99);
 
-      // 3. DateUtils 非法时间拦截与 ISO 解析
+      // 3. DateUtils 非法时间拦截、UTC Z 与 ISO 时区偏移解析
       expect(DateUtils.parseFlexibleDateTime('2026-12-25 25:00') === 0).assertTrue();
-      expect(DateUtils.parseFlexibleDateTime('2026-12-25T08:30:00Z') > 0).assertTrue();
+      expect(DateUtils.parseFlexibleDateTime('2026-12-25T08:30:00Z')).assertEqual(Date.UTC(2026, 11, 25, 8, 30, 0));
+      expect(DateUtils.parseFlexibleDateTime('2026-12-25T16:30:00+08:00')).assertEqual(Date.UTC(2026, 11, 25, 8, 30, 0));
 
-      // 4. CsvImportParser：天猫归类日用购物、旧版支付宝表头、未闭合引号抛错
+      // 4. CsvImportParser：天猫归类日用购物、旧版支付宝表头、微信部分退款保留、JP¥/₩、热狗与未闭合引号抛错
       expect(CsvImportParser.inferCategoryName(TransactionType.EXPENSE, '', '天猫超市订单')).assertEqual('日用购物');
+      expect(CsvImportParser.inferCategoryName(TransactionType.EXPENSE, '', '热狗面包')).assertEqual('餐饮');
       const oldAlipayCsv: string =
         '支付宝交易记录明细查询\n' +
         '交易创建时间,交易分类,交易对方,对方账号,商品说明,收/支,金额（元）,收/付款方式,交易状态,交易号,商家订单号,备注\n' +
@@ -432,6 +434,11 @@ export default function ledgerUtilsTest(): void {
       expect(oldAliBatch.detectedSource).assertEqual('支付宝账单');
       expect(oldAliBatch.rows.length).assertEqual(1);
       expect(oldAliBatch.rows[0].amount).assertEqual(29.9);
+      const partialRefundWx: string =
+        '微信支付账单明细,,,,,,,,\n' +
+        '交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注\n' +
+        '2026-12-14 10:00:00,商户消费,测试店,零食,支出,JP¥1280,零钱,已退款(￥20.00),W1,M1,';
+      expect(CsvImportParser.parseStatement(partialRefundWx).rows.length).assertEqual(1);
 
       let threwUnclosedQuote: boolean = false;
       try {
@@ -448,19 +455,12 @@ export default function ledgerUtilsTest(): void {
       const longUrl: string = FeedbackHelper.buildGitHubIssueUrl('Bug', '测'.repeat(500), 'x'.repeat(8000));
       expect(longUrl.length <= 7500).assertTrue();
 
-      // 6. BackupUtils 拒绝重复 ID 与未来 schemaVersion
+      // 6. BackupUtils 拒绝重复 ID 与未来 schemaVersion（避免 ArkTS 无类型对象字面量）
       let threwDupId: boolean = false;
       try {
-        BackupUtils.parseBackup(JSON.stringify({
-          schemaVersion: 3,
-          accounts: [
-            { id: 1, name: 'A', balance: 0 },
-            { id: 1, name: 'B', balance: 0 }
-          ],
-          categories: [{ id: 1, name: '餐饮' }],
-          budgets: [],
-          transactions: []
-        }));
+        BackupUtils.parseBackup(
+          '{"schemaVersion":3,"accounts":[{"id":1,"name":"A","balance":0},{"id":1,"name":"B","balance":0}],"categories":[{"id":1,"name":"餐饮"}],"budgets":[],"transactions":[]}'
+        );
       } catch (_err) {
         threwDupId = true;
       }
@@ -468,25 +468,38 @@ export default function ledgerUtilsTest(): void {
 
       let threwFutureSchema: boolean = false;
       try {
-        BackupUtils.parseBackup(JSON.stringify({
-          schemaVersion: 99,
-          accounts: [{ id: 1, name: 'A', balance: 0 }],
-          categories: [{ id: 1, name: '餐饮' }],
-          budgets: [],
-          transactions: []
-        }));
+        BackupUtils.parseBackup(
+          '{"schemaVersion":99,"accounts":[{"id":1,"name":"A","balance":0}],"categories":[{"id":1,"name":"餐饮"}],"budgets":[],"transactions":[]}'
+        );
       } catch (_err) {
         threwFutureSchema = true;
       }
       expect(threwFutureSchema).assertTrue();
 
       // 7. ExchangeRateManager 外币标签替换、剥离与未知币种归零
-      const usdMeta = ExchangeRateManager.getByCode('USD');
+      const usdMeta: CurrencyOptionMeta = ExchangeRateManager.getByCode('USD');
       const replacedNote: string = ExchangeRateManager.appendForeignAmountToNote('午餐 · 原币 $10', 100, usdMeta);
       expect(replacedNote).assertEqual('午餐 · 原币 $100');
       expect(ExchangeRateManager.stripForeignAmountTag(replacedNote)).assertEqual('午餐');
+      expect(ExchangeRateManager.stripForeignAmountTag('午餐 · 原币 $10 · 报销')).assertEqual('午餐 · 报销');
       expect(ExchangeRateManager.stripForeignAmountTag('原币 $10')).assertEqual('');
       expect(ExchangeRateManager.convertAmount(100, 'XYZ', 'CNY')).assertEqual(0);
+      expect(FormatUtils.parseAmount('1,2,3')).assertEqual(0);
+      expect(FormatUtils.parseAmount('1,234.56')).assertEqual(1234.56);
+
+      // 8. 第四轮边界断言：ThemeManager NaN 时段、IconRegistry 未知 ic_* 兜底与未知账单类型文案
+      const nanSlot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(Number.NaN);
+      expect(nanSlot.slotId.length > 0).assertTrue();
+      const nanTokens: ResolvedThemeTokens = ThemeManager.resolve(
+        ThemePaletteId.AUTO_TIME,
+        AppearanceMode.AUTO_TIME,
+        false,
+        Number.NaN
+      );
+      expect(nanTokens.primary.startsWith('#')).assertTrue();
+      expect(IconRegistry.normalizeKey('ic_not_exists')).assertEqual('ic_cat_bill');
+      expect(getTransactionTypeLabel(99)).assertEqual('未知');
+      expect(getTransactionTypeLabel(TransactionType.TRANSFER)).assertEqual('转账');
     });
   });
 }

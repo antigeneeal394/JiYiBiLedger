@@ -168,7 +168,7 @@ export struct AccountEditSheet {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.isDeleting) {
+          if (this.isDisposed || this.isDeleting) {
             return;
           }
           this.isDeleting = true;
@@ -335,6 +335,9 @@ export struct AccountEditSheet {
               Text('信用卡欠款可输入负数，如 -1200')
                 .fontSize(11)
                 .fontColor($r('app.color.text_tertiary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
@@ -475,6 +478,7 @@ export struct AccountEditSheet {
                 .fontColor($r('app.color.text_tertiary'))
             }
             .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
 
             Toggle({ type: ToggleType.Switch, isOn: this.includeInNetWorth })
               .selectedColor(this.themePrimary)

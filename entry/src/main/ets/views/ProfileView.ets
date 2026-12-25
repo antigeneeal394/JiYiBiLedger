@@ -82,6 +82,7 @@ export struct ProfileView {
   private loadSeq: number = 0;
   private lockRevertTimer: number = -1;
   private clearConfirmTimer: number = -1;
+  private isTogglingHideAmount: boolean = false;
   private isDisposed: boolean = false;
 
   aboutToAppear(): void {
@@ -235,6 +236,9 @@ export struct ProfileView {
 
       const reason: string = targetOn ? '验证身份以开启隐私应用锁' : '验证身份以关闭隐私应用锁';
       const verified: boolean = await BiometricAuthHelper.authenticate(reason);
+      if (this.isDisposed || this.isAppLocked) {
+        return;
+      }
       if (verified) {
         await PreferencesManager.getInstance().setAppLockEnabled(targetOn);
         if (!this.isDisposed) {
@@ -254,8 +258,8 @@ export struct ProfileView {
         }
       }
     } catch (_err) {
-      this.scheduleLockSwitchRevert();
-      if (!this.isDisposed) {
+      if (!this.isDisposed && !this.isAppLocked) {
+        this.scheduleLockSwitchRevert();
         this.getUIContext().getPromptAction().showToast({
           message: '身份验证异常，设置未更改',
           duration: 1800
@@ -392,7 +396,7 @@ export struct ProfileView {
           value: '立即恢复',
           fontColor: this.themePrimary,
           action: () => {
-            if (this.isBusy) {
+            if (this.isBusy || this.isDisposed || this.isAppLocked) {
               return;
             }
             this.isBusy = true;
@@ -474,7 +478,7 @@ export struct ProfileView {
         primaryButton: {
           value: '更新快照',
           action: () => {
-            if (this.isBusy) {
+            if (this.isBusy || this.isDisposed || this.isAppLocked) {
               return;
             }
             this.isBusy = true;
@@ -501,7 +505,7 @@ export struct ProfileView {
           value: '立即恢复',
           fontColor: this.themePrimary,
           action: () => {
-            if (this.isBusy) {
+            if (this.isBusy || this.isDisposed || this.isAppLocked) {
               return;
             }
             this.isBusy = true;
@@ -552,7 +556,7 @@ export struct ProfileView {
     this.isBusy = true;
     try {
       const csvText: string | null = await BackupFileService.pickAndReadCsvStatement(context);
-      if (csvText === null) {
+      if (csvText === null || this.isDisposed || this.isAppLocked) {
         return;
       }
       const res: CsvImportResult = await this.repo.importFromCsvText(csvText);
@@ -595,7 +599,9 @@ export struct ProfileView {
         value: '继续清空',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          this.scheduleFinalClearAllBillsDialog();
+          if (!this.isDisposed && !this.isAppLocked) {
+            this.scheduleFinalClearAllBillsDialog();
+          }
         }
       }
     });
@@ -632,7 +638,9 @@ export struct ProfileView {
         value: '确认永久清空',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          this.executeClearAllBills();
+          if (!this.isDisposed && !this.isAppLocked) {
+            this.executeClearAllBills();
+          }
         }
       }
     });
@@ -644,10 +652,11 @@ export struct ProfileView {
     }
     const hostContext: common.Context | undefined = this.getUIContext().getHostContext();
     this.isBusy = true;
-    this.repo.clearAllTransactions().then(() => {
+    this.repo.clearAllTransactions().then(async () => {
       if (hostContext !== undefined) {
-        UpgradeSafetyHelper.deleteLocalSafetyBackup(hostContext).catch(() => false);
+        UpgradeSafetyHelper.deleteLocalSafetyBackup(hostContext);
       }
+      await PreferencesManager.getInstance().setLastUpgradeBackupAt(0);
       if (!this.isDisposed) {
         this.getUIContext().getPromptAction().showToast({
           message: '全部账单已永久清空，各账户余额已回滚',
@@ -1017,12 +1026,15 @@ export struct ProfileView {
               Toggle({ type: ToggleType.Switch, isOn: this.hideAmount })
                 .selectedColor(this.themePrimary)
                 .onChange((isOn: boolean) => {
-                  if (isOn === this.hideAmount) {
+                  if (isOn === this.hideAmount || this.isTogglingHideAmount || this.isDisposed || this.isAppLocked) {
                     return;
                   }
+                  this.isTogglingHideAmount = true;
                   PreferencesManager.getInstance().setHideAmount(isOn).then(() => {
                     FormSyncManager.syncAllWidgets();
-                  }).catch(() => {});
+                  }).catch(() => {}).finally(() => {
+                    this.isTogglingHideAmount = false;
+                  });
                 })
             }
             .width('100%')

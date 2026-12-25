@@ -33,7 +33,8 @@ enum CsvSourceKind {
 const EXPENSE_SPECIFIC_RULES: KeywordCategoryRule[] = [
   { categoryName: '日用购物', keywords: ['天猫', '小红书'] },
   { categoryName: '交通出行', keywords: ['美团单车', '美团打车'] },
-  { categoryName: '医疗健康', keywords: ['美团买药'] }
+  { categoryName: '医疗健康', keywords: ['美团买药'] },
+  { categoryName: '餐饮', keywords: ['热狗'] }
 ];
 
 const EXPENSE_CATEGORY_RULES: KeywordCategoryRule[] = [
@@ -88,7 +89,8 @@ export class CsvImportParser {
           currentCell += ch;
         }
       } else {
-        if (ch === '"' && currentCell.length === 0) {
+        if (ch === '"' && currentCell.trim().length === 0) {
+          currentCell = '';
           inQuotes = true;
         } else if (ch === ',') {
           currentRow.push(currentCell.trim());
@@ -363,7 +365,7 @@ export class CsvImportParser {
     if (status.length === 0) {
       return false;
     }
-    if (status.indexOf('部分退款') >= 0) {
+    if (status.indexOf('部分退款') >= 0 || /已退款\s*[（(]/.test(status)) {
       return false;
     }
     return status.indexOf('已退款') >= 0 ||
@@ -380,7 +382,7 @@ export class CsvImportParser {
 
   private static parseMoneyString(raw: string): number {
     const cleaned: string = raw
-      .replace(/HK\$|US\$|NT\$|[¥￥$€£,\s]/gi, '')
+      .replace(/JP¥|HK\$|US\$|NT\$|[¥￥$€£₩,\s]/gi, '')
       .replace(/元/g, '');
     if (cleaned.length === 0 || !/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
       return 0;

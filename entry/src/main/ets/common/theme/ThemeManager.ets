@@ -194,7 +194,8 @@ export class ThemeManager {
    * 05:00-09:59 晨曦 | 10:00-16:59 晴昼 | 17:00-20:59 暮霞 | 21:00-04:59 星夜
    */
   public static getTimeSlotForHour(hour: number): TimeSlotInfo {
-    const h: number = ((Math.floor(hour) % 24) + 24) % 24;
+    const safeHour: number = Number.isFinite(hour) ? hour : 12;
+    const h: number = ((Math.floor(safeHour) % 24) + 24) % 24;
     if (h >= 5 && h < 10) {
       return {
         slotId: 'dawn',
@@ -235,7 +236,8 @@ export class ThemeManager {
    * 跟随时间模式下的深浅色判定：06:00-18:59 为浅色，19:00-05:59 为深色
    */
   public static isNightHourForDarkMode(hour: number): boolean {
-    const h: number = ((Math.floor(hour) % 24) + 24) % 24;
+    const safeHour: number = Number.isFinite(hour) ? hour : 12;
+    const h: number = ((Math.floor(safeHour) % 24) + 24) % 24;
     return h < 6 || h >= 19;
   }
 
@@ -442,7 +444,8 @@ export class ThemeManager {
   ): ResolvedThemeTokens {
     const normPalette: string = ThemeManager.normalizePaletteId(paletteId);
     const normAppearance: string = ThemeManager.normalizeAppearanceMode(appearanceMode);
-    const hour: number = new Date(nowMs).getHours();
+    const safeNow: number = Number.isFinite(nowMs) ? nowMs : Date.now();
+    const hour: number = new Date(safeNow).getHours();
     const slot: TimeSlotInfo = ThemeManager.getTimeSlotForHour(hour);
 
     let effectiveIsDark: boolean = systemIsDark;

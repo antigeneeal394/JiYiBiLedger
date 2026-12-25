@@ -31,6 +31,7 @@ export struct PeriodGridPickerModal {
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
   @State browsingYear: number = new Date().getFullYear();
+  @State safeInitialYear: number = new Date().getFullYear();
   @State showingYearGrid: boolean = false;
   @State yearGridStart: number = 2018;
 
@@ -38,7 +39,9 @@ export struct PeriodGridPickerModal {
   private nowMonth: number = new Date().getMonth() + 1;
 
   aboutToAppear(): void {
-    const safeYear: number = Math.max(MIN_YEAR, Math.min(MAX_YEAR, this.initialYear));
+    const rawYear: number = Number.isFinite(this.initialYear) ? Math.floor(this.initialYear) : this.nowYear;
+    const safeYear: number = Math.max(MIN_YEAR, Math.min(MAX_YEAR, rawYear));
+    this.safeInitialYear = safeYear;
     this.browsingYear = safeYear;
     this.showingYearGrid = this.isYearOnly;
     this.yearGridStart = this.computePageStart(safeYear);
@@ -63,7 +66,7 @@ export struct PeriodGridPickerModal {
   }
 
   private isSelectedMonth(month: number): boolean {
-    return this.browsingYear === this.initialYear && month === this.initialMonth;
+    return this.browsingYear === this.safeInitialYear && month === this.initialMonth;
   }
 
   private isTodayMonth(month: number): boolean {
@@ -71,7 +74,7 @@ export struct PeriodGridPickerModal {
   }
 
   private isSelectedYear(year: number): boolean {
-    return year === (this.isYearOnly ? this.initialYear : this.browsingYear);
+    return year === (this.isYearOnly ? this.safeInitialYear : this.browsingYear);
   }
 
   private handlePickYear(year: number): void {
@@ -111,27 +114,30 @@ export struct PeriodGridPickerModal {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-              Row({ space: 10 }) {
+              Row({ space: 8 }) {
                 Text(this.isYearOnly ? '今年' : '本月')
                   .fontSize(12)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.themePrimary)
-                  .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                  .maxLines(1)
+                  .padding({ left: 10, right: 10, top: 6, bottom: 6 })
                   .borderRadius(12)
                   .backgroundColor(this.themePrimarySoft)
                   .onClick(() => this.handlePickCurrent())
 
                 Stack({ alignContent: Alignment.Center }) {
                   Circle()
-                    .width(26)
-                    .height(26)
+                    .width(34)
+                    .height(34)
                     .fill($r('app.color.bg_input'))
                   AppIcon({
                     icon: IconRegistry.UI_CLOSE,
-                    iconSize: 14,
+                    iconSize: 15,
                     tintColor: $r('app.color.text_tertiary')
                   })
                 }
+                .width(36)
+                .height(36)
                 .onClick(() => this.onCancel())
               }
               .alignItems(VerticalAlign.Center)
@@ -145,8 +151,8 @@ export struct PeriodGridPickerModal {
               Row() {
                 Stack({ alignContent: Alignment.Center }) {
                   Circle()
-                    .width(34)
-                    .height(34)
+                    .width(36)
+                    .height(36)
                     .fill($r('app.color.bg_input'))
                   AppIcon({
                     icon: IconRegistry.UI_ARROW_LEFT,
@@ -154,17 +160,24 @@ export struct PeriodGridPickerModal {
                     tintColor: this.yearGridStart > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
                   })
                 }
+                .width(36)
+                .height(36)
+                .enabled(this.yearGridStart > MIN_YEAR)
+                .opacity(this.yearGridStart > MIN_YEAR ? 1 : 0.45)
                 .onClick(() => this.shiftYearPage(-1))
 
                 Text(`${this.yearGridStart}年 - ${this.yearGridStart + 11}年`)
                   .fontSize(15)
+                  .minFontSize(12)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
+                  .maxLines(1)
+                  .flexShrink(1)
 
                 Stack({ alignContent: Alignment.Center }) {
                   Circle()
-                    .width(34)
-                    .height(34)
+                    .width(36)
+                    .height(36)
                     .fill($r('app.color.bg_input'))
                   AppIcon({
                     icon: IconRegistry.UI_ARROW_RIGHT,
@@ -172,6 +185,10 @@ export struct PeriodGridPickerModal {
                     tintColor: this.yearGridStart + 11 < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
                   })
                 }
+                .width(36)
+                .height(36)
+                .enabled(this.yearGridStart + 11 < MAX_YEAR)
+                .opacity(this.yearGridStart + 11 < MAX_YEAR ? 1 : 0.45)
                 .onClick(() => this.shiftYearPage(1))
               }
               .width('100%')
@@ -181,11 +198,13 @@ export struct PeriodGridPickerModal {
               // 3×4 年份点选宫格
               Column({ space: 10 }) {
                 ForEach(YEAR_ROW_OFFSETS, (rowOffsets: number[], rowIdx: number) => {
-                  Row({ space: 10 }) {
+                  Row({ space: 8 }) {
                     ForEach(rowOffsets, (offset: number) => {
                       Column({ space: 2 }) {
                         Text(`${this.yearGridStart + offset}年`)
                           .fontSize(14)
+                          .minFontSize(11)
+                          .maxLines(1)
                           .fontWeight(
                             this.isSelectedYear(this.yearGridStart + offset) ? FontWeight.Bold : FontWeight.Medium
                           )
@@ -198,7 +217,8 @@ export struct PeriodGridPickerModal {
                           )
                         if (this.yearGridStart + offset === this.nowYear && !this.isSelectedYear(this.yearGridStart + offset)) {
                           Text('今年')
-                            .fontSize(9)
+                            .fontSize(10)
+                            .maxLines(1)
                             .fontColor(this.themePrimary)
                         }
                       }
@@ -221,7 +241,7 @@ export struct PeriodGridPickerModal {
                   }
                   .width('100%')
                 }, (rowOffsets: number[], rowIdx: number) =>
-                  `yr_row_${rowIdx}_${this.yearGridStart}_${this.browsingYear}_${this.initialYear}_${this.themePrimary}`
+                  `yr_row_${rowIdx}_${this.yearGridStart}_${this.browsingYear}_${this.safeInitialYear}_${this.themePrimary}`
                 )
               }
               .width('100%')
@@ -241,8 +261,8 @@ export struct PeriodGridPickerModal {
               Row() {
                 Stack({ alignContent: Alignment.Center }) {
                   Circle()
-                    .width(34)
-                    .height(34)
+                    .width(36)
+                    .height(36)
                     .fill($r('app.color.bg_input'))
                   AppIcon({
                     icon: IconRegistry.UI_ARROW_LEFT,
@@ -250,6 +270,10 @@ export struct PeriodGridPickerModal {
                     tintColor: this.browsingYear > MIN_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
                   })
                 }
+                .width(36)
+                .height(36)
+                .enabled(this.browsingYear > MIN_YEAR)
+                .opacity(this.browsingYear > MIN_YEAR ? 1 : 0.45)
                 .onClick(() => this.shiftBrowsingYear(-1))
 
                 Row({ space: 4 }) {
@@ -257,6 +281,7 @@ export struct PeriodGridPickerModal {
                     .fontSize(16)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
                   AppIcon({
                     icon: IconRegistry.UI_ARROW_DOWN,
                     iconSize: 14,
@@ -274,8 +299,8 @@ export struct PeriodGridPickerModal {
 
                 Stack({ alignContent: Alignment.Center }) {
                   Circle()
-                    .width(34)
-                    .height(34)
+                    .width(36)
+                    .height(36)
                     .fill($r('app.color.bg_input'))
                   AppIcon({
                     icon: IconRegistry.UI_ARROW_RIGHT,
@@ -283,6 +308,10 @@ export struct PeriodGridPickerModal {
                     tintColor: this.browsingYear < MAX_YEAR ? $r('app.color.text_primary') : $r('app.color.text_tertiary')
                   })
                 }
+                .width(36)
+                .height(36)
+                .enabled(this.browsingYear < MAX_YEAR)
+                .opacity(this.browsingYear < MAX_YEAR ? 1 : 0.45)
                 .onClick(() => this.shiftBrowsingYear(1))
               }
               .width('100%')
@@ -292,11 +321,13 @@ export struct PeriodGridPickerModal {
               // 3×4 月份点选宫格（点一下直接生效）
               Column({ space: 10 }) {
                 ForEach(MONTH_ROWS, (rowMonths: number[], rowIdx: number) => {
-                  Row({ space: 10 }) {
+                  Row({ space: 8 }) {
                     ForEach(rowMonths, (m: number) => {
                       Column({ space: 2 }) {
                         Text(`${m}月`)
                           .fontSize(15)
+                          .minFontSize(12)
+                          .maxLines(1)
                           .fontWeight(this.isSelectedMonth(m) ? FontWeight.Bold : FontWeight.Medium)
                           .fontColor(
                             this.isSelectedMonth(m)
@@ -305,7 +336,8 @@ export struct PeriodGridPickerModal {
                           )
                         if (this.isTodayMonth(m) && !this.isSelectedMonth(m)) {
                           Text('本月')
-                            .fontSize(9)
+                            .fontSize(10)
+                            .maxLines(1)
                             .fontColor(this.themePrimary)
                         }
                       }
@@ -328,7 +360,7 @@ export struct PeriodGridPickerModal {
                   }
                   .width('100%')
                 }, (rowMonths: number[], rowIdx: number) =>
-                  `mo_row_${rowIdx}_${this.browsingYear}_${this.initialYear}_${this.initialMonth}_${this.themePrimary}`
+                  `mo_row_${rowIdx}_${this.browsingYear}_${this.safeInitialYear}_${this.initialMonth}_${this.themePrimary}`
                 )
               }
               .width('100%')

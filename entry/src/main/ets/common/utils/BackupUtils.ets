@@ -288,7 +288,7 @@ export class BackupUtils {
     const budgets: BackupBudgetRecord[] = [];
     for (let i: number = 0; i < rawObj.budgets.length; i++) {
       const b: BackupBudgetRecord = rawObj.budgets[i];
-      if (b === null || typeof b !== 'object' || typeof b.yearMonth !== 'string') {
+      if (b === null || typeof b !== 'object' || Array.isArray(b) || typeof b.yearMonth !== 'string') {
         continue;
       }
       const ym: string = b.yearMonth.trim();
@@ -319,7 +319,7 @@ export class BackupUtils {
         yearMonth: ym,
         categoryId: catId,
         amount: FormatUtils.roundCurrency(amt),
-        updatedAt: BackupUtils.safeFiniteNumber(b.updatedAt, Date.now())
+        updatedAt: BackupUtils.safeTimestamp(b.updatedAt, Date.now())
       });
     }
 
@@ -327,7 +327,7 @@ export class BackupUtils {
     const transactions: BackupTransactionRecord[] = [];
     for (let i: number = 0; i < rawObj.transactions.length; i++) {
       const t: BackupTransactionRecord = rawObj.transactions[i];
-      if (t === null || typeof t !== 'object') {
+      if (t === null || typeof t !== 'object' || Array.isArray(t)) {
         continue;
       }
       const amt: number = FormatUtils.roundCurrency(BackupUtils.safeBoundedAmount(t.amount, 0, false));
@@ -348,6 +348,10 @@ export class BackupUtils {
       if (txType === TransactionType.TRANSFER && (!accountIds.has(toAccId) || toAccId === accId)) {
         continue;
       }
+      const rawCatId: number = txType === TransactionType.TRANSFER
+        ? 0
+        : Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(t.categoryId, 0)));
+      const safeCatId: number = rawCatId > 0 && categoryIds.has(rawCatId) ? rawCatId : 0;
       const id: number = BackupUtils.safePositiveInt(t.id, i + 1);
       if (txIds.has(id)) {
         throw new Error(`备份账单存在重复 ID：${id}`);
@@ -358,15 +362,13 @@ export class BackupUtils {
         id: id,
         transactionType: txType,
         amount: amt,
-        categoryId: txType === TransactionType.TRANSFER
-          ? 0
-          : Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(t.categoryId, 0))),
+        categoryId: safeCatId,
         accountId: accId,
         toAccountId: txType === TransactionType.TRANSFER ? toAccId : 0,
         note: typeof t.note === 'string' ? BackupUtils.cleanText(t.note, 200) : '',
-        occurredAt: BackupUtils.safeFiniteNumber(t.occurredAt, now),
-        createdAt: BackupUtils.safeFiniteNumber(t.createdAt, now),
-        updatedAt: BackupUtils.safeFiniteNumber(t.updatedAt, now)
+        occurredAt: BackupUtils.safeTimestamp(t.occurredAt, now),
+        createdAt: BackupUtils.safeTimestamp(t.createdAt, now),
+        updatedAt: BackupUtils.safeTimestamp(t.updatedAt, now)
       });
     }
 
@@ -375,7 +377,7 @@ export class BackupUtils {
     if (Array.isArray(rawObj.recurringRules)) {
       for (let i: number = 0; i < rawObj.recurringRules.length; i++) {
         const r: BackupRecurringRecord = rawObj.recurringRules[i];
-        if (r === null || typeof r !== 'object' || typeof r.title !== 'string' || r.title.trim().length === 0) {
+        if (r === null || typeof r !== 'object' || Array.isArray(r) || typeof r.title !== 'string' || r.title.trim().length === 0) {
           continue;
         }
         const amt: number = FormatUtils.roundCurrency(BackupUtils.safeBoundedAmount(r.amount, 0, false));
@@ -394,6 +396,12 @@ export class BackupUtils {
           continue;
         }
         if (rType === TransactionType.TRANSFER && (!accountIds.has(toAccId) || toAccId === accId)) {
+          continue;
+        }
+        const rawRuleCatId: number = rType === TransactionType.TRANSFER
+          ? 0
+          : Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.categoryId, 0)));
+        if (rType !== TransactionType.TRANSFER && rawRuleCatId > 0 && !categoryIds.has(rawRuleCatId)) {
           continue;
         }
         const id: number = BackupUtils.safePositiveInt(r.id, i + 1);
@@ -415,6 +423,7 @@ export class BackupUtils {
         const parsedRem: number = Math.max(0, Math.min(600, Math.floor(BackupUtils.safeFiniteNumber(r.remainingCount, 0))));
         const rawTotal: number = Math.max(0, Math.min(600, Math.floor(BackupUtils.safeFiniteNumber(r.totalCount, 0))));
         const parsedTotal: number = parsedRem > 0 && rawTotal < parsedRem ? parsedRem : rawTotal;
+        const isPaidOff: boolean = parsedTotal > 0 && parsedRem === 0;
         recurringRules.push({
           id: id,
           title: BackupUtils.cleanText(r.title, 60),
@@ -423,17 +432,15 @@ export class BackupUtils {
           amountStep: FormatUtils.roundCurrency(Math.max(0, BackupUtils.safeBoundedAmount(r.amountStep, 0, false))),
           totalCount: parsedTotal,
           remainingCount: parsedRem,
-          categoryId: rType === TransactionType.TRANSFER
-            ? 0
-            : Math.max(0, Math.floor(BackupUtils.safeFiniteNumber(r.categoryId, 0))),
+          categoryId: rawRuleCatId,
           accountId: accId,
           toAccountId: rType === TransactionType.TRANSFER ? toAccId : 0,
           note: typeof r.note === 'string' ? BackupUtils.cleanText(r.note, 200) : '',
           frequency: freq,
           dayOfPeriod: safeDay,
-          nextRunAt: BackupUtils.safeFiniteNumber(r.nextRunAt, Date.now()),
-          enabled: typeof r.enabled === 'boolean' ? r.enabled : true,
-          createdAt: BackupUtils.safeFiniteNumber(r.createdAt, Date.now())
+          nextRunAt: BackupUtils.safeTimestamp(r.nextRunAt, Date.now()),
+          enabled: isPaidOff ? false : (typeof r.enabled === 'boolean' ? r.enabled : true),
+          createdAt: BackupUtils.safeTimestamp(r.createdAt, Date.now())
         });
       }
     }
@@ -442,7 +449,7 @@ export class BackupUtils {
       appName: typeof rawObj.appName === 'string' ? BackupUtils.cleanText(rawObj.appName, 40) : AppConstants.APP_NAME,
       schemaVersion: rawSchemaVer,
       appVersion: typeof rawObj.appVersion === 'string' ? BackupUtils.cleanText(rawObj.appVersion, 24) : '1.0.0',
-      exportedAt: BackupUtils.safeFiniteNumber(rawObj.exportedAt, Date.now()),
+      exportedAt: BackupUtils.safeTimestamp(rawObj.exportedAt, Date.now()),
       accounts: accounts,
       categories: categories,
       budgets: budgets,
@@ -472,6 +479,13 @@ export class BackupUtils {
 
   private static safeFiniteNumber(value: number, fallback: number): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  }
+
+  private static safeTimestamp(value: number, fallback: number): number {
+    if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 8640000000000000) {
+      return Math.floor(value);
+    }
+    return fallback;
   }
 
   private static safePositiveInt(value: number, fallback: number): number {

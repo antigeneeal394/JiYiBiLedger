@@ -182,14 +182,16 @@ export class LedgerRepository {
     }
     account.name = trimmedName;
     let resultId: number = account.id;
-    if (account.id > 0) {
-      const updatedRows: number = await this.accountDao.updateAccount(account);
-      if (updatedRows <= 0) {
-        throw new Error('待更新的账户不存在');
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      if (account.id > 0) {
+        const updatedRows: number = await this.accountDao.updateAccount(account);
+        if (updatedRows <= 0) {
+          throw new Error('待更新的账户不存在');
+        }
+      } else {
+        resultId = await this.accountDao.insertAccount(account);
       }
-    } else {
-      resultId = await this.accountDao.insertAccount(account);
-    }
+    }, 'LedgerRepository');
     this.notifyDataChanged();
     return resultId;
   }
@@ -265,24 +267,26 @@ export class LedgerRepository {
     if (trimmedName.length === 0) {
       throw new Error('分类名称不能为空');
     }
-    const existingList: CategoryItem[] = await this.getCategoriesInternal();
-    for (let i: number = 0; i < existingList.length; i++) {
-      const item: CategoryItem = existingList[i];
-      if (item.transactionType === category.transactionType && item.name === trimmedName && item.id !== category.id) {
-        throw new Error(`已存在同名分类「${trimmedName}」`);
-      }
-    }
     category.name = trimmedName;
 
     let resultId: number = category.id;
-    if (category.id > 0) {
-      const updatedRows: number = await this.categoryDao.updateCategory(category);
-      if (updatedRows <= 0) {
-        throw new Error('待更新的分类不存在');
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      const existingList: CategoryItem[] = await this.categoryDao.getAllCategories();
+      for (let i: number = 0; i < existingList.length; i++) {
+        const item: CategoryItem = existingList[i];
+        if (item.transactionType === category.transactionType && item.name === trimmedName && item.id !== category.id) {
+          throw new Error(`已存在同名分类「${trimmedName}」`);
+        }
       }
-    } else {
-      resultId = await this.categoryDao.insertCategory(category);
-    }
+      if (category.id > 0) {
+        const updatedRows: number = await this.categoryDao.updateCategory(category);
+        if (updatedRows <= 0) {
+          throw new Error('待更新的分类不存在');
+        }
+      } else {
+        resultId = await this.categoryDao.insertCategory(category);
+      }
+    }, 'LedgerRepository');
     this.notifyDataChanged();
     return resultId;
   }
@@ -363,8 +367,12 @@ export class LedgerRepository {
       tx.transactionType !== TransactionType.TRANSFER) {
       throw new Error('账单类型无效');
     }
-    if (!Number.isFinite(tx.amount) || FormatUtils.roundCurrency(tx.amount) <= 0) {
-      throw new Error('记账金额必须大于 0');
+    const roundedAmount: number = FormatUtils.roundCurrency(tx.amount);
+    if (!Number.isFinite(tx.amount) || roundedAmount <= 0 || roundedAmount > 1e12) {
+      throw new Error('记账金额必须大于 0 且不超过 1 万亿');
+    }
+    if (!Number.isFinite(tx.occurredAt) || tx.occurredAt < 0 || Math.abs(tx.occurredAt) > 8.64e15) {
+      throw new Error('记账时间格式无效');
     }
     if (tx.accountId <= 0) {
       throw new Error('请选择有效的记账账户');
@@ -373,20 +381,49 @@ export class LedgerRepository {
       if (tx.toAccountId <= 0 || tx.toAccountId === tx.accountId) {
         throw new Error('转账的转出与转入账户不能相同');
       }
-      tx.categoryId = 0;
+    } else if (tx.id <= 0 && tx.categoryId <= 0) {
+      throw new Error(tx.transactionType === TransactionType.INCOME ? '请选择收入分类' : '请选择消费分类');
     }
-    tx.amount = FormatUtils.roundCurrency(tx.amount);
 
-    let id: number = tx.id;
-    if (tx.id > 0) {
-      await this.transactionDao.updateWithBalanceSync(tx);
-    } else {
-      id = await this.transactionDao.insertWithBalanceSync(tx);
-    }
+    const sanitizedTx: TransactionItem = new TransactionItem();
+    sanitizedTx.id = tx.id;
+    sanitizedTx.transactionType = tx.transactionType;
+    sanitizedTx.amount = roundedAmount;
+    sanitizedTx.categoryId = tx.transactionType === TransactionType.TRANSFER ? 0 : tx.categoryId;
+    sanitizedTx.accountId = tx.accountId;
+    sanitizedTx.toAccountId = tx.transactionType === TransactionType.TRANSFER ? tx.toAccountId : 0;
+    sanitizedTx.note = tx.note;
+    sanitizedTx.occurredAt = tx.occurredAt;
+    sanitizedTx.createdAt = tx.createdAt;
+    sanitizedTx.updatedAt = tx.updatedAt;
+
+    let id: number = sanitizedTx.id;
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      const accounts: AccountItem[] = await this.accountDao.getAllAccounts();
+      const accountIds: Set<number> = new Set<number>();
+      for (let i: number = 0; i < accounts.length; i++) {
+        accountIds.add(accounts[i].id);
+      }
+      if (!accountIds.has(sanitizedTx.accountId)) {
+        throw new Error('所选记账账户不存在，请重新选择');
+      }
+      if (sanitizedTx.transactionType === TransactionType.TRANSFER && !accountIds.has(sanitizedTx.toAccountId)) {
+        throw new Error('所选转入账户不存在，请重新选择');
+      }
+      if (sanitizedTx.id > 0) {
+        await this.transactionDao.updateWithBalanceSyncInTx(sanitizedTx);
+      } else {
+        id = await this.transactionDao.insertWithBalanceSyncInTx(sanitizedTx);
+      }
+    }, 'LedgerRepository');
+    tx.amount = roundedAmount;
+    tx.categoryId = sanitizedTx.categoryId;
+    tx.toAccountId = sanitizedTx.toAccountId;
+
     this.notifyDataChanged();
-    if (tx.accountId > 0) {
+    if (sanitizedTx.accountId > 0) {
       try {
-        await PreferencesManager.getInstance().setDefaultAccountId(tx.accountId);
+        await PreferencesManager.getInstance().setDefaultAccountId(sanitizedTx.accountId);
       } catch (err) {
         Logger.warn(
           'LedgerRepository',
@@ -510,11 +547,19 @@ export class LedgerRepository {
   }
 
   public async saveBudget(year: number, month: number, categoryId: number, amount: number): Promise<void> {
-    if (!Number.isFinite(amount) || amount < 0) {
+    if (!Number.isFinite(amount) || amount < 0 || amount > 1e12) {
       throw new Error('预算金额格式无效');
     }
+    if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      throw new Error('预算月份无效');
+    }
+    if (!Number.isInteger(categoryId) || categoryId < 0) {
+      throw new Error('预算分类无效');
+    }
     const ym: string = DateUtils.formatYearMonth(year, month);
-    await this.budgetDao.upsertBudget(ym, categoryId, amount);
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      await this.budgetDao.upsertBudget(ym, categoryId, amount);
+    }, 'LedgerRepository');
     this.notifyDataChanged();
   }
 
@@ -1287,21 +1332,30 @@ export class LedgerRepository {
 
     const now: number = Date.now();
     let id: number = rule.id;
-    if (rule.id > 0) {
-      const existing: RecurringRuleItem | null = await this.recurringDao.getById(rule.id);
-      if (existing === null) {
-        throw new Error('未找到对应的周期账单规则');
-      }
-      // 若原规则已还清，本次编辑重新设置了剩余期数，则自动恢复启用
-      if (existing.isPaidOff() && rule.remainingCount > 0) {
-        rule.enabled = true;
-      }
-      const scheduleChanged: boolean =
-        existing.frequency !== rule.frequency || existing.dayOfPeriod !== rule.dayOfPeriod;
-      if (rule.nextRunAt <= 0) {
-        if (!scheduleChanged && existing.nextRunAt > now) {
-          rule.nextRunAt = existing.nextRunAt;
-        } else {
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      if (rule.id > 0) {
+        const existing: RecurringRuleItem | null = await this.recurringDao.getById(rule.id);
+        if (existing === null) {
+          throw new Error('未找到对应的周期账单规则');
+        }
+        // 若原规则已还清，本次编辑重新设置了剩余期数，则自动恢复启用
+        if (existing.isPaidOff() && rule.remainingCount > 0) {
+          rule.enabled = true;
+        }
+        const scheduleChanged: boolean =
+          existing.frequency !== rule.frequency || existing.dayOfPeriod !== rule.dayOfPeriod;
+        if (rule.nextRunAt <= 0) {
+          if (!scheduleChanged && existing.nextRunAt > now) {
+            rule.nextRunAt = existing.nextRunAt;
+          } else {
+            rule.nextRunAt = DateUtils.computeNextRecurringRun(
+              rule.frequency,
+              rule.dayOfPeriod,
+              now,
+              false
+            );
+          }
+        } else if (scheduleChanged && rule.nextRunAt === existing.nextRunAt) {
           rule.nextRunAt = DateUtils.computeNextRecurringRun(
             rule.frequency,
             rule.dayOfPeriod,
@@ -1309,55 +1363,56 @@ export class LedgerRepository {
             false
           );
         }
-      } else if (scheduleChanged && rule.nextRunAt === existing.nextRunAt) {
-        rule.nextRunAt = DateUtils.computeNextRecurringRun(
-          rule.frequency,
-          rule.dayOfPeriod,
-          now,
-          false
-        );
+        await this.recurringDao.updateRule(rule);
+      } else {
+        if (rule.nextRunAt <= 0) {
+          rule.nextRunAt = DateUtils.computeNextRecurringRun(
+            rule.frequency,
+            rule.dayOfPeriod,
+            now,
+            false
+          );
+        }
+        id = await this.recurringDao.insertRule(rule);
       }
-      await this.recurringDao.updateRule(rule);
-    } else {
-      if (rule.nextRunAt <= 0) {
-        rule.nextRunAt = DateUtils.computeNextRecurringRun(
-          rule.frequency,
-          rule.dayOfPeriod,
-          now,
-          false
-        );
-      }
-      id = await this.recurringDao.insertRule(rule);
-    }
+    }, 'LedgerRepository');
     this.notifyDataChanged();
     return id;
   }
 
   public async toggleRecurringRule(ruleId: number, enabled: boolean): Promise<void> {
-    const existing: RecurringRuleItem | null = await this.recurringDao.getById(ruleId);
-    if (existing === null) {
-      return;
+    let mutated: boolean = false;
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      const existing: RecurringRuleItem | null = await this.recurringDao.getById(ruleId);
+      if (existing === null) {
+        return;
+      }
+      if (enabled && existing.isPaidOff()) {
+        throw new Error('该规则已还清（剩余 0 期），请先编辑剩余期数后再开启');
+      }
+      const now: number = Date.now();
+      if (enabled && existing.nextRunAt <= now) {
+        const freshNext: number = DateUtils.computeNextRecurringRun(
+          existing.frequency,
+          existing.dayOfPeriod,
+          now,
+          false
+        );
+        await this.recurringDao.setEnabled(ruleId, true, freshNext);
+      } else {
+        await this.recurringDao.setEnabled(ruleId, enabled);
+      }
+      mutated = true;
+    }, 'LedgerRepository');
+    if (mutated) {
+      this.notifyDataChanged();
     }
-    if (enabled && existing.isPaidOff()) {
-      throw new Error('该规则已还清（剩余 0 期），请先编辑剩余期数后再开启');
-    }
-    const now: number = Date.now();
-    if (enabled && existing.nextRunAt <= now) {
-      const freshNext: number = DateUtils.computeNextRecurringRun(
-        existing.frequency,
-        existing.dayOfPeriod,
-        now,
-        false
-      );
-      await this.recurringDao.setEnabled(ruleId, true, freshNext);
-    } else {
-      await this.recurringDao.setEnabled(ruleId, enabled);
-    }
-    this.notifyDataChanged();
   }
 
   public async deleteRecurringRule(ruleId: number): Promise<void> {
-    await this.recurringDao.deleteRule(ruleId);
+    await RdbHelper.getInstance().runInTransaction(async () => {
+      await this.recurringDao.deleteRule(ruleId);
+    }, 'LedgerRepository');
     this.notifyDataChanged();
   }
 
@@ -1464,80 +1519,109 @@ export class LedgerRepository {
 
       for (let i: number = 0; i < dueRules.length; i++) {
         const rule: RecurringRuleItem = dueRules[i];
-        if (rule.isPaidOff()) {
-          await RdbHelper.getInstance().runInTransaction(async () => {
-            await this.recurringDao.updateExecutionState(rule.id, rule.nextRunAt, rule.amount, 0, false);
-          }, 'LedgerRepository');
-          continue;
-        }
+        try {
+          if (rule.isPaidOff()) {
+            await RdbHelper.getInstance().runInTransaction(async () => {
+              const freshPaid: RecurringRuleItem | null = await this.recurringDao.getById(rule.id);
+              if (freshPaid !== null && freshPaid.isPaidOff() && freshPaid.enabled) {
+                await this.recurringDao.updateExecutionState(
+                  freshPaid.id,
+                  freshPaid.nextRunAt,
+                  freshPaid.amount,
+                  0,
+                  false
+                );
+              }
+            }, 'LedgerRepository');
+            continue;
+          }
 
-        let scheduledAt: number = rule.nextRunAt;
-        let currentAmount: number = rule.amount;
-        let currentRemaining: number = rule.remainingCount;
-        let currentEnabled: boolean = rule.enabled;
-        let cycles: number = 0;
+          let scheduledAt: number = rule.nextRunAt;
+          let currentAmount: number = rule.amount;
+          let currentRemaining: number = rule.remainingCount;
+          let currentEnabled: boolean = rule.enabled;
+          let cycles: number = 0;
 
-        while (currentEnabled && scheduledAt > 0 && scheduledAt <= nowMs && cycles < maxCatchUpCycles) {
-          const nextRemaining: number = rule.hasInstallmentLimit()
-            ? Math.max(0, currentRemaining - 1)
-            : currentRemaining;
-          let nextEnabled: boolean = currentEnabled;
-          let nextAmount: number = currentAmount;
-          if (rule.hasInstallmentLimit() && nextRemaining <= 0) {
-            nextEnabled = false;
-          } else if (rule.amountStep > 0) {
-            const decreased: number = FormatUtils.roundCurrency(currentAmount - rule.amountStep);
-            if (decreased <= 0) {
+          while (currentEnabled && scheduledAt > 0 && scheduledAt <= nowMs && cycles < maxCatchUpCycles) {
+            const nextRemaining: number = rule.hasInstallmentLimit()
+              ? Math.max(0, currentRemaining - 1)
+              : currentRemaining;
+            let nextEnabled: boolean = currentEnabled;
+            let nextAmount: number = currentAmount;
+            if (rule.hasInstallmentLimit() && nextRemaining <= 0) {
               nextEnabled = false;
-            } else {
-              nextAmount = decreased;
+            } else if (rule.amountStep > 0) {
+              const decreased: number = FormatUtils.roundCurrency(currentAmount - rule.amountStep);
+              if (decreased <= 0) {
+                nextEnabled = false;
+              } else {
+                nextAmount = decreased;
+              }
+            }
+            let nextAt: number = DateUtils.computeNextRecurringRun(
+              rule.frequency,
+              rule.dayOfPeriod,
+              scheduledAt,
+              false
+            );
+            let hitGuardBreak: boolean = false;
+            if (nextAt <= scheduledAt) {
+              nextAt = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false);
+              hitGuardBreak = true;
+            }
+            const isFinalCycleOfBatch: boolean = !nextEnabled || cycles + 1 >= maxCatchUpCycles || hitGuardBreak;
+            const persistedNextRun: number = (isFinalCycleOfBatch && nextEnabled && nextAt <= nowMs)
+              ? DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false)
+              : nextAt;
+
+            const tx: TransactionItem = new TransactionItem();
+            tx.transactionType = rule.transactionType;
+            tx.amount = currentAmount;
+            tx.categoryId = rule.categoryId;
+            tx.accountId = rule.accountId;
+            tx.toAccountId = rule.toAccountId;
+            tx.note = this.buildRecurringTxNote(rule, true, nextRemaining);
+            tx.occurredAt = scheduledAt;
+
+            const executed: boolean = await RdbHelper.getInstance().runInTransaction(async () => {
+              const fresh: RecurringRuleItem | null = await this.recurringDao.getById(rule.id);
+              if (fresh === null || !fresh.enabled || fresh.nextRunAt !== scheduledAt ||
+                fresh.amount !== currentAmount || fresh.remainingCount !== currentRemaining) {
+                return false;
+              }
+              if (fresh.isPaidOff()) {
+                await this.recurringDao.updateExecutionState(fresh.id, fresh.nextRunAt, fresh.amount, 0, false);
+                return false;
+              }
+              await this.transactionDao.insertWithBalanceSyncInTx(tx);
+              await this.recurringDao.updateExecutionState(
+                rule.id,
+                persistedNextRun,
+                nextAmount,
+                nextRemaining,
+                nextEnabled
+              );
+              return true;
+            }, 'LedgerRepository');
+
+            if (!executed) {
+              break;
+            }
+            postedCount++;
+            cycles++;
+            currentRemaining = nextRemaining;
+            currentAmount = nextAmount;
+            currentEnabled = nextEnabled;
+            scheduledAt = persistedNextRun;
+            if (hitGuardBreak) {
+              break;
             }
           }
-          let nextAt: number = DateUtils.computeNextRecurringRun(
-            rule.frequency,
-            rule.dayOfPeriod,
-            scheduledAt,
-            false
+        } catch (ruleErr) {
+          Logger.warn(
+            'LedgerRepository',
+            `process recurring rule #${rule.id} skipped: ${Logger.extractErrorMessage(ruleErr as Object, 'rule error')}`
           );
-          let hitGuardBreak: boolean = false;
-          if (nextAt <= scheduledAt) {
-            nextAt = DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false);
-            hitGuardBreak = true;
-          }
-          const isFinalCycleOfBatch: boolean = !nextEnabled || cycles + 1 >= maxCatchUpCycles || hitGuardBreak;
-          const persistedNextRun: number = (isFinalCycleOfBatch && nextEnabled && nextAt <= nowMs)
-            ? DateUtils.computeNextRecurringRun(rule.frequency, rule.dayOfPeriod, nowMs, false)
-            : nextAt;
-
-          const tx: TransactionItem = new TransactionItem();
-          tx.transactionType = rule.transactionType;
-          tx.amount = currentAmount;
-          tx.categoryId = rule.categoryId;
-          tx.accountId = rule.accountId;
-          tx.toAccountId = rule.toAccountId;
-          tx.note = this.buildRecurringTxNote(rule, true, nextRemaining);
-          tx.occurredAt = scheduledAt;
-
-          await RdbHelper.getInstance().runInTransaction(async () => {
-            await this.transactionDao.insertWithBalanceSyncInTx(tx);
-            await this.recurringDao.updateExecutionState(
-              rule.id,
-              persistedNextRun,
-              nextAmount,
-              nextRemaining,
-              nextEnabled
-            );
-          }, 'LedgerRepository');
-
-          postedCount++;
-          cycles++;
-          currentRemaining = nextRemaining;
-          currentAmount = nextAmount;
-          currentEnabled = nextEnabled;
-          scheduledAt = persistedNextRun;
-          if (hitGuardBreak) {
-            break;
-          }
         }
       }
       return postedCount;
@@ -2069,7 +2153,8 @@ export class LedgerRepository {
       }
       for (let i: number = 0; i < accounts.length; i++) {
         const lowerName: string = accounts[i].name.toLowerCase();
-        if (accounts[i].id !== excludeId && (lowerName.indexOf(cleaned) >= 0 || cleaned.indexOf(lowerName) >= 0)) {
+        if (accounts[i].id !== excludeId && cleaned.length >= 2 && lowerName.length >= 2 &&
+          (lowerName.indexOf(cleaned) >= 0 || cleaned.indexOf(lowerName) >= 0)) {
           return accounts[i].id;
         }
       }

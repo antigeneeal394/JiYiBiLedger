@@ -118,8 +118,14 @@ export struct StatisticsView {
   }
 
   onActiveTabChange(): void {
-    if (!this.isActiveTab && this.showPickerModal) {
-      this.showPickerModal = false;
+    if (!this.isActiveTab) {
+      if (this.editTransitionTimer >= 0) {
+        clearTimeout(this.editTransitionTimer);
+        this.editTransitionTimer = -1;
+      }
+      if (this.showPickerModal) {
+        this.showPickerModal = false;
+      }
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
       this.reloadActiveData();
@@ -471,7 +477,7 @@ export struct StatisticsView {
     }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
-      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
+      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, this.hideAmount)}」？对应账户余额将同步回滚。`,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: { value: '取消', action: () => {} },
@@ -479,7 +485,7 @@ export struct StatisticsView {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.deletingTxId === tx.id) {
+          if (this.isDisposed || this.isAppLocked || this.deletingTxId === tx.id) {
             return;
           }
           this.deletingTxId = tx.id;
@@ -889,45 +895,48 @@ export struct StatisticsView {
             .alignItems(VerticalAlign.Center)
           } else {
             // 单周期栏：左右切换 + 宫格点选年月/年份 + 支出/收入（紧凑排布适配 360vp 窄屏）
-            Row() {
-              Row({ space: 4 }) {
+            Row({ space: 6 }) {
+              Row({ space: 3 }) {
                 Text('‹')
                   .fontSize(20)
                   .fontWeight(FontWeight.Medium)
                   .fontColor($r('app.color.text_secondary'))
-                  .width(26)
+                  .width(24)
                   .height(30)
                   .textAlign(TextAlign.Center)
                   .borderRadius(15)
                   .backgroundColor($r('app.color.bg_input'))
                   .onClick(() => this.shiftPeriod(-1))
 
-                Row({ space: 3 }) {
+                Row({ space: 2 }) {
                   Text(
                     this.viewMode === VIEW_MODE_YEAR
                       ? `${this.currentYear}年`
                       : `${this.currentYear}年${this.currentMonth}月`
                   )
-                    .fontSize(13)
+                    .fontSize(12.5)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
                     .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .flexShrink(1)
                   Text('▾')
                     .fontSize(10)
                     .fontColor(this.themePrimary)
                 }
                 .height(30)
-                .padding({ left: 8, right: 8 })
+                .padding({ left: 6, right: 6 })
                 .borderRadius(15)
                 .backgroundColor($r('app.color.bg_input'))
                 .alignItems(VerticalAlign.Center)
+                .flexShrink(1)
                 .onClick(() => this.openPicker(PICKER_TARGET_SINGLE))
 
                 Text('›')
                   .fontSize(20)
                   .fontWeight(FontWeight.Medium)
                   .fontColor($r('app.color.text_secondary'))
-                  .width(26)
+                  .width(24)
                   .height(30)
                   .textAlign(TextAlign.Center)
                   .borderRadius(15)
@@ -936,15 +945,17 @@ export struct StatisticsView {
 
                 if (!this.isCurrentPeriod()) {
                   Text(this.viewMode === VIEW_MODE_YEAR ? '今年' : '本月')
-                    .fontSize(11)
+                    .fontSize(10.5)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.themePrimary)
-                    .padding({ left: 7, right: 7, top: 5, bottom: 5 })
+                    .maxLines(1)
+                    .padding({ left: 6, right: 6, top: 5, bottom: 5 })
                     .borderRadius(12)
                     .backgroundColor(this.themePrimarySoft)
                     .onClick(() => this.jumpToCurrentPeriod())
                 }
               }
+              .layoutWeight(1)
               .alignItems(VerticalAlign.Center)
 
               this.buildTypeToggle()
@@ -1126,10 +1137,13 @@ export struct StatisticsView {
                         : (this.comparison.balanceDiff > 0 ? $r('app.color.income_color') : $r('app.color.expense_color'))
                     )
                     .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text(`笔数 ${this.comparison.currentCount} vs ${this.comparison.compareCount}`)
                     .fontSize(10)
                     .fontColor($r('app.color.text_tertiary'))
+                    .maxLines(1)
                 }
+                .constraintSize({ maxWidth: '52%' })
                 .alignItems(HorizontalAlign.End)
               }
               .width('100%')
@@ -1284,6 +1298,7 @@ export struct StatisticsView {
                           .fontColor($r('app.color.text_secondary'))
                           .width(64)
                           .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
                         Progress({
                           value: item.currentAmount > 0
                             ? Math.max(3, Math.round((item.currentAmount / this.getMaxCategoryCompareAmount()) * 100))
@@ -1314,6 +1329,7 @@ export struct StatisticsView {
                           .fontColor($r('app.color.text_tertiary'))
                           .width(64)
                           .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
                         Progress({
                           value: item.compareAmount > 0
                             ? Math.max(3, Math.round((item.compareAmount / this.getMaxCategoryCompareAmount()) * 100))
@@ -1713,7 +1729,7 @@ export struct StatisticsView {
                       }
                       .width('100%')
                     }, (row: PeriodBreakdownItem, rowIdx: number) =>
-                      `bd_${this.viewMode}_${rowIdx === 0}_${row.key}_${row.income}_${row.expense}_${row.balance}_${row.count}_` +
+                      `bd_${this.viewMode}_${rowIdx === 0}_${row.key}_${row.label}_${row.subLabel}_${row.income}_${row.expense}_${row.balance}_${row.count}_` +
                       `${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`
                     )
                   }
@@ -1861,6 +1877,7 @@ export struct StatisticsView {
                             .fontSize(16)
                             .fontColor($r('app.color.text_tertiary'))
                         }
+                        .flexShrink(0)
                       }
                       .width('100%')
                       .alignItems(VerticalAlign.Center)

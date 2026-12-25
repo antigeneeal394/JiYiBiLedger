@@ -157,9 +157,9 @@ export class TransactionDao {
   }
 
   /**
-   * 原子更新账单：事务内读取旧账单，先回滚旧账单余额影响，再应用新账单余额影响
+   * 在已开启的外层事务中更新账单并联动调整余额（供仓库层复合校验事务复用）
    */
-  public async updateWithBalanceSync(tx: TransactionItem): Promise<void> {
+  public async updateWithBalanceSyncInTx(tx: TransactionItem): Promise<void> {
     const store: relationalStore.RdbStore = this.getStore();
     const now: number = Date.now();
     const roundedAmount: number = FormatUtils.roundCurrency(tx.amount);
@@ -167,36 +167,48 @@ export class TransactionDao {
       throw new Error('金额必须大于 0');
     }
 
+    const oldTx: TransactionItem | null = await this.getById(tx.id);
+    if (oldTx === null) {
+      throw new Error('待更新的账单不存在');
+    }
+    // 撤销旧账单对账户余额的影响
+    await this.applyBalanceEffect(oldTx.transactionType, oldTx.amount, oldTx.accountId, oldTx.toAccountId, -1);
+
+    const predicates: relationalStore.RdbPredicates =
+      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_TRANSACTIONS);
+    predicates.equalTo('id', tx.id);
+
+    const bucket: relationalStore.ValuesBucket = {
+      'transaction_type': tx.transactionType,
+      'amount': roundedAmount,
+      'category_id': tx.categoryId,
+      'account_id': tx.accountId,
+      'to_account_id': tx.toAccountId,
+      'note': tx.note.trim(),
+      'occurred_at': tx.occurredAt > 0 ? tx.occurredAt : oldTx.occurredAt,
+      'updated_at': now
+    };
+    const updatedRows: number = await store.update(bucket, predicates);
+    if (updatedRows <= 0) {
+      throw new Error('待更新的账单不存在');
+    }
+
+    // 应用新账单对账户余额的影响
+    await this.applyBalanceEffect(tx.transactionType, roundedAmount, tx.accountId, tx.toAccountId, 1);
+  }
+
+  /**
+   * 原子更新账单：事务内读取旧账单，先回滚旧账单余额影响，再应用新账单余额影响
+   */
+  public async updateWithBalanceSync(tx: TransactionItem): Promise<void> {
+    const roundedAmount: number = FormatUtils.roundCurrency(tx.amount);
+    if (roundedAmount <= 0) {
+      throw new Error('金额必须大于 0');
+    }
+
     try {
       await RdbHelper.getInstance().runInTransaction(async () => {
-        const oldTx: TransactionItem | null = await this.getById(tx.id);
-        if (oldTx === null) {
-          throw new Error('待更新的账单不存在');
-        }
-        // 撤销旧账单对账户余额的影响
-        await this.applyBalanceEffect(oldTx.transactionType, oldTx.amount, oldTx.accountId, oldTx.toAccountId, -1);
-
-        const predicates: relationalStore.RdbPredicates =
-          new relationalStore.RdbPredicates(DatabaseSchema.TABLE_TRANSACTIONS);
-        predicates.equalTo('id', tx.id);
-
-        const bucket: relationalStore.ValuesBucket = {
-          'transaction_type': tx.transactionType,
-          'amount': roundedAmount,
-          'category_id': tx.categoryId,
-          'account_id': tx.accountId,
-          'to_account_id': tx.toAccountId,
-          'note': tx.note.trim(),
-          'occurred_at': tx.occurredAt > 0 ? tx.occurredAt : oldTx.occurredAt,
-          'updated_at': now
-        };
-        const updatedRows: number = await store.update(bucket, predicates);
-        if (updatedRows <= 0) {
-          throw new Error('待更新的账单不存在');
-        }
-
-        // 应用新账单对账户余额的影响
-        await this.applyBalanceEffect(tx.transactionType, roundedAmount, tx.accountId, tx.toAccountId, 1);
+        await this.updateWithBalanceSyncInTx(tx);
       }, 'TransactionDao');
     } catch (err) {
       throw new Error(Logger.extractErrorMessage(err as Object, '更新账单失败'));

@@ -37,9 +37,11 @@ struct QuickRecordWidgetCard {
         .fillColor(Color.White)
       Text(label)
         .fontSize(11)
+        .minFontSize(9)
         .fontWeight(FontWeight.Medium)
         .fontColor(Color.White)
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
     .layoutWeight(1)
     .height('100%')
@@ -55,7 +57,7 @@ struct QuickRecordWidgetCard {
 
   build() {
     Column({ space: 8 }) {
-      Row() {
+      Row({ space: 6 }) {
         Row({ space: 5 }) {
           Image(IconRegistry.resolveMedia('ic_cat_utility'))
             .width(14)
@@ -66,12 +68,18 @@ struct QuickRecordWidgetCard {
             .fontSize(12)
             .fontWeight(FontWeight.Bold)
             .fontColor(Color.White)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
           Row({ space: 2 }) {
             Column().width(7).height(3).borderRadius(1.5).backgroundColor('#FF858F')
             Column().width(7).height(3).borderRadius(1.5).backgroundColor('#FFE066')
             Column().width(7).height(3).borderRadius(1.5).backgroundColor('#6CC8FF')
           }
+          .flexShrink(0)
         }
+        .layoutWeight(1)
+        .flexShrink(1)
         .alignItems(VerticalAlign.Center)
         if (this.isWide) {
           Text(`今日 ${this.todayExpenseText}`)
@@ -79,6 +87,8 @@ struct QuickRecordWidgetCard {
             .fontColor('#D9FFFFFF')
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: '50%' })
+            .flexShrink(0)
         }
       }
       .width('100%')
@@ -122,6 +132,9 @@ struct QuickRecordWidgetCard {
     .linearGradient({
       direction: GradientDirection.RightBottom,
       colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.6], [this.themeGradEnd, 1.0]]
+    })
+    .onClick(() => {
+      this.launchQuickCategory(0, '');
     })
   }
 }

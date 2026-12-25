@@ -79,6 +79,8 @@ struct AssetsWidgetCard {
         .fontColor(Color.White)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .flexShrink(1)
+        .constraintSize({ maxWidth: '58%' })
     }
     .width('100%')
     .padding({ left: 8, right: 8, top: 4, bottom: 4 })

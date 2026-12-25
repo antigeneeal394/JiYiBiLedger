@@ -128,6 +128,13 @@ export class BiometricAuthHelper {
         instance = userAuth.getUserAuthInstance(authParam, widgetParam);
         timeoutId = setTimeout(() => {
           Logger.warn('BiometricAuthHelper', 'Auth timed out');
+          if (instance !== null) {
+            try {
+              instance.cancel();
+            } catch (_cancelErr) {
+              // 忽略取消异常
+            }
+          }
           finish(false);
         }, AUTH_TIMEOUT_MS);
 

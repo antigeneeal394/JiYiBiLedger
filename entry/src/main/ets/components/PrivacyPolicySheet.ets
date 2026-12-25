@@ -29,6 +29,7 @@ export struct PrivacyPolicySheet {
 
   @State activeTab: number = PRIVACY_TAB_POLICY;
   private isDisposed: boolean = false;
+  private isWithdrawing: boolean = false;
 
   aboutToAppear(): void {
     this.isDisposed = false;
@@ -40,6 +41,9 @@ export struct PrivacyPolicySheet {
   }
 
   private confirmWithdrawConsent(): void {
+    if (this.isWithdrawing) {
+      return;
+    }
     this.getUIContext().showAlertDialog({
       title: '撤回隐私政策同意',
       message: '撤回同意后应用将立即退出，下次打开时会重新请您确认《隐私政策与用户协议》。您已记录的本地账单不会被删除。确认撤回？',
@@ -53,6 +57,10 @@ export struct PrivacyPolicySheet {
         value: '确认撤回并退出',
         fontColor: $r('app.color.expense_color'),
         action: () => {
+          if (this.isDisposed || this.isWithdrawing) {
+            return;
+          }
+          this.isWithdrawing = true;
           const ctx: common.UIAbilityContext | undefined =
             this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
           AppBootstrapHelper.withdrawPrivacyConsent().then(() => {
@@ -63,6 +71,8 @@ export struct PrivacyPolicySheet {
             if (!this.isDisposed) {
               this.getUIContext().getPromptAction().showToast({ message: '撤回失败，请重试', duration: 1800 });
             }
+          }).finally(() => {
+            this.isWithdrawing = false;
           });
         }
       }

@@ -116,11 +116,12 @@ export struct QuickRecordSheet {
     if (!RdbHelper.getInstance().isReady()) {
       return;
     }
+    const seq: number = ++this.loadSeq;
     try {
       const expCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.EXPENSE);
       const incCats: CategoryItem[] = await this.repo.getCategoriesByType(TransactionType.INCOME);
       const notesMap: Map<number, string[]> = await PreferencesManager.getInstance().getUserCategoryNotesMap();
-      if (this.isDisposed) {
+      if (seq !== this.loadSeq || this.isDisposed) {
         return;
       }
       this.expenseCategories = expCats;
@@ -1382,6 +1383,8 @@ export struct QuickRecordSheet {
                           : $r('app.color.bg_card')
                       )
                       .maxLines(1)
+                      .minFontSize(9.5)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .onClick(() => {
                         this.inputCurrencyCode = CURRENCY_OPTIONS[optIdx].code;
                         this.showInputCurrencyPicker = false;

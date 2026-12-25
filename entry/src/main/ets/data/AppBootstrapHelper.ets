@@ -13,12 +13,18 @@ import { UpgradeSafetyHelper } from './UpgradeSafetyHelper';
  */
 export class AppBootstrapHelper {
   private static initInFlight: Promise<void> | null = null;
+  private static initialized: boolean = false;
+  private static consentEpoch: number = 0;
 
   public static async ensureBusinessStorageReady(context: common.Context): Promise<void> {
+    if (AppBootstrapHelper.initialized) {
+      return;
+    }
     if (AppBootstrapHelper.initInFlight !== null) {
       return AppBootstrapHelper.initInFlight;
     }
-    const task: Promise<void> = AppBootstrapHelper.runInit(context);
+    const startEpoch: number = AppBootstrapHelper.consentEpoch;
+    const task: Promise<void> = AppBootstrapHelper.runInit(context, startEpoch);
     AppBootstrapHelper.initInFlight = task;
     try {
       await task;
@@ -27,26 +33,49 @@ export class AppBootstrapHelper {
     }
   }
 
-  private static async runInit(context: common.Context): Promise<void> {
+  private static async runInit(context: common.Context, startEpoch: number): Promise<void> {
+    const agreed: boolean = await PreferencesManager.getInstance().getPrivacyAgreed();
+    if (!agreed || startEpoch !== AppBootstrapHelper.consentEpoch) {
+      Logger.info('AppBootstrapHelper', 'Skipped business init: privacy consent not active');
+      return;
+    }
     await RdbHelper.getInstance().init(context);
+    if (startEpoch !== AppBootstrapHelper.consentEpoch) {
+      return;
+    }
     await UpgradeSafetyHelper.runPreUpgradeGuard(context);
+    if (startEpoch !== AppBootstrapHelper.consentEpoch) {
+      return;
+    }
     LedgerRepository.getInstance().setOnDataChangedHook(() => {
-      FormSyncManager.syncAllWidgets();
+      FormSyncManager.syncAllWidgets().catch(() => {});
     });
     await LedgerRepository.getInstance().processDueRecurringRules(Date.now());
+    if (startEpoch !== AppBootstrapHelper.consentEpoch) {
+      LedgerRepository.getInstance().setOnDataChangedHook(null);
+      return;
+    }
     const curVersion: number = AppStorage.get<number>(AppConstants.KEY_DATA_VERSION) ?? 0;
     AppStorage.setOrCreate<number>(AppConstants.KEY_DATA_VERSION, curVersion + 1);
+    AppBootstrapHelper.initialized = true;
     await FormSyncManager.syncAllWidgets();
     Logger.info('AppBootstrapHelper', 'Business storage initialized after privacy consent');
   }
 
   public static async acceptPrivacyAndInit(context: common.Context): Promise<void> {
     await PreferencesManager.getInstance().init(context);
+    if (!PreferencesManager.getInstance().isReady()) {
+      throw new Error('偏好设置初始化失败，未能保存隐私政策同意状态');
+    }
+    AppBootstrapHelper.consentEpoch += 1;
     await PreferencesManager.getInstance().setPrivacyAgreed(true);
     await AppBootstrapHelper.ensureBusinessStorageReady(context);
   }
 
   public static async withdrawPrivacyConsent(): Promise<void> {
+    AppBootstrapHelper.consentEpoch += 1;
+    AppBootstrapHelper.initialized = false;
+    LedgerRepository.getInstance().setOnDataChangedHook(null);
     await PreferencesManager.getInstance().setPrivacyAgreed(false);
     AppStorage.setOrCreate<boolean>(AppConstants.KEY_APP_LOCKED, false);
     Logger.info('AppBootstrapHelper', 'User withdrew privacy consent');

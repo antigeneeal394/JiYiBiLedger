@@ -34,10 +34,14 @@ export struct ProfileMenuRow {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.subtitle.length > 0) {
           Text(this.subtitle)
             .fontSize(12)
             .fontColor($r('app.color.text_tertiary'))
+            .maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
       }
       .layoutWeight(1)
@@ -49,7 +53,7 @@ export struct ProfileMenuRow {
           .fontColor($r('app.color.text_secondary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .constraintSize({ maxWidth: '42%' })
+          .constraintSize({ maxWidth: '34%' })
       }
       AppIcon({
         icon: IconRegistry.UI_ARROW_RIGHT,

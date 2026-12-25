@@ -288,8 +288,9 @@ export class ExchangeRateManager {
    */
   public static stripForeignAmountTag(existingNote: string): string {
     return existingNote
-      .replace(/\s*·\s*原币\s+[^\s·]+$/g, '')
-      .replace(/^原币\s+[^\s·]+$/g, '')
+      .replace(/\s*·\s*原币\s+[^\s·]+/g, '')
+      .replace(/^原币\s+[^\s·]+\s*(?:·\s*)?/g, '')
+      .replace(/^\s*·\s*|\s*·\s*$/g, '')
       .trim();
   }
 

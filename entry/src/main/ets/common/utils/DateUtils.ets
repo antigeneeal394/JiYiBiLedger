@@ -242,8 +242,26 @@ export class DateUtils {
     let hour: number = 12;
     let minute: number = 0;
     let second: number = 0;
+    let tzOffsetMinutes: number | null = null;
     if (parts.length > 1 && parts[1].length > 0) {
-      const cleanTime: string = parts[1].replace(/Z$/i, '').split('.')[0];
+      let timeToken: string = parts[1];
+      if (/Z$/i.test(timeToken)) {
+        tzOffsetMinutes = 0;
+        timeToken = timeToken.slice(0, timeToken.length - 1);
+      } else {
+        const tzMatch: RegExpMatchArray | null = timeToken.match(/([+-])(\d{2}):?(\d{2})$/);
+        if (tzMatch !== null) {
+          const sign: number = tzMatch[1] === '-' ? -1 : 1;
+          const offH: number = Number(tzMatch[2]);
+          const offM: number = Number(tzMatch[3]);
+          if (offH > 23 || offM > 59) {
+            return 0;
+          }
+          tzOffsetMinutes = sign * (offH * 60 + offM);
+          timeToken = timeToken.slice(0, timeToken.length - tzMatch[0].length);
+        }
+      }
+      const cleanTime: string = timeToken.split('.')[0];
       const timeParts: string[] = cleanTime.split(':');
       if (timeParts.length < 2 || timeParts.length > 3) {
         return 0;
@@ -265,6 +283,17 @@ export class DateUtils {
       hour = h;
       minute = m;
       second = s;
+    }
+    if (tzOffsetMinutes !== null) {
+      const utcCheck: Date = new Date(Date.UTC(year, month - 1, day, hour, minute, second, 0));
+      if (
+        utcCheck.getUTCFullYear() !== year ||
+        utcCheck.getUTCMonth() !== month - 1 ||
+        utcCheck.getUTCDate() !== day
+      ) {
+        return 0;
+      }
+      return utcCheck.getTime() - tzOffsetMinutes * 60 * 1000;
     }
     const parsed: Date = new Date(year, month - 1, day, hour, minute, second, 0);
     if (

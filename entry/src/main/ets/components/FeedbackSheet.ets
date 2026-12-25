@@ -247,7 +247,7 @@ export struct FeedbackSheet {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.deletingRecordId.length > 0) {
+          if (this.isDisposed || this.deletingRecordId.length > 0) {
             return;
           }
           this.deletingRecordId = item.id;

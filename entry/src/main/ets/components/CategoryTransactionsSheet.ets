@@ -75,7 +75,7 @@ export struct CategoryTransactionsSheet {
     }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
-      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？对应账户余额将同步回滚。`,
+      message: `确认删除「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, this.hideAmount)}」？对应账户余额将同步回滚。`,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: { value: '取消', action: () => {} },
@@ -83,7 +83,7 @@ export struct CategoryTransactionsSheet {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.deletingTxId === tx.id) {
+          if (this.isDisposed || this.deletingTxId === tx.id) {
             return;
           }
           this.deletingTxId = tx.id;

@@ -93,8 +93,15 @@ export class FormatUtils {
    * 安全解析金额输入（严格十进制校验，支持负余额，如信用卡欠款）
    */
   public static parseAmount(raw: string): number {
-    const cleaned: string = raw.trim().replace(/,/g, '');
-    if (cleaned.length === 0 || !/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
+    const trimmed: string = raw.trim();
+    if (trimmed.length === 0) {
+      return 0;
+    }
+    if (trimmed.indexOf(',') >= 0 && !/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(trimmed)) {
+      return 0;
+    }
+    const cleaned: string = trimmed.replace(/,/g, '');
+    if (!/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
       return 0;
     }
     const parsed: number = Number(cleaned);

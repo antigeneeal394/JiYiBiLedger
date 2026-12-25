@@ -390,6 +390,9 @@ export class RdbHelper {
   }
 
   private async queryRowCount(store: relationalStore.RdbStore, tableName: string): Promise<number> {
+    if (!this.isSafeSqlIdentifier(tableName)) {
+      throw new Error(`Unsafe SQL table identifier: ${tableName}`);
+    }
     const resultSet: relationalStore.ResultSet = await store.querySql(`SELECT COUNT(*) AS cnt FROM ${tableName}`);
     try {
       if (resultSet.goToFirstRow()) {

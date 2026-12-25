@@ -232,10 +232,14 @@ export class FeedbackHelper {
     if (fullUrl.length <= maxUrlLength && fullReport.length <= MAX_URL_BODY_LENGTH) {
       return fullUrl;
     }
+    const minEncoded: string = encodeURIComponent(suffix.trim());
+    if (prefix.length + minEncoded.length >= maxUrlLength) {
+      return `${prefix}`;
+    }
     const chars: string[] = Array.from(fullReport);
     let low: number = 0;
     let high: number = Math.min(chars.length, MAX_URL_BODY_LENGTH);
-    let bestEncoded: string = encodeURIComponent(suffix.trim());
+    let bestEncoded: string = minEncoded;
     while (low <= high) {
       const mid: number = Math.floor((low + high) / 2);
       const candidateBody: string = `${chars.slice(0, mid).join('')}${suffix}`;

@@ -51,16 +51,42 @@ export class IconRegistry {
   public static readonly UI_FEEDBACK: string = 'ic_ui_feedback';
   public static readonly UI_CLOUD: string = 'ic_ui_cloud';
 
+  private static readonly VALID_KEYS: Set<string> = new Set<string>([
+    'ic_tab_ledger_line', 'ic_tab_ledger_fill', 'ic_tab_stats_line', 'ic_tab_stats_fill',
+    'ic_tab_assets_line', 'ic_tab_assets_fill', 'ic_tab_profile_line', 'ic_tab_profile_fill',
+    'ic_cat_food', 'ic_cat_drink', 'ic_cat_shopping', 'ic_cat_transport', 'ic_cat_home',
+    'ic_cat_clothing', 'ic_cat_movie', 'ic_cat_medical', 'ic_cat_study', 'ic_cat_gift',
+    'ic_cat_travel', 'ic_cat_pet', 'ic_cat_digital', 'ic_cat_utility', 'ic_cat_fitness',
+    'ic_cat_beauty', 'ic_cat_salary', 'ic_cat_parttime', 'ic_cat_invest', 'ic_cat_bonus',
+    'ic_cat_refund', 'ic_cat_bank', 'ic_cat_card', 'ic_cat_bill', 'ic_cat_star',
+    'ic_acc_cash', 'ic_acc_wechat', 'ic_acc_alipay', 'ic_acc_bank', 'ic_acc_credit',
+    'ic_acc_invest', 'ic_acc_wallet', 'ic_acc_coin',
+    'ic_ui_add', 'ic_ui_calendar', 'ic_ui_list', 'ic_ui_search', 'ic_ui_eye_on',
+    'ic_ui_eye_off', 'ic_ui_lock', 'ic_ui_shield', 'ic_ui_settings', 'ic_ui_palette',
+    'ic_ui_sun', 'ic_ui_moon', 'ic_ui_sunrise', 'ic_ui_sunset', 'ic_ui_time',
+    'ic_ui_smartphone', 'ic_ui_budget', 'ic_ui_recurring', 'ic_ui_backup', 'ic_ui_restore',
+    'ic_ui_import', 'ic_ui_export', 'ic_ui_sparkles', 'ic_ui_trash', 'ic_ui_transfer',
+    'ic_ui_widget', 'ic_ui_currency', 'ic_ui_check', 'ic_ui_edit', 'ic_ui_close',
+    'ic_ui_arrow_left', 'ic_ui_arrow_right', 'ic_ui_arrow_down', 'ic_ui_update',
+    'ic_ui_feedback', 'ic_ui_cloud'
+  ]);
+
   /**
    * 将任意图标键名或历史 Emoji 字符串规范化为合法的 media 资源键名
    */
   public static normalizeKey(raw: string): string {
+    if (typeof raw !== 'string') {
+      return 'ic_cat_bill';
+    }
     const key: string = raw.trim();
     if (key.length === 0) {
       return 'ic_cat_bill';
     }
-    if (key.indexOf('ic_') === 0) {
+    if (IconRegistry.VALID_KEYS.has(key)) {
       return key;
+    }
+    if (key.indexOf('ic_') === 0) {
+      return 'ic_cat_bill';
     }
     // 兼容存量数据库、备份文件与旧版预设的 Emoji 图标
     switch (key) {

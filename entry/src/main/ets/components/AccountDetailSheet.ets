@@ -102,7 +102,7 @@ export struct AccountDetailSheet {
     }
     this.getUIContext().showAlertDialog({
       title: '删除账单',
-      message: `确认删除该笔「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, false)}」？账户余额将自动回滚。`,
+      message: `确认删除该笔「${tx.categoryName} ${FormatUtils.formatCurrency(tx.amount, this.currencySymbol, this.hideAmount)}」？账户余额将自动回滚。`,
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: { value: '取消', action: () => {} },
@@ -110,7 +110,7 @@ export struct AccountDetailSheet {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.deletingTxId === tx.id) {
+          if (this.isDisposed || this.deletingTxId === tx.id) {
             return;
           }
           this.deletingTxId = tx.id;

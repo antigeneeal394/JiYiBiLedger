@@ -14,7 +14,10 @@ export function getTransactionTypeLabel(type: TransactionType): string {
   if (type === TransactionType.INCOME) {
     return '收入';
   }
-  return '转账';
+  if (type === TransactionType.TRANSFER) {
+    return '转账';
+  }
+  return '未知';
 }
 
 /**

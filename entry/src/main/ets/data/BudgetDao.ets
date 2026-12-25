@@ -175,7 +175,11 @@ export class BudgetDao {
         const updPred: relationalStore.RdbPredicates =
           new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
         updPred.equalTo('id', existingTarget.id);
-        await store.update({ 'amount': mergedAmount, 'updated_at': now }, updPred);
+        const updBucket: relationalStore.ValuesBucket = {
+          'amount': mergedAmount,
+          'updated_at': now
+        };
+        await store.update(updBucket, updPred);
 
         const delPred: relationalStore.RdbPredicates =
           new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
@@ -185,7 +189,11 @@ export class BudgetDao {
         const movePred: relationalStore.RdbPredicates =
           new relationalStore.RdbPredicates(DatabaseSchema.TABLE_BUDGETS);
         movePred.equalTo('id', src.id);
-        await store.update({ 'category_id': toCategoryId, 'updated_at': now }, movePred);
+        const moveBucket: relationalStore.ValuesBucket = {
+          'category_id': toCategoryId,
+          'updated_at': now
+        };
+        await store.update(moveBucket, movePred);
       }
     }
   }

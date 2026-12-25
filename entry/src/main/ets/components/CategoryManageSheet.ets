@@ -309,6 +309,9 @@ export struct CategoryManageSheet {
             value: '删除',
             fontColor: $r('app.color.expense_color'),
             action: () => {
+              if (this.isDisposed) {
+                return;
+              }
               this.executeDeleteCategory(cat, 0);
             }
           }

@@ -108,8 +108,8 @@ struct StatsWidgetCard {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(
-          this.getTopAmount(slot) === '****'
-            ? '****'
+          this.getTopAmount(slot).endsWith('****')
+            ? this.getTopAmount(slot)
             : `${this.getTopAmount(slot)} (${this.getTopPercent(slot)}%)`
         )
           .fontSize(11)
@@ -261,7 +261,7 @@ struct StatsWidgetCard {
               .objectFit(ImageFit.Contain)
               .fillColor(this.top1Color)
             Text(
-              this.top1Amount === '****'
+              this.top1Amount.endsWith('****')
                 ? `TOP1 ${this.top1Name}`
                 : `TOP1 ${this.top1Name} ${this.top1Percent}%`
             )
@@ -282,7 +282,7 @@ struct StatsWidgetCard {
                 .objectFit(ImageFit.Contain)
                 .fillColor(this.top2Color)
               Text(
-                this.top2Amount === '****'
+                this.top2Amount.endsWith('****')
                   ? `TOP2 ${this.top2Name}`
                   : `TOP2 ${this.top2Name} ${this.top2Percent}%`
               )

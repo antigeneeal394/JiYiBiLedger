@@ -18,6 +18,7 @@ export struct BudgetEditSheet {
   onDismiss: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
 
@@ -290,14 +291,18 @@ export struct BudgetEditSheet {
         Column({ space: 16 }) {
           // 月度总预算设置卡片
           Column({ space: 12 }) {
-            Row() {
+            Row({ space: 8 }) {
               Text('月度总预算')
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
                 .fontColor($r('app.color.text_primary'))
-              Text(`本月已支出 ${FormatUtils.formatCurrency(this.totalProgress.spentAmount, this.currencySymbol, false)}`)
+                .maxLines(1)
+              Text(`本月已支出 ${FormatUtils.formatCurrency(this.totalProgress.spentAmount, this.currencySymbol, this.hideAmount)}`)
                 .fontSize(12)
                 .fontColor($r('app.color.text_secondary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
             }
             .width('100%')
             .justifyContent(FlexAlign.SpaceBetween)
@@ -432,7 +437,9 @@ export struct BudgetEditSheet {
 
                       Text(
                         this.hasCategoryBudget(cat.id)
-                          ? `${this.currencySymbol}${FormatUtils.formatCompact(this.getCategoryBudgetAmount(cat.id))}`
+                          ? (this.hideAmount
+                            ? `${this.currencySymbol}****`
+                            : `${this.currencySymbol}${FormatUtils.formatCompact(this.getCategoryBudgetAmount(cat.id))}`)
                           : '未设置'
                       )
                         .fontSize(10)
@@ -532,22 +539,27 @@ export struct BudgetEditSheet {
                       .layoutWeight(1)
                       .alignItems(VerticalAlign.Center)
 
-                      Row({ space: 8 }) {
+                      Row({ space: 6 }) {
                         Text(
-                          `${FormatUtils.formatCurrency(bp.spentAmount, this.currencySymbol, false)} / ` +
-                          `${FormatUtils.formatCurrency(bp.budgetAmount, this.currencySymbol, false)}`
+                          `${FormatUtils.formatCurrency(bp.spentAmount, this.currencySymbol, this.hideAmount)} / ` +
+                          `${FormatUtils.formatCurrency(bp.budgetAmount, this.currencySymbol, this.hideAmount)}`
                         )
                           .fontSize(12)
                           .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .constraintSize({ maxWidth: '72%' })
                           .fontColor(bp.isOverBudget ? $r('app.color.expense_color') : $r('app.color.text_secondary'))
 
                         Text('移除')
                           .fontSize(12)
+                          .maxLines(1)
+                          .flexShrink(0)
                           .fontColor($r('app.color.expense_color'))
                           .opacity(this.isSaving ? 0.5 : 1)
                           .padding({ left: 6, right: 2, top: 3, bottom: 3 })
                           .onClick(() => this.removeCategoryBudget(bp.categoryId))
                       }
+                      .flexShrink(0)
                     }
                     .width('100%')
                     .justifyContent(FlexAlign.SpaceBetween)

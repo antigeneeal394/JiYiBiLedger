@@ -1,11 +1,11 @@
 {
   "allowToBackupRestore": true,
   "includes": [
-    "data/storage/el2/database/",
-    "data/storage/el2/base/preferences/",
-    "data/storage/el2/base/haps/*/preferences/",
-    "data/storage/el2/base/files/",
-    "data/storage/el2/base/haps/*/files/"
+    "/data/storage/el2/database/",
+    "/data/storage/el2/base/preferences/",
+    "/data/storage/el2/base/haps/entry/preferences/",
+    "/data/storage/el2/base/files/",
+    "/data/storage/el2/base/haps/entry/files/"
   ],
   "fullBackupOnly": false
 }

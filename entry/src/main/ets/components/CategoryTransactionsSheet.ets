@@ -120,12 +120,18 @@ export struct CategoryTransactionsSheet {
               .fontSize(17)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(`${this.periodLabel} · ${this.targetType === TransactionType.EXPENSE ? '支出明细' : '收入明细'}`)
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
+          .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
         }
+        .layoutWeight(1)
 
         Text('关闭')
           .fontSize(14)
@@ -235,6 +241,8 @@ export struct CategoryTransactionsSheet {
                   Text(`${DateUtils.formatFullDateTime(tx.occurredAt)} · ${tx.accountName}`)
                     .fontSize(11)
                     .fontColor($r('app.color.text_tertiary'))
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
                 }
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
@@ -244,6 +252,7 @@ export struct CategoryTransactionsSheet {
                 )
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
+                  .maxLines(1)
                   .fontColor(
                     this.targetType === TransactionType.EXPENSE ? $r('app.color.text_primary') : $r('app.color.income_color')
                   )

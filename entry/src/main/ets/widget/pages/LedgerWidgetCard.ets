@@ -15,7 +15,6 @@ struct LedgerWidgetCard {
   @LocalStorageProp('isOverBudget') isOverBudget: boolean = false;
   @LocalStorageProp('recordCount') recordCount: number = 0;
   @LocalStorageProp('updatedTime') updatedTime: string = '';
-  @LocalStorageProp('themePrimary') themePrimary: string = '#12B896';
   @LocalStorageProp('themeGradStart') themeGradStart: string = '#10B290';
   @LocalStorageProp('themeGradMid') themeGradMid: string = '#1AC4A4';
   @LocalStorageProp('themeGradEnd') themeGradEnd: string = '#32D4C6';

@@ -586,6 +586,8 @@ export struct QuickRecordSheet {
             .padding({ left: 10, right: 10, top: 6, bottom: 6 })
             .borderRadius(14)
             .backgroundColor(this.themePrimarySoft)
+            .enabled(!this.isSaving)
+            .opacity(this.isSaving ? 0.5 : 1)
             .onClick(() => {
               this.handlePrimarySubmit(true);
             })

@@ -170,9 +170,13 @@ export class AppUpdateHelper {
     try {
       const resultCode: updateManager.ShowUpdateResultCode = await updateManager.showUpdateDialog(context);
       const ok: boolean = resultCode === updateManager.ShowUpdateResultCode.SHOW_DIALOG_SUCCESS;
+      if (!ok) {
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
+      }
       Logger.info('AppUpdateHelper', `showUpdateDialog result=${resultCode}, ok=${ok}`);
       return ok;
     } catch (err) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
       const error: BusinessError = err as BusinessError;
       Logger.warn('AppUpdateHelper', `showUpdateDialog failed: code=${error.code}, msg=${error.message}`);
       return false;
@@ -193,6 +197,7 @@ export class AppUpdateHelper {
       Logger.info('AppUpdateHelper', `Opened external link successfully`);
       return true;
     } catch (err) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
       const error: BusinessError = err as BusinessError;
       Logger.warn('AppUpdateHelper', `openExternalUrl failed: code=${error.code}, msg=${error.message}`);
       return false;

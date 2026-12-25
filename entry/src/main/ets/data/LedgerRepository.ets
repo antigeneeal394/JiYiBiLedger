@@ -308,10 +308,6 @@ export class LedgerRepository {
     }
   }
 
-  public async deleteCustomCategory(categoryId: number): Promise<boolean> {
-    return await this.deleteCategory(categoryId, 0);
-  }
-
   // ==================== 账单明细 ====================
 
   public async saveTransaction(tx: TransactionItem): Promise<number> {
@@ -398,26 +394,8 @@ export class LedgerRepository {
       }
     }
 
-    const progress: BudgetProgress = new BudgetProgress();
-    progress.yearMonth = ym;
-    progress.categoryId = 0;
-    progress.categoryName = '月度总预算';
-    progress.categoryIcon = 'ic_ui_budget';
-    progress.categoryColor = '#12B896';
-    progress.budgetAmount = FormatUtils.roundCurrency(budgetAmount);
-    progress.spentAmount = FormatUtils.roundCurrency(spent);
-    progress.remainingAmount = FormatUtils.roundCurrency(budgetAmount - spent);
-    progress.usageRatio = budgetAmount > 0 ? spent / budgetAmount : 0;
-    progress.isOverBudget = budgetAmount > 0 && spent > budgetAmount;
-    progress.isWarning = budgetAmount > 0 && progress.usageRatio >= 0.8 && !progress.isOverBudget;
-
     const remainingDays: number = DateUtils.getRemainingDaysInMonth(year, month);
-    if (remainingDays > 0 && progress.remainingAmount > 0) {
-      progress.dailyAllowance = FormatUtils.roundCurrency(progress.remainingAmount / remainingDays);
-    } else {
-      progress.dailyAllowance = 0;
-    }
-    return progress;
+    return this.createTotalBudgetProgress(ym, budgetAmount, spent, remainingDays);
   }
 
   public async getCategoryBudgetProgressList(year: number, month: number): Promise<BudgetProgress[]> {
@@ -944,7 +922,8 @@ export class LedgerRepository {
         const hitNote: boolean = tx.note.toLowerCase().indexOf(keywordLower) >= 0;
         const hitCat: boolean = tx.categoryName.toLowerCase().indexOf(keywordLower) >= 0;
         const hitAcc: boolean = tx.accountName.toLowerCase().indexOf(keywordLower) >= 0;
-        if (!hitNote && !hitCat && !hitAcc) {
+        const hitToAcc: boolean = tx.toAccountName.length > 0 && tx.toAccountName.toLowerCase().indexOf(keywordLower) >= 0;
+        if (!hitNote && !hitCat && !hitAcc && !hitToAcc) {
           continue;
         }
       }
@@ -1007,7 +986,8 @@ export class LedgerRepository {
         const hitNote: boolean = tx.note.toLowerCase().indexOf(keywordLower) >= 0;
         const hitCat: boolean = tx.categoryName.toLowerCase().indexOf(keywordLower) >= 0;
         const hitAcc: boolean = tx.accountName.toLowerCase().indexOf(keywordLower) >= 0;
-        if (!hitNote && !hitCat && !hitAcc) {
+        const hitToAcc: boolean = tx.toAccountName.length > 0 && tx.toAccountName.toLowerCase().indexOf(keywordLower) >= 0;
+        if (!hitNote && !hitCat && !hitAcc && !hitToAcc) {
           continue;
         }
       }
@@ -1205,6 +1185,9 @@ export class LedgerRepository {
     }
     if (rule.accountId <= 0) {
       throw new Error(rule.transactionType === TransactionType.INCOME ? '请选择收款账户' : '请选择扣款账户');
+    }
+    if (rule.transactionType === TransactionType.TRANSFER && (rule.toAccountId <= 0 || rule.toAccountId === rule.accountId)) {
+      throw new Error('转账的转出与转入账户不能相同');
     }
 
     const now: number = Date.now();

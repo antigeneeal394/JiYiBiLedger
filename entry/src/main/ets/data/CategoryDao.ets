@@ -117,14 +117,6 @@ export class CategoryDao {
     return await store.delete(predicates);
   }
 
-  public async deleteCustomCategory(id: number): Promise<number> {
-    const store: relationalStore.RdbStore = this.getStore();
-    const predicates: relationalStore.RdbPredicates =
-      new relationalStore.RdbPredicates(DatabaseSchema.TABLE_CATEGORIES);
-    predicates.equalTo('id', id).and().equalTo('is_preset', 0);
-    return await store.delete(predicates);
-  }
-
   private parseRow(rs: relationalStore.ResultSet): CategoryItem {
     const item: CategoryItem = new CategoryItem();
     item.id = rs.getLong(rs.getColumnIndex('id'));

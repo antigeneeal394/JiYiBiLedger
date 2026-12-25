@@ -244,6 +244,14 @@ export class DateUtils {
         }
       }
     }
-    return new Date(year, month - 1, day, hour, minute, second, 0).getTime();
+    const parsed: Date = new Date(year, month - 1, day, hour, minute, second, 0);
+    if (
+      parsed.getFullYear() !== year ||
+      parsed.getMonth() !== month - 1 ||
+      parsed.getDate() !== day
+    ) {
+      return 0;
+    }
+    return parsed.getTime();
   }
 }

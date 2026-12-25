@@ -234,11 +234,15 @@ export struct CategoryManageSheet {
   }
 
   private async requestDeleteCategory(cat: CategoryItem): Promise<void> {
+    if (this.isSubmitting) {
+      return;
+    }
     if (this.categories.length <= 1) {
       this.getUIContext().getPromptAction().showToast({ message: '至少需要保留 1 个分类，无法删除', duration: 1800 });
       return;
     }
 
+    this.isSubmitting = true;
     try {
       const usage: CategoryUsageSummary = await this.repo.getCategoryUsageSummary(cat.id);
       if (usage.hasRelatedRecords()) {
@@ -284,6 +288,8 @@ export struct CategoryManageSheet {
     } catch (err) {
       const msg: string = err instanceof Error ? err.message : '读取分类记录失败';
       this.getUIContext().getPromptAction().showToast({ message: msg, duration: 1800 });
+    } finally {
+      this.isSubmitting = false;
     }
   }
 
@@ -576,6 +582,7 @@ export struct CategoryManageSheet {
                             .fontColor($r('app.color.text_primary'))
                             .maxLines(1)
                             .textOverflow({ overflow: TextOverflow.Ellipsis })
+                            .flexShrink(1)
                           if (this.editingCategory !== null && this.editingCategory.id === cat.id) {
                             Text('编辑中')
                               .fontSize(10)

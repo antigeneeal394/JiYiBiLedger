@@ -208,7 +208,14 @@ export struct FeedbackSheet {
                 duration: 1500
               });
             }
-          }).catch(() => {});
+          }).catch(() => {
+            if (!this.isDisposed) {
+              this.getUIContext().getPromptAction().showToast({
+                message: '删除反馈记录失败，请稍后重试',
+                duration: 1800
+              });
+            }
+          });
         }
       }
     });
@@ -586,6 +593,7 @@ export struct FeedbackSheet {
                         .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                         .borderRadius(8)
                         .backgroundColor(this.themePrimarySoft)
+                        .maxLines(1)
 
                       Text(record.channel)
                         .fontSize(11)
@@ -593,12 +601,16 @@ export struct FeedbackSheet {
                         .padding({ left: 7, right: 7, top: 3, bottom: 3 })
                         .borderRadius(8)
                         .backgroundColor($r('app.color.bg_input'))
+                        .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .flexShrink(1)
 
                       Blank()
 
                       Text(DateUtils.formatFullDateTime(record.createdAt))
                         .fontSize(11)
                         .fontColor($r('app.color.text_tertiary'))
+                        .maxLines(1)
                     }
                     .width('100%')
                     .alignItems(VerticalAlign.Center)

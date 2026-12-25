@@ -512,6 +512,8 @@ export struct CurrencyPickerModal {
                   Column({ space: 1 }) {
                     Text(this.getConvertedAmountText())
                       .fontSize(16)
+                      .minFontSize(11)
+                      .maxFontSize(16)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.themePrimary)
                       .maxLines(1)
@@ -520,6 +522,7 @@ export struct CurrencyPickerModal {
                       .fontColor($r('app.color.text_tertiary'))
                       .maxLines(1)
                   }
+                  .constraintSize({ maxWidth: '58%' })
                   .alignItems(HorizontalAlign.End)
                 }
                 .width('100%')
@@ -537,6 +540,8 @@ export struct CurrencyPickerModal {
                     .fontSize(13)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
+                    .maxLines(1)
+                    .flexShrink(1)
                   Text('恢复默认')
                     .fontSize(11)
                     .fontWeight(FontWeight.Medium)

@@ -141,6 +141,9 @@ export default function ledgerUtilsTest(): void {
       // 宽松日期解析
       expect(DateUtils.formatFullDateTime(DateUtils.parseFlexibleDateTime('2026-12-14 09:05:33'))).assertEqual('2026-12-14 09:05');
       expect(DateUtils.formatDateKey(DateUtils.parseFlexibleDateTime('2026/12/01'))).assertEqual('2026-12-01');
+      expect(DateUtils.formatDateKey(DateUtils.parseFlexibleDateTime('2024-02-29'))).assertEqual('2024-02-29');
+      expect(DateUtils.parseFlexibleDateTime('2026-02-31')).assertEqual(0);
+      expect(DateUtils.parseFlexibleDateTime('2026-04-31')).assertEqual(0);
       expect(DateUtils.parseFlexibleDateTime('invalid-date')).assertEqual(0);
     });
 

@@ -47,11 +47,11 @@ export class FormSyncManager {
       if (!(await prefs.getPrivacyAgreed())) {
         return;
       }
-      const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
       const formIds: string[] = await prefs.getActiveFormIds();
       if (formIds.length === 0) {
         return;
       }
+      const summary: WidgetSummaryData = await LedgerRepository.getInstance().getWidgetSummaryData();
 
       const bindingData: formBindingData.FormBindingData = formBindingData.createFormBindingData(summary);
       for (let i: number = 0; i < formIds.length; i++) {
@@ -89,6 +89,9 @@ export class FormSyncManager {
     } catch (err) {
       const error: BusinessError = err as BusinessError;
       Logger.warn('FormSyncManager', `syncSingleWidget(${formId}) failed: code=${error.code}`);
+      if (error.code === 16501001) {
+        await PreferencesManager.getInstance().removeFormId(formId);
+      }
     }
   }
 }

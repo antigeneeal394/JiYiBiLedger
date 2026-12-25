@@ -14,6 +14,7 @@ struct StatsWidgetCard {
   @LocalStorageProp('monthIncomeText') monthIncomeText: string = '¥0.00';
   @LocalStorageProp('monthBalanceText') monthBalanceText: string = '¥0.00';
   @LocalStorageProp('budgetRemainingText') budgetRemainingText: string = '未设预算';
+  @LocalStorageProp('isOverBudget') isOverBudget: boolean = false;
   @LocalStorageProp('top1Name') top1Name: string = '';
   @LocalStorageProp('top1Icon') top1Icon: string = 'ic_cat_food';
   @LocalStorageProp('top1Color') top1Color: string = '#12B896';
@@ -30,7 +31,6 @@ struct StatsWidgetCard {
   @LocalStorageProp('top3Amount') top3Amount: string = '';
   @LocalStorageProp('top3Percent') top3Percent: number = 0;
   @LocalStorageProp('themePrimary') themePrimary: string = '#12B896';
-  @LocalStorageProp('themePrimarySoft') themePrimarySoft: string = '#E4FAF4';
   @LocalStorageProp('isLarge') isLarge: boolean = true;
 
   private openStatsTab(): void {
@@ -111,6 +111,7 @@ struct StatsWidgetCard {
           .fontSize(11)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
@@ -188,7 +189,7 @@ struct StatsWidgetCard {
         .layoutWeight(1)
         .padding({ left: 8, right: 8, top: 6, bottom: 6 })
         .borderRadius(10)
-        .backgroundColor(this.themePrimarySoft)
+        .backgroundColor($r('app.color.income_soft_bg'))
         .alignItems(HorizontalAlign.Start)
 
         Column({ space: 2 }) {
@@ -196,7 +197,7 @@ struct StatsWidgetCard {
           Text(this.monthBalanceText)
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.text_primary'))
+            .fontColor(this.monthBalanceText.startsWith('-') ? $r('app.color.expense_color') : $r('app.color.text_primary'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
         }
@@ -218,7 +219,7 @@ struct StatsWidgetCard {
               .fontColor($r('app.color.text_primary'))
             Text(this.budgetRemainingText)
               .fontSize(11)
-              .fontColor(this.themePrimary)
+              .fontColor(this.isOverBudget ? $r('app.color.expense_color') : this.themePrimary)
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceBetween)

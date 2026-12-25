@@ -49,6 +49,7 @@ export struct ProfileMenuRow {
           .fontColor($r('app.color.text_secondary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .constraintSize({ maxWidth: '42%' })
       }
       AppIcon({
         icon: IconRegistry.UI_ARROW_RIGHT,

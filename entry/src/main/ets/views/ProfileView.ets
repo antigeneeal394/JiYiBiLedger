@@ -326,8 +326,12 @@ export struct ProfileView {
         primaryButton: { value: '取消', action: () => {} },
         secondaryButton: {
           value: '立即恢复',
-          fontColor: '#12B896',
+          fontColor: this.themePrimary,
           action: () => {
+            if (this.isBusy) {
+              return;
+            }
+            this.isBusy = true;
             UpgradeSafetyHelper.createLocalSafetyBackupNow(context)
               .catch(() => false)
               .then(() => this.repo.restoreFromBackupJson(content))
@@ -342,6 +346,9 @@ export struct ProfileView {
                   message: err.message || '恢复失败',
                   duration: 2200
                 });
+              })
+              .finally(() => {
+                this.isBusy = false;
               });
           }
         }
@@ -390,18 +397,33 @@ export struct ProfileView {
         primaryButton: {
           value: '更新快照',
           action: () => {
+            if (this.isBusy) {
+              return;
+            }
+            this.isBusy = true;
             UpgradeSafetyHelper.createLocalSafetyBackupNow(context).then((ok: boolean) => {
               this.getUIContext().getPromptAction().showToast({
                 message: ok ? '已刷新最新本机安全快照' : '刷新安全快照失败',
                 duration: 2000
               });
-            }).catch(() => {});
+            }).catch(() => {
+              this.getUIContext().getPromptAction().showToast({
+                message: '刷新安全快照失败',
+                duration: 2000
+              });
+            }).finally(() => {
+              this.isBusy = false;
+            });
           }
         },
         secondaryButton: {
           value: '立即恢复',
-          fontColor: '#12B896',
+          fontColor: this.themePrimary,
           action: () => {
+            if (this.isBusy) {
+              return;
+            }
+            this.isBusy = true;
             this.repo.restoreFromBackupJson(content).then((txCount: number) => {
               this.getUIContext().getPromptAction().showToast({
                 message: `已从升级安全快照恢复（共 ${txCount} 笔账单）`,
@@ -412,6 +434,8 @@ export struct ProfileView {
                 message: err.message || '从安全快照恢复失败',
                 duration: 2200
               });
+            }).finally(() => {
+              this.isBusy = false;
             });
           }
         }

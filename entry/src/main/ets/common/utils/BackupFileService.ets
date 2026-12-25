@@ -29,6 +29,7 @@ export class BackupFileService {
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.save(saveOptions);
       if (uris.length === 0) {
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
         return false;
       }
 
@@ -44,6 +45,7 @@ export class BackupFileService {
       Logger.info(logTag, `Saved file: ${fileName}`);
       return true;
     } catch (err) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
       const error: BusinessError = err as BusinessError;
       Logger.error(logTag, `saveTextFile failed: code=${error.code}, msg=${error.message}`);
       throw new Error(error.message || errorFallback);
@@ -86,10 +88,12 @@ export class BackupFileService {
       const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
       const uris: string[] = await documentPicker.select(selectOptions);
       if (uris.length === 0) {
+        AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
         return null;
       }
       return BackupFileService.readUtf8TextFromUri(uris[0]);
     } catch (err) {
+      AppStorage.setOrCreate<boolean>(AppConstants.KEY_SUPPRESS_NEXT_LOCK, false);
       const error: BusinessError = err as BusinessError;
       Logger.error('BackupFileService', `pickAndReadTextFile failed: code=${error.code}, msg=${error.message}`);
       throw new Error(error.message || '读取本地文件失败');

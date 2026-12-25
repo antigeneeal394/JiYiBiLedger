@@ -162,13 +162,18 @@ export struct AccountDetailSheet {
                 .fontSize(16)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(Color.White)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
               Text(getAccountTypeLabel(this.liveAccount.accountType))
                 .fontSize(10)
                 .fontColor(Color.White)
                 .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                 .borderRadius(6)
                 .backgroundColor('#33FFFFFF')
+                .maxLines(1)
             }
+            .width('100%')
             if (this.liveAccount.note.length > 0) {
               Text(this.liveAccount.note)
                 .fontSize(11)
@@ -188,6 +193,8 @@ export struct AccountDetailSheet {
               .fontSize(19)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .alignItems(HorizontalAlign.End)
         }
@@ -205,6 +212,8 @@ export struct AccountDetailSheet {
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
@@ -217,6 +226,8 @@ export struct AccountDetailSheet {
               .fontSize(13)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)

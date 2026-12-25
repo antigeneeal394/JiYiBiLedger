@@ -58,7 +58,7 @@ export class FormatUtils {
   }
 
   /**
-   * 格式化紧凑金额用于图表坐标（如 12500 -> "1.25万"）
+   * 格式化紧凑金额用于图表坐标（如 12500 -> "1.3万"）
    */
   public static formatCompact(amount: number): string {
     const absVal: number = Math.abs(amount);
@@ -83,7 +83,7 @@ export class FormatUtils {
   }
 
   /**
-   * 安全解析非负金额输入
+   * 安全解析金额输入（支持负余额，如信用卡欠款）
    */
   public static parseAmount(raw: string): number {
     const cleaned: string = raw.trim().replace(/,/g, '');

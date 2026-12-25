@@ -292,7 +292,10 @@ export struct LedgerHomeView {
       targetMonth = 1;
       targetYear += 1;
     }
-    this.currentYear = Math.max(2010, Math.min(2040, targetYear));
+    if (targetYear < 2010 || targetYear > 2040) {
+      return;
+    }
+    this.currentYear = targetYear;
     this.currentMonth = targetMonth;
     this.selectedDateKey = '';
     if (this.isCalendarMode) {
@@ -931,7 +934,7 @@ export struct LedgerHomeView {
                           .fontColor($r('app.color.expense_color'))
                           .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                           .borderRadius(8)
-                          .backgroundColor('#1AF25C69')
+                          .backgroundColor($r('app.color.danger_soft'))
                       }
                     } else {
                       Text('未设置')
@@ -1666,6 +1669,7 @@ export struct LedgerHomeView {
                       .fontSize(16)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.getTxAmountColor(tx))
+                      .maxLines(1)
                   }
                   .width('100%')
                   .padding({ left: 14, right: 14, top: 11, bottom: 11 })

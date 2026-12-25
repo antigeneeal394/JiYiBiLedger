@@ -172,6 +172,8 @@ export struct AccountEditSheet {
           .fontSize(15)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.themePrimary)
+          .enabled(!this.isSaving)
+          .opacity(this.isSaving ? 0.5 : 1)
           .onClick(() => this.handleSave())
       }
       .width('100%')

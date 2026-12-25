@@ -64,6 +64,8 @@ export struct TransactionDetailSheet {
               .fontSize(30)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.getAmountColor())
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
           .width('100%')
           .padding({ top: 14, bottom: 16 })

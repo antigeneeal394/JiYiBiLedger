@@ -1457,7 +1457,7 @@ export struct StatisticsView {
                         .alignItems(VerticalAlign.Center)
                         .onClick(() => this.openCategoryDetail(cat))
                       }, (cat: CategoryStatItem) =>
-                        `leg_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}_${cat.categoryColor}`
+                        `leg_${this.activeType}_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.categoryName}_${cat.categoryColor}`
                       )
                     }
                   }
@@ -1506,6 +1506,7 @@ export struct StatisticsView {
                       .fontSize(15)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
+                      .maxLines(1)
                     Text(
                       this.viewMode === VIEW_MODE_YEAR
                         ? `${this.getActiveBreakdownCount()}月有账 · ${this.currencySymbol}`
@@ -1516,7 +1517,9 @@ export struct StatisticsView {
                       .padding({ left: 6, right: 6, top: 2, bottom: 2 })
                       .borderRadius(8)
                       .backgroundColor(this.themePrimarySoft)
+                      .maxLines(1)
                   }
+                  .flexShrink(1)
                   .alignItems(VerticalAlign.Center)
 
                   Text(
@@ -1656,8 +1659,8 @@ export struct StatisticsView {
                         })
                       }
                       .width('100%')
-                    }, (row: PeriodBreakdownItem) =>
-                      `bd_${this.viewMode}_${row.key}_${row.income}_${row.expense}_${row.balance}_${row.count}_` +
+                    }, (row: PeriodBreakdownItem, rowIdx: number) =>
+                      `bd_${this.viewMode}_${rowIdx === 0}_${row.key}_${row.income}_${row.expense}_${row.balance}_${row.count}_` +
                       `${this.hideAmount}_${this.currencySymbol}_${this.themePrimary}`
                     )
                   }
@@ -1771,10 +1774,16 @@ export struct StatisticsView {
                               .fontSize(14)
                               .fontWeight(FontWeight.Medium)
                               .fontColor($r('app.color.text_primary'))
+                              .maxLines(1)
+                              .textOverflow({ overflow: TextOverflow.Ellipsis })
+                              .flexShrink(1)
                             Text(`  ${cat.count} 笔 · ${FormatUtils.formatPercent(cat.ratio)}`)
                               .fontSize(11)
                               .fontColor($r('app.color.text_tertiary'))
+                              .maxLines(1)
                           }
+                          .width('100%')
+                          .alignItems(VerticalAlign.Center)
 
                           Progress({
                             value: Math.max(2, Math.round(cat.ratio * 100)),
@@ -1794,6 +1803,7 @@ export struct StatisticsView {
                             .fontSize(14)
                             .fontWeight(FontWeight.Bold)
                             .fontColor($r('app.color.text_primary'))
+                            .maxLines(1)
                           Text('›')
                             .fontSize(16)
                             .fontColor($r('app.color.text_tertiary'))
@@ -1805,7 +1815,7 @@ export struct StatisticsView {
                     .padding({ top: 4, bottom: 4 })
                     .onClick(() => this.openCategoryDetail(cat))
                   }, (cat: CategoryStatItem) =>
-                    `rank_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_` +
+                    `rank_${this.activeType}_${cat.categoryId}_${cat.totalAmount}_${cat.ratio.toFixed(4)}_${cat.count}_` +
                     `${cat.categoryName}_${cat.categoryIcon}_${cat.categoryColor}_${this.hideAmount}_${this.currencySymbol}`
                   )
                 }

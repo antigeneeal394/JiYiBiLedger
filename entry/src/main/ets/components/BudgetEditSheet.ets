@@ -488,7 +488,11 @@ export struct BudgetEditSheet {
                           .fontSize(14)
                           .fontWeight(FontWeight.Medium)
                           .fontColor($r('app.color.text_primary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .flexShrink(1)
                       }
+                      .layoutWeight(1)
                       .alignItems(VerticalAlign.Center)
 
                       Row({ space: 8 }) {
@@ -497,11 +501,13 @@ export struct BudgetEditSheet {
                           `${FormatUtils.formatCurrency(bp.budgetAmount, this.currencySymbol, false)}`
                         )
                           .fontSize(12)
+                          .maxLines(1)
                           .fontColor(bp.isOverBudget ? $r('app.color.expense_color') : $r('app.color.text_secondary'))
 
                         Text('移除')
                           .fontSize(12)
                           .fontColor($r('app.color.expense_color'))
+                          .opacity(this.isSaving ? 0.5 : 1)
                           .padding({ left: 6, right: 2, top: 3, bottom: 3 })
                           .onClick(() => this.removeCategoryBudget(bp.categoryId))
                       }

@@ -3,6 +3,7 @@ import { AppConstants } from '../common/constants/AppConstants';
 import { AppearanceMode, ThemePaletteId } from '../common/theme/ThemeManager';
 import { ThemeRuntimeHelper } from '../common/theme/ThemeRuntimeHelper';
 import { IconRegistry } from '../common/utils/IconRegistry';
+import { Logger } from '../common/utils/Logger';
 import { AppIcon } from '../components/AppIcon';
 import { AppLockOverlay } from '../components/AppLockOverlay';
 import { PrivacyConsentModal } from '../components/PrivacyConsentModal';
@@ -147,16 +148,29 @@ struct Index {
     }, 160);
   }
 
-  private handleAcceptPrivacy(): void {
+  private handleAcceptPrivacy(onError?: () => void): void {
     const hostCtx: common.Context | undefined = this.getUIContext().getHostContext();
     if (hostCtx === undefined) {
+      this.getUIContext().getPromptAction().showToast({ message: '初始化上下文异常，请重试', duration: 2000 });
+      if (onError !== undefined) {
+        onError();
+      }
       return;
     }
     AppBootstrapHelper.acceptPrivacyAndInit(hostCtx).then(() => {
       if (!this.isAppLocked) {
         this.schedulePendingQuickRecord();
       }
-    }).catch(() => {});
+    }).catch((err: Error) => {
+      Logger.error('Index', `acceptPrivacyAndInit failed: ${err.message}`);
+      this.getUIContext().getPromptAction().showToast({
+        message: err.message || '初始化失败，请重试',
+        duration: 2200
+      });
+      if (onError !== undefined) {
+        onError();
+      }
+    });
   }
 
   private handleDeclinePrivacy(): void {
@@ -366,8 +380,8 @@ struct Index {
 
       if (this.privacyLoaded && !this.privacyAgreed) {
         PrivacyConsentModal({
-          onAgree: () => {
-            this.handleAcceptPrivacy();
+          onAgree: (onError?: () => void) => {
+            this.handleAcceptPrivacy(onError);
           },
           onDecline: () => {
             this.handleDeclinePrivacy();

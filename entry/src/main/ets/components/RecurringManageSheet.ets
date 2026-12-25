@@ -1293,6 +1293,7 @@ export struct RecurringManageSheet {
                 .fontWeight(FontWeight.Medium)
                 .fontColor($r('app.color.expense_color'))
                 .backgroundColor($r('app.color.danger_soft'))
+                .enabled(!this.isSaving)
                 .onClick(() => {
                   if (this.editingRule !== null) {
                     this.confirmDeleteRule(this.editingRule);
@@ -1445,6 +1446,7 @@ export struct RecurringManageSheet {
                           .onChange((isOn: boolean) => {
                             if (isOn !== rule.enabled) {
                               this.repo.toggleRecurringRule(rule.id, isOn).catch((err: Error) => {
+                                this.loadData();
                                 this.getUIContext().getPromptAction().showToast({
                                   message: err.message || '状态切换失败',
                                   duration: 1600
@@ -1488,6 +1490,7 @@ export struct RecurringManageSheet {
                         .fontSize(11)
                         .fontColor($r('app.color.expense_color'))
                         .backgroundColor($r('app.color.danger_soft'))
+                        .enabled(!this.isSaving)
                         .onClick(() => this.confirmDeleteRule(rule))
                     }
                   }

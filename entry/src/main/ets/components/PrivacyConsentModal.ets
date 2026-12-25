@@ -9,17 +9,18 @@ const MODE_TERMS_FULL: number = 2;
 
 /**
  * 首次启动《隐私政策与用户协议》合规同意弹窗：
- * - 顶层 zIndex(1000)，仅子less叶子遮罩使用 HitTestMode.Block（绝不挂在含子节点卡片容器上）
+ * - 顶层 zIndex(1000)，仅纯叶子遮罩使用 HitTestMode.Block（绝不挂在含子节点卡片容器上）
  * - 支持在同意前原地展开阅读《隐私政策》与《用户服务协议》全文
  * - 提供明确对等的「不同意并退出」与「同意并继续」选项，拒绝后不初始化业务数据库并优雅退出
  */
 @Component
 export struct PrivacyConsentModal {
-  onAgree: () => void = () => {};
+  onAgree: (onError?: () => void) => void = () => {};
   onDecline: () => void = () => {};
 
   @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
   @StorageProp(AppConstants.KEY_THEME_PRIMARY_SOFT) themePrimarySoft: string = '#E4FAF4';
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY_SHADOW) themePrimaryShadow: string = '#4812B896';
   @StorageProp(AppConstants.KEY_THEME_GRAD_START) themeGradStart: string = '#10B290';
   @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
@@ -55,7 +56,7 @@ export struct PrivacyConsentModal {
                   direction: GradientDirection.RightBottom,
                   colors: [[this.themeGradStart, 0.0], [this.themeGradEnd, 1.0]]
                 })
-                .shadow({ radius: 12, color: '#3812B896', offsetX: 0, offsetY: 4 })
+                .shadow({ radius: 12, color: this.themePrimaryShadow, offsetX: 0, offsetY: 4 })
               Image($r('app.media.brand_mascot'))
                 .width(48)
                 .height(48)
@@ -267,7 +268,9 @@ export struct PrivacyConsentModal {
                 return;
               }
               this.isSubmitting = true;
-              this.onAgree();
+              this.onAgree(() => {
+                this.isSubmitting = false;
+              });
             })
         }
         .width('100%')

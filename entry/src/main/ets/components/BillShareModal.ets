@@ -279,7 +279,8 @@ export struct BillShareModal {
                 .width(24)
                 .height(24)
                 .fill('#33FFFFFF')
-                .border({ width: 1, color: '#55FFFFFF' })
+                .stroke('#55FFFFFF')
+                .strokeWidth(1)
               Image($r('app.media.brand_mascot'))
                 .width(18)
                 .height(18)
@@ -409,7 +410,7 @@ export struct BillShareModal {
               .borderRadius(10)
               .backgroundColor(POSTER_PILL_BG)
               .alignItems(HorizontalAlign.Center)
-            }, (item: SharePosterRow) => `${item.key}_${item.valueText}`)
+            }, (item: SharePosterRow) => `${item.key}_${item.label}_${item.subLabel}_${item.valueText}_${item.valueColorHex}`)
           }
           .width('100%')
         }
@@ -481,7 +482,7 @@ export struct BillShareModal {
                   }
                 }
                 .width('100%')
-              }, (row: SharePosterRow) => `${row.key}_${row.label}_${row.subLabel}_${row.valueText}`)
+              }, (row: SharePosterRow) => `${row.key}_${row.label}_${row.subLabel}_${row.valueText}_${row.valueColorHex}_${row.ratio}`)
             }
             .width('100%')
 
@@ -733,7 +734,8 @@ export struct BillShareModal {
         .width('100%')
       }
       .width('90%')
-      .constraintSize({ maxWidth: 380, maxHeight: '90%' })
+      .constraintSize({ maxWidth: 380, maxHeight: '86%' })
+      .margin({ top: 32, bottom: 8 })
       .padding({ left: 16, right: 16, top: 14, bottom: 16 })
       .borderRadius(22)
       .backgroundColor($r('app.color.bg_card'))

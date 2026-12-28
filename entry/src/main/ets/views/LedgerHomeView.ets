@@ -248,6 +248,15 @@ export struct LedgerHomeView {
       if (this.showShareModal) {
         this.showShareModal = false;
       }
+      if (this.showDetailSheet) {
+        this.showDetailSheet = false;
+      }
+      if (this.showBudgetSheet) {
+        this.showBudgetSheet = false;
+      }
+      if (this.showRecurringSheet) {
+        this.showRecurringSheet = false;
+      }
       if (this.editTransitionTimer >= 0) {
         clearTimeout(this.editTransitionTimer);
         this.editTransitionTimer = -1;
@@ -684,6 +693,7 @@ export struct LedgerHomeView {
       clonedGroups.push(copyGroup);
     }
     req.homeGroups = clonedGroups;
+    this.showMonthPickerModal = false;
     this.shareRequest = req;
     this.showShareModal = true;
   }

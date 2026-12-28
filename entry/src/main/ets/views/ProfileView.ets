@@ -29,7 +29,6 @@ import { RecurringManageSheet } from '../components/RecurringManageSheet';
 import { ThemeSettingsSheet } from '../components/ThemeSettingsSheet';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { PreferencesManager } from '../data/PreferencesManager';
-import { PreviewDataSeeder, PreviewSeedSummary } from '../data/PreviewDataSeeder';
 import { RdbHelper } from '../data/RdbHelper';
 import { UpgradeSafetyHelper } from '../data/UpgradeSafetyHelper';
 import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
@@ -676,65 +675,6 @@ export struct ProfileView {
     });
   }
 
-  // [PREVIEW_ONLY_DATA] 仅用于测试阶段随机生成多月/跨年预览数据，正式打包上架前删除
-  private confirmGeneratePreviewData(): void {
-    if (this.isBusy || !RdbHelper.getInstance().isReady()) {
-      return;
-    }
-    if (this.overview.totalRecordCount > 0) {
-      this.getUIContext().showAlertDialog({
-        title: '重新生成随机测试数据',
-        message:
-          `当前已有 ${this.overview.totalRecordCount} 笔账单。重新生成会先清空现有账单并生成新的跨月/跨年随机测试数据、预算与周期规则，确定继续吗？`,
-        autoCancel: true,
-        alignment: DialogAlignment.Center,
-        primaryButton: {
-          value: '取消',
-          action: () => {}
-        },
-        secondaryButton: {
-          value: '确定生成',
-          fontColor: this.themePrimary,
-          action: () => {
-            if (!this.isDisposed && !this.isAppLocked) {
-              this.executeGeneratePreviewData(true);
-            }
-          }
-        }
-      });
-      return;
-    }
-    this.executeGeneratePreviewData(false);
-  }
-
-  // [PREVIEW_ONLY_DATA] 执行随机测试数据生成
-  private async executeGeneratePreviewData(resetExistingBills: boolean): Promise<void> {
-    if (this.isBusy || !RdbHelper.getInstance().isReady()) {
-      return;
-    }
-    this.isBusy = true;
-    try {
-      const summary: PreviewSeedSummary = await PreviewDataSeeder.generateRandomPreviewData(resetExistingBills);
-      await this.reloadOverview();
-      if (!this.isDisposed) {
-        this.getUIContext().getPromptAction().showToast({
-          message: `已生成 ${summary.transactionCount} 笔账单、${summary.budgetCount} 项预算、${summary.recurringCount} 条周期规则`,
-          duration: 2400
-        });
-      }
-    } catch (err) {
-      const msg: string = err instanceof Error ? err.message : '生成测试数据失败';
-      if (!this.isDisposed) {
-        this.getUIContext().getPromptAction().showToast({
-          message: msg,
-          duration: 1800
-        });
-      }
-    } finally {
-      this.isBusy = false;
-    }
-  }
-
   @Builder
   private buildBudgetSheetContent() {
     BudgetEditSheet({
@@ -1177,19 +1117,6 @@ export struct ProfileView {
               trailingText: '',
               onTap: () => {
                 this.exportAllToCsv();
-              }
-            })
-            Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })
-
-            // [PREVIEW_ONLY_DATA] 临时随机测试数据入口，正式打包上架前移除
-            ProfileMenuRow({
-              icon: IconRegistry.UI_SPARKLES,
-              accentColor: '#F5B727',
-              title: '随机生成测试数据（上线前删除）',
-              subtitle: '生成跨月/跨年账单、转账、分支预算及等额本金周期规则以便测试',
-              trailingText: this.isBusy ? '生成中...' : '一键生成',
-              onTap: () => {
-                this.confirmGeneratePreviewData();
               }
             })
             Divider().color($r('app.color.divider')).strokeWidth(0.5).margin({ left: 62, right: 16 })

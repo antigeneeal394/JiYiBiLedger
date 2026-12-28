@@ -89,11 +89,17 @@ export struct AssetsView {
   }
 
   onActiveTabChange(): void {
-    if (!this.isActiveTab && this.sheetTransitionTimer >= 0) {
-      clearTimeout(this.sheetTransitionTimer);
-      this.sheetTransitionTimer = -1;
+    if (!this.isActiveTab) {
+      if (this.sheetTransitionTimer >= 0) {
+        clearTimeout(this.sheetTransitionTimer);
+        this.sheetTransitionTimer = -1;
+      }
+      this.showAccountDetailSheet = false;
+      this.showAccountSheet = false;
+      this.editingAccount = null;
+      return;
     }
-    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+    if (this.isDirty || !this.hasLoadedOnce) {
       this.reloadAssets();
     }
   }

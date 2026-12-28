@@ -153,6 +153,12 @@ export struct StatisticsView {
       if (this.showShareModal) {
         this.showShareModal = false;
       }
+      if (this.showCategoryDetailSheet) {
+        this.showCategoryDetailSheet = false;
+      }
+      if (this.showBillDetailSheet) {
+        this.showBillDetailSheet = false;
+      }
       if (this.editTransitionTimer >= 0) {
         clearTimeout(this.editTransitionTimer);
         this.editTransitionTimer = -1;
@@ -500,6 +506,7 @@ export struct StatisticsView {
       req.month = this.currentMonth;
       req.activeType = this.activeType;
     }
+    this.showPickerModal = false;
     this.shareRequest = req;
     this.showShareModal = true;
   }

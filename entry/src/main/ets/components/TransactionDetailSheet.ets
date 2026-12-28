@@ -1,11 +1,12 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { getTransactionTypeLabel, TransactionItem, TransactionType } from '../model/TransactionModel';
 import { AppIcon } from './AppIcon';
 
 /**
- * 账单详情半模态组件：展示完整账单字段，支持一键编辑与删除
+ * 账单详情半模态组件：展示完整账单字段，支持分享海报、一键编辑与删除
  */
 @Component
 export struct TransactionDetailSheet {
@@ -13,6 +14,7 @@ export struct TransactionDetailSheet {
   onDismiss: () => void = () => {};
   onEdit: (tx: TransactionItem) => void = () => {};
   onDelete: (tx: TransactionItem) => void = () => {};
+  onShare: (tx: TransactionItem) => void = () => {};
 
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
@@ -40,6 +42,36 @@ export struct TransactionDetailSheet {
 
   build() {
     Column() {
+      // 顶部标题与分享海报按钮
+      Row() {
+        Text('账单详情')
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.text_primary'))
+
+        Row({ space: 4 }) {
+          AppIcon({
+            icon: IconRegistry.UI_SHARE,
+            iconSize: 15,
+            tintColor: this.themePrimary
+          })
+          Text('海报')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.themePrimary)
+        }
+        .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+        .borderRadius(14)
+        .backgroundColor($r('app.color.bg_input'))
+        .onClick(() => {
+          this.onShare(this.transaction);
+        })
+      }
+      .width('100%')
+      .padding({ top: 10, bottom: 4 })
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+
       Scroll() {
         Column() {
           // 头部图标与金额

@@ -3,6 +3,7 @@ import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from '../components/AppIcon';
+import { BillShareModal } from '../components/BillShareModal';
 import { CategoryTransactionsSheet } from '../components/CategoryTransactionsSheet';
 import { ComparisonBarChartCanvas } from '../components/ComparisonBarChartCanvas';
 import { DonutChartCanvas } from '../components/DonutChartCanvas';
@@ -11,6 +12,7 @@ import { TransactionDetailSheet } from '../components/TransactionDetailSheet';
 import { TrendBarChartCanvas } from '../components/TrendBarChartCanvas';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { RdbHelper } from '../data/RdbHelper';
+import { SharePosterKind, SharePosterRequest } from '../model/SharePosterModel';
 import {
   CategoryComparisonItem,
   CategoryStatItem,
@@ -82,6 +84,10 @@ export struct StatisticsView {
   @State showBillDetailSheet: boolean = false;
   @State selectedBill: TransactionItem = new TransactionItem();
 
+  // 账单海报预览弹窗状态
+  @State showShareModal: boolean = false;
+  @State shareRequest: SharePosterRequest = new SharePosterRequest();
+
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private hasLoadedOnce: boolean = false;
   private isDirty: boolean = true;
@@ -114,6 +120,7 @@ export struct StatisticsView {
       this.showPickerModal = false;
       this.showCategoryDetailSheet = false;
       this.showBillDetailSheet = false;
+      this.showShareModal = false;
     }
   }
 
@@ -125,6 +132,9 @@ export struct StatisticsView {
       }
       if (this.showPickerModal) {
         this.showPickerModal = false;
+      }
+      if (this.showShareModal) {
+        this.showShareModal = false;
       }
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
@@ -438,6 +448,65 @@ export struct StatisticsView {
     this.showCategoryDetailSheet = true;
   }
 
+  private openCurrentStatsShare(): void {
+    const req: SharePosterRequest = new SharePosterRequest();
+    if (this.viewMode === VIEW_MODE_COMPARE) {
+      req.kind = SharePosterKind.COMPARISON_REPORT;
+      req.comparison = this.comparison;
+      req.activeType = this.activeType;
+    } else {
+      req.kind = SharePosterKind.PERIOD_REPORT;
+      req.periodStats = this.stats;
+      req.isYearly = this.viewMode === VIEW_MODE_YEAR;
+      req.year = this.currentYear;
+      req.month = this.currentMonth;
+      req.activeType = this.activeType;
+    }
+    this.shareRequest = req;
+    this.showShareModal = true;
+  }
+
+  private openCategoryShare(transactions: TransactionItem[]): void {
+    const clonedList: TransactionItem[] = [];
+    for (let i: number = 0; i < transactions.length; i++) {
+      clonedList.push(transactions[i].clone());
+    }
+    const req: SharePosterRequest = new SharePosterRequest();
+    req.kind = SharePosterKind.CATEGORY_LIST;
+    req.categoryStat = this.drillCategory;
+    req.periodLabel = this.drillPeriodLabel;
+    req.activeType = this.activeType;
+    req.transactions = clonedList;
+    this.showCategoryDetailSheet = false;
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+    }
+    this.editTransitionTimer = setTimeout(() => {
+      this.editTransitionTimer = -1;
+      if (!this.isDisposed && !this.isAppLocked) {
+        this.shareRequest = req;
+        this.showShareModal = true;
+      }
+    }, 180);
+  }
+
+  private openBillShare(tx: TransactionItem): void {
+    const req: SharePosterRequest = new SharePosterRequest();
+    req.kind = SharePosterKind.TRANSACTION;
+    req.transaction = tx.clone();
+    this.showBillDetailSheet = false;
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+    }
+    this.editTransitionTimer = setTimeout(() => {
+      this.editTransitionTimer = -1;
+      if (!this.isDisposed && !this.isAppLocked) {
+        this.shareRequest = req;
+        this.showShareModal = true;
+      }
+    }, 180);
+  }
+
   @Builder
   private buildCategoryDetailSheetContent() {
     CategoryTransactionsSheet({
@@ -462,6 +531,9 @@ export struct StatisticsView {
             this.onRequestEditTransaction(cloned);
           }
         }, 180);
+      },
+      onShareCategory: (transactions: TransactionItem[]) => {
+        this.openCategoryShare(transactions);
       }
     })
   }
@@ -530,6 +602,9 @@ export struct StatisticsView {
       },
       onDelete: (tx: TransactionItem) => {
         this.confirmDeleteBill(tx);
+      },
+      onShare: (tx: TransactionItem) => {
+        this.openBillShare(tx);
       }
     })
   }
@@ -842,14 +917,32 @@ export struct StatisticsView {
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
 
-            Row({ space: 2 }) {
-              this.buildModePill('月度', VIEW_MODE_MONTH)
-              this.buildModePill('年度', VIEW_MODE_YEAR)
-              this.buildModePill('对比', VIEW_MODE_COMPARE)
+            Row({ space: 8 }) {
+              Row() {
+                AppIcon({
+                  icon: IconRegistry.UI_SHARE,
+                  iconSize: 16,
+                  tintColor: this.themePrimary
+                })
+              }
+              .width(32)
+              .height(32)
+              .borderRadius(16)
+              .backgroundColor(this.themePrimarySoft)
+              .justifyContent(FlexAlign.Center)
+              .alignItems(VerticalAlign.Center)
+              .onClick(() => this.openCurrentStatsShare())
+
+              Row({ space: 2 }) {
+                this.buildModePill('月度', VIEW_MODE_MONTH)
+                this.buildModePill('年度', VIEW_MODE_YEAR)
+                this.buildModePill('对比', VIEW_MODE_COMPARE)
+              }
+              .padding(3)
+              .borderRadius(18)
+              .backgroundColor($r('app.color.bg_input'))
             }
-            .padding(3)
-            .borderRadius(18)
-            .backgroundColor($r('app.color.bg_input'))
+            .alignItems(VerticalAlign.Center)
           }
           .width('100%')
           .justifyContent(FlexAlign.SpaceBetween)
@@ -2078,6 +2171,16 @@ export struct StatisticsView {
           },
           onCancel: () => {
             this.showPickerModal = false;
+          }
+        })
+          .zIndex(100)
+      }
+
+      if (this.showShareModal) {
+        BillShareModal({
+          request: this.shareRequest,
+          onDismiss: () => {
+            this.showShareModal = false;
           }
         })
           .zIndex(100)

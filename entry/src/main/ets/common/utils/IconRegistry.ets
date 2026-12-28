@@ -50,6 +50,7 @@ export class IconRegistry {
   public static readonly UI_UPDATE: string = 'ic_ui_update';
   public static readonly UI_FEEDBACK: string = 'ic_ui_feedback';
   public static readonly UI_CLOUD: string = 'ic_ui_cloud';
+  public static readonly UI_SHARE: string = 'ic_ui_share';
 
   private static readonly VALID_KEYS: Set<string> = new Set<string>([
     'ic_tab_ledger_line', 'ic_tab_ledger_fill', 'ic_tab_stats_line', 'ic_tab_stats_fill',
@@ -68,7 +69,7 @@ export class IconRegistry {
     'ic_ui_import', 'ic_ui_export', 'ic_ui_sparkles', 'ic_ui_trash', 'ic_ui_transfer',
     'ic_ui_widget', 'ic_ui_currency', 'ic_ui_check', 'ic_ui_edit', 'ic_ui_close',
     'ic_ui_arrow_left', 'ic_ui_arrow_right', 'ic_ui_arrow_down', 'ic_ui_update',
-    'ic_ui_feedback', 'ic_ui_cloud'
+    'ic_ui_feedback', 'ic_ui_cloud', 'ic_ui_share'
   ]);
 
   /**
@@ -229,6 +230,7 @@ export class IconRegistry {
       case 'ic_ui_update': return $r('app.media.ic_ui_update');
       case 'ic_ui_feedback': return $r('app.media.ic_ui_feedback');
       case 'ic_ui_cloud': return $r('app.media.ic_ui_cloud');
+      case 'ic_ui_share': return $r('app.media.ic_ui_share');
       default: return $r('app.media.ic_cat_bill');
     }
   }

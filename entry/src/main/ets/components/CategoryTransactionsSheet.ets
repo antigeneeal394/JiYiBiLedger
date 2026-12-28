@@ -1,13 +1,14 @@
 import { AppConstants } from '../common/constants/AppConstants';
 import { DateUtils } from '../common/utils/DateUtils';
 import { FormatUtils } from '../common/utils/FormatUtils';
+import { IconRegistry } from '../common/utils/IconRegistry';
 import { LedgerRepository } from '../data/LedgerRepository';
 import { CategoryStatItem } from '../model/StatisticsModel';
 import { TransactionItem, TransactionType } from '../model/TransactionModel';
 import { AppIcon } from './AppIcon';
 
 /**
- * 统计分类下钻明细半模态页：查看某周期内单个分类的全部账单，支持编辑与左滑删除
+ * 统计分类下钻明细半模态页：查看某周期内单个分类的全部账单，支持分享海报、编辑与左滑删除
  */
 @Component
 export struct CategoryTransactionsSheet {
@@ -19,10 +20,12 @@ export struct CategoryTransactionsSheet {
   @Prop periodLabel: string = '';
   onDismiss: () => void = () => {};
   onRequestEditTransaction: (tx: TransactionItem) => void = () => {};
+  onShareCategory: (transactions: TransactionItem[]) => void = () => {};
 
   @StorageProp(AppConstants.KEY_DATA_VERSION) @Watch('onDataChange') dataVersion: number = 0;
   @StorageProp(AppConstants.KEY_HIDE_AMOUNT) hideAmount: boolean = false;
   @StorageProp(AppConstants.KEY_CURRENCY_SYMBOL) currencySymbol: string = AppConstants.DEFAULT_CURRENCY_SYMBOL;
+  @StorageProp(AppConstants.KEY_THEME_PRIMARY) themePrimary: string = '#12B896';
 
   @State transactions: TransactionItem[] = [];
   @State totalAmount: number = 0;
@@ -155,11 +158,34 @@ export struct CategoryTransactionsSheet {
         }
         .layoutWeight(1)
 
-        Text('关闭')
-          .fontSize(14)
-          .fontColor($r('app.color.text_secondary'))
-          .padding({ left: 8, right: 4, top: 6, bottom: 6 })
-          .onClick(() => this.onDismiss())
+        Row({ space: 8 }) {
+          if (this.transactions.length > 0) {
+            Row({ space: 4 }) {
+              AppIcon({
+                icon: IconRegistry.UI_SHARE,
+                iconSize: 14,
+                tintColor: this.themePrimary
+              })
+              Text('海报')
+                .fontSize(12)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.themePrimary)
+            }
+            .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_input'))
+            .onClick(() => {
+              this.onShareCategory(this.transactions);
+            })
+          }
+
+          Text('关闭')
+            .fontSize(14)
+            .fontColor($r('app.color.text_secondary'))
+            .padding({ left: 4, right: 4, top: 6, bottom: 6 })
+            .onClick(() => this.onDismiss())
+        }
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
       .justifyContent(FlexAlign.SpaceBetween)

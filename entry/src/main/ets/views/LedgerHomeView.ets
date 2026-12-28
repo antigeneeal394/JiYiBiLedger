@@ -4,6 +4,7 @@ import { FormatUtils } from '../common/utils/FormatUtils';
 import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from '../components/AppIcon';
+import { BillShareModal } from '../components/BillShareModal';
 import { BudgetEditSheet } from '../components/BudgetEditSheet';
 import { LedgerCalendarView } from '../components/LedgerCalendarView';
 import { PeriodGridPickerModal } from '../components/PeriodGridPickerModal';
@@ -18,6 +19,7 @@ import {
   getFrequencyLabel,
   RecurringRuleItem
 } from '../model/RecurringModel';
+import { SharePosterKind, SharePosterRequest } from '../model/SharePosterModel';
 import {
   DailyTransactionGroup,
   TransactionItem,
@@ -69,6 +71,8 @@ export struct LedgerHomeView {
   @State recurringInitialCreate: boolean = false;
   @State recurringInitialEditId: number = 0;
   @State showMonthPickerModal: boolean = false;
+  @State showShareModal: boolean = false;
+  @State shareRequest: SharePosterRequest = new SharePosterRequest();
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private listScroller: Scroller = new Scroller();
@@ -127,6 +131,7 @@ export struct LedgerHomeView {
       this.showBudgetSheet = false;
       this.showRecurringSheet = false;
       this.showMonthPickerModal = false;
+      this.showShareModal = false;
     }
   }
 
@@ -222,6 +227,9 @@ export struct LedgerHomeView {
       }
       if (this.showMonthPickerModal) {
         this.showMonthPickerModal = false;
+      }
+      if (this.showShareModal) {
+        this.showShareModal = false;
       }
     }
     if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
@@ -577,6 +585,71 @@ export struct LedgerHomeView {
     .height('100%')
   }
 
+  private openTransactionShare(tx: TransactionItem): void {
+    const req: SharePosterRequest = new SharePosterRequest();
+    req.kind = SharePosterKind.TRANSACTION;
+    req.transaction = tx.clone();
+    this.showDetailSheet = false;
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+    }
+    this.editTransitionTimer = setTimeout(() => {
+      this.editTransitionTimer = -1;
+      if (!this.isDisposed && !this.isAppLocked) {
+        this.shareRequest = req;
+        this.showShareModal = true;
+      }
+    }, 180);
+  }
+
+  private openHomeSummaryShare(): void {
+    const req: SharePosterRequest = new SharePosterRequest();
+    req.kind = SharePosterKind.HOME_SUMMARY;
+    if (this.selectedDateKey.trim().length > 0) {
+      req.homeTitle = `${this.selectedDateKey.trim()} 账单汇总`;
+    } else if (this.isYearlyMode) {
+      req.homeTitle = `${this.currentYear}年 账单汇总`;
+    } else {
+      req.homeTitle = `${DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth)} 账单汇总`;
+    }
+
+    const filterParts: string[] = [];
+    if (this.selectedTypeFilter === TransactionType.EXPENSE) {
+      filterParts.push('仅支出');
+    } else if (this.selectedTypeFilter === TransactionType.INCOME) {
+      filterParts.push('仅收入');
+    } else if (this.selectedTypeFilter === TransactionType.TRANSFER) {
+      filterParts.push('仅转账');
+    }
+    const kw: string = this.searchKeyword.trim();
+    if (kw.length > 0) {
+      filterParts.push(`搜索“${kw}”`);
+    }
+    req.homeSubtitle = filterParts.join(' · ');
+    req.homeIncome = this.monthlyIncome;
+    req.homeExpense = this.monthlyExpense;
+    req.selectedTypeFilter = this.selectedTypeFilter;
+    req.searchKeyword = kw;
+    req.selectedDateKey = this.selectedDateKey.trim();
+
+    const clonedGroups: DailyTransactionGroup[] = [];
+    for (let i: number = 0; i < this.dailyGroups.length; i++) {
+      const srcGroup: DailyTransactionGroup = this.dailyGroups[i];
+      const copyGroup: DailyTransactionGroup = new DailyTransactionGroup();
+      copyGroup.dateKey = srcGroup.dateKey;
+      copyGroup.dateLabel = srcGroup.dateLabel;
+      copyGroup.dayExpense = srcGroup.dayExpense;
+      copyGroup.dayIncome = srcGroup.dayIncome;
+      for (let j: number = 0; j < srcGroup.items.length; j++) {
+        copyGroup.items.push(srcGroup.items[j].clone());
+      }
+      clonedGroups.push(copyGroup);
+    }
+    req.homeGroups = clonedGroups;
+    this.shareRequest = req;
+    this.showShareModal = true;
+  }
+
   @Builder
   private buildDetailSheetContent() {
     TransactionDetailSheet({
@@ -599,6 +672,9 @@ export struct LedgerHomeView {
       },
       onDelete: (tx: TransactionItem) => {
         this.confirmDeleteTransaction(tx);
+      },
+      onShare: (tx: TransactionItem) => {
+        this.openTransactionShare(tx);
       }
     })
   }
@@ -786,16 +862,36 @@ export struct LedgerHomeView {
           .backgroundColor('#2BFFFFFF')
           .alignItems(VerticalAlign.Center)
 
-          if (!this.isCurrentPeriod()) {
-            Text(this.isYearlyMode ? '回到今年' : '回到本月')
-              .fontSize(11)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(Color.White)
-              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-              .borderRadius(12)
-              .backgroundColor('#34FFFFFF')
-              .onClick(() => this.jumpToCurrentPeriod())
+          Row({ space: 6 }) {
+            if (!this.isCurrentPeriod()) {
+              Text(this.isYearlyMode ? '回到今年' : '回到本月')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Color.White)
+                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                .borderRadius(12)
+                .backgroundColor('#34FFFFFF')
+                .onClick(() => this.jumpToCurrentPeriod())
+            }
+
+            Row({ space: 4 }) {
+              AppIcon({
+                icon: IconRegistry.UI_SHARE,
+                iconSize: 13,
+                tintColor: Color.White
+              })
+              Text('海报')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(Color.White)
+            }
+            .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+            .borderRadius(12)
+            .backgroundColor('#34FFFFFF')
+            .alignItems(VerticalAlign.Center)
+            .onClick(() => this.openHomeSummaryShare())
           }
+          .alignItems(VerticalAlign.Center)
         }
         .width('100%')
         .justifyContent(FlexAlign.SpaceBetween)
@@ -1839,6 +1935,16 @@ export struct LedgerHomeView {
           },
           onCancel: () => {
             this.showMonthPickerModal = false;
+          }
+        })
+          .zIndex(100)
+      }
+
+      if (this.showShareModal) {
+        BillShareModal({
+          request: this.shareRequest,
+          onDismiss: () => {
+            this.showShareModal = false;
           }
         })
           .zIndex(100)

@@ -123,6 +123,18 @@ export struct CategoryTransactionsSheet {
     .height('100%')
   }
 
+  @Styles
+  pressedPill() {
+    .scale({ x: 0.94, y: 0.94 })
+    .opacity(0.82)
+  }
+
+  @Styles
+  normalControl() {
+    .scale({ x: 1, y: 1 })
+    .opacity(1)
+  }
+
   build() {
     Column({ space: 14 }) {
       // 标题栏
@@ -174,6 +186,11 @@ export struct CategoryTransactionsSheet {
             .padding({ left: 9, right: 9, top: 5, bottom: 5 })
             .borderRadius(14)
             .backgroundColor($r('app.color.bg_input'))
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => {
               this.onShareCategory(this.transactions);
             })
@@ -183,6 +200,11 @@ export struct CategoryTransactionsSheet {
             .fontSize(14)
             .fontColor($r('app.color.text_secondary'))
             .padding({ left: 4, right: 4, top: 6, bottom: 6 })
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.onDismiss())
         }
         .alignItems(VerticalAlign.Center)

@@ -40,6 +40,24 @@ export struct TransactionDetailSheet {
     return $r('app.color.transfer_color');
   }
 
+  @Styles
+  pressedPill() {
+    .scale({ x: 0.94, y: 0.94 })
+    .opacity(0.82)
+  }
+
+  @Styles
+  pressedBtn() {
+    .scale({ x: 0.97, y: 0.97 })
+    .opacity(0.9)
+  }
+
+  @Styles
+  normalControl() {
+    .scale({ x: 1, y: 1 })
+    .opacity(1)
+  }
+
   build() {
     Column() {
       // 顶部标题与分享海报按钮
@@ -63,6 +81,11 @@ export struct TransactionDetailSheet {
         .padding({ left: 10, right: 10, top: 6, bottom: 6 })
         .borderRadius(14)
         .backgroundColor($r('app.color.bg_input'))
+        .stateStyles({
+          normal: this.normalControl,
+          pressed: this.pressedPill
+        })
+        .animation({ duration: 110, curve: Curve.EaseOut })
         .onClick(() => {
           this.onShare(this.transaction);
         })
@@ -213,6 +236,11 @@ export struct TransactionDetailSheet {
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.expense_color'))
           .backgroundColor($r('app.color.danger_soft'))
+          .stateStyles({
+            normal: this.normalControl,
+            pressed: this.pressedBtn
+          })
+          .animation({ duration: 110, curve: Curve.EaseOut })
           .onClick(() => {
             this.onDelete(this.transaction);
           })
@@ -225,6 +253,11 @@ export struct TransactionDetailSheet {
           .fontWeight(FontWeight.Medium)
           .fontColor(Color.White)
           .backgroundColor(this.themePrimary)
+          .stateStyles({
+            normal: this.normalControl,
+            pressed: this.pressedBtn
+          })
+          .animation({ duration: 110, curve: Curve.EaseOut })
           .onClick(() => {
             this.onEdit(this.transaction);
           })

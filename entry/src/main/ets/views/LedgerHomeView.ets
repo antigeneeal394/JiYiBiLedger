@@ -81,11 +81,24 @@ export struct LedgerHomeView {
   private searchTimer: number = -1;
   private editTransitionTimer: number = -1;
   private calendarScrollTimer: number = -1;
+  private tabReloadTimer: number = -1;
   private loadSeq: number = 0;
   private lastHandledCalTrigger: number = 0;
   private isDisposed: boolean = false;
   private deletingTxId: number = 0;
   private pendingScrollCalendar: boolean = false;
+
+  @Styles
+  pressedPill() {
+    .scale({ x: 0.94, y: 0.94 })
+    .opacity(0.82)
+  }
+
+  @Styles
+  normalControl() {
+    .scale({ x: 1, y: 1 })
+    .opacity(1)
+  }
 
   aboutToAppear(): void {
     this.isDisposed = false;
@@ -111,6 +124,10 @@ export struct LedgerHomeView {
       clearTimeout(this.calendarScrollTimer);
       this.calendarScrollTimer = -1;
     }
+    if (this.tabReloadTimer >= 0) {
+      clearTimeout(this.tabReloadTimer);
+      this.tabReloadTimer = -1;
+    }
   }
 
   onAppLockedChange(): void {
@@ -126,6 +143,10 @@ export struct LedgerHomeView {
       if (this.calendarScrollTimer >= 0) {
         clearTimeout(this.calendarScrollTimer);
         this.calendarScrollTimer = -1;
+      }
+      if (this.tabReloadTimer >= 0) {
+        clearTimeout(this.tabReloadTimer);
+        this.tabReloadTimer = -1;
       }
       this.showDetailSheet = false;
       this.showBudgetSheet = false;
@@ -221,19 +242,36 @@ export struct LedgerHomeView {
 
   onActiveTabChange(): void {
     if (!this.isActiveTab) {
-      if (this.editTransitionTimer >= 0) {
-        clearTimeout(this.editTransitionTimer);
-        this.editTransitionTimer = -1;
-      }
       if (this.showMonthPickerModal) {
         this.showMonthPickerModal = false;
       }
       if (this.showShareModal) {
         this.showShareModal = false;
       }
+      if (this.editTransitionTimer >= 0) {
+        clearTimeout(this.editTransitionTimer);
+        this.editTransitionTimer = -1;
+      }
+      if (this.tabReloadTimer >= 0) {
+        clearTimeout(this.tabReloadTimer);
+        this.tabReloadTimer = -1;
+      }
+      return;
     }
-    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+    if (!this.hasLoadedOnce) {
       this.reloadData();
+      return;
+    }
+    if (this.isDirty) {
+      if (this.tabReloadTimer >= 0) {
+        clearTimeout(this.tabReloadTimer);
+      }
+      this.tabReloadTimer = setTimeout(() => {
+        this.tabReloadTimer = -1;
+        if (!this.isDisposed && this.isActiveTab && this.isDirty) {
+          this.reloadData();
+        }
+      }, 180);
     }
   }
 
@@ -775,6 +813,11 @@ export struct LedgerHomeView {
               })
             }
             .padding({ left: 3, right: 3, top: 2, bottom: 2 })
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.toggleHideAmount())
           }
           .layoutWeight(1)
@@ -789,6 +832,11 @@ export struct LedgerHomeView {
               .borderRadius(12)
               .backgroundColor(!this.isYearlyMode ? Color.White : Color.Transparent)
               .animation({ duration: 180, curve: Curve.EaseOut })
+              .stateStyles({
+                normal: this.normalControl,
+                pressed: this.pressedPill
+              })
+              .animation({ duration: 110, curve: Curve.EaseOut })
               .onClick(() => this.switchPeriodMode(false))
 
             Text('年度')
@@ -799,6 +847,11 @@ export struct LedgerHomeView {
               .borderRadius(12)
               .backgroundColor(this.isYearlyMode ? Color.White : Color.Transparent)
               .animation({ duration: 180, curve: Curve.EaseOut })
+              .stateStyles({
+                normal: this.normalControl,
+                pressed: this.pressedPill
+              })
+              .animation({ duration: 110, curve: Curve.EaseOut })
               .onClick(() => this.switchPeriodMode(true))
           }
           .padding(2)
@@ -823,6 +876,11 @@ export struct LedgerHomeView {
             .height(28)
             .justifyContent(FlexAlign.Center)
             .alignItems(VerticalAlign.Center)
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.shiftPeriod(-1))
 
             Row({ space: 3 }) {
@@ -842,6 +900,11 @@ export struct LedgerHomeView {
             }
             .padding({ left: 6, right: 6, top: 4, bottom: 4 })
             .alignItems(VerticalAlign.Center)
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.openMonthPicker())
 
             Row() {
@@ -855,6 +918,11 @@ export struct LedgerHomeView {
             .height(28)
             .justifyContent(FlexAlign.Center)
             .alignItems(VerticalAlign.Center)
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.shiftPeriod(1))
           }
           .padding({ left: 4, right: 4, top: 1, bottom: 1 })
@@ -871,6 +939,11 @@ export struct LedgerHomeView {
                 .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                 .borderRadius(12)
                 .backgroundColor('#34FFFFFF')
+                .stateStyles({
+                  normal: this.normalControl,
+                  pressed: this.pressedPill
+                })
+                .animation({ duration: 110, curve: Curve.EaseOut })
                 .onClick(() => this.jumpToCurrentPeriod())
             }
 
@@ -889,6 +962,11 @@ export struct LedgerHomeView {
             .borderRadius(12)
             .backgroundColor('#34FFFFFF')
             .alignItems(VerticalAlign.Center)
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedPill
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.openHomeSummaryShare())
           }
           .alignItems(VerticalAlign.Center)

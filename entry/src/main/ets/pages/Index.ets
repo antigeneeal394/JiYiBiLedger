@@ -228,13 +228,29 @@ struct Index {
     this.showQuickRecordSheet = true;
   }
 
+  @Styles
+  pressedSoft() {
+    .scale({ x: 0.93, y: 0.93 })
+    .opacity(0.84)
+  }
+
+  @Styles
+  normalSoft() {
+    .scale({ x: 1, y: 1 })
+    .opacity(1)
+  }
+
+  @Styles
+  pressedFab() {
+    .scale({ x: 0.9, y: 0.9 })
+    .opacity(0.92)
+  }
+
   private switchTab(index: number): void {
     if (this.currentTabIndex === index) {
       return;
     }
-    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
-      this.currentTabIndex = index;
-    });
+    this.currentTabIndex = index;
     this.tabsController.changeIndex(index);
   }
 
@@ -260,17 +276,28 @@ struct Index {
     Column({ space: 3 }) {
       AppIcon({
         icon: this.currentTabIndex === index ? fillIcon : lineIcon,
-        iconSize: this.currentTabIndex === index ? 23 : 21,
+        iconSize: 22,
         tintColor: this.currentTabIndex === index ? this.themePrimary : $r('app.color.text_secondary')
       })
+        .scale({
+          x: this.currentTabIndex === index ? 1.08 : 1.0,
+          y: this.currentTabIndex === index ? 1.08 : 1.0
+        })
+        .animation({ duration: 180, curve: Curve.FastOutSlowIn })
       Text(label)
         .fontSize(11)
         .fontWeight(this.currentTabIndex === index ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.currentTabIndex === index ? this.themePrimary : $r('app.color.text_secondary'))
+        .animation({ duration: 160, curve: Curve.EaseOut })
     }
     .layoutWeight(1)
     .height(54)
     .justifyContent(FlexAlign.Center)
+    .stateStyles({
+      normal: this.normalSoft,
+      pressed: this.pressedSoft
+    })
+    .animation({ duration: 110, curve: Curve.EaseOut })
     .onClick(() => this.switchTab(index))
   }
 
@@ -358,6 +385,11 @@ struct Index {
                   tintColor: Color.White
                 })
               }
+              .stateStyles({
+                normal: this.normalSoft,
+                pressed: this.pressedFab
+              })
+              .animation({ duration: 110, curve: Curve.EaseOut })
               .onClick(() => {
                 this.openQuickRecord(TransactionType.EXPENSE, null, '');
               })

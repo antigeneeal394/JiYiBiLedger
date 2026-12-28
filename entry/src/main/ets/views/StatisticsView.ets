@@ -93,8 +93,21 @@ export struct StatisticsView {
   private isDirty: boolean = true;
   private loadSeq: number = 0;
   private editTransitionTimer: number = -1;
+  private tabReloadTimer: number = -1;
   private isDisposed: boolean = false;
   private deletingTxId: number = 0;
+
+  @Styles
+  pressedPill() {
+    .scale({ x: 0.94, y: 0.94 })
+    .opacity(0.84)
+  }
+
+  @Styles
+  normalControl() {
+    .scale({ x: 1, y: 1 })
+    .opacity(1)
+  }
 
   aboutToAppear(): void {
     this.isDisposed = false;
@@ -109,6 +122,10 @@ export struct StatisticsView {
       clearTimeout(this.editTransitionTimer);
       this.editTransitionTimer = -1;
     }
+    if (this.tabReloadTimer >= 0) {
+      clearTimeout(this.tabReloadTimer);
+      this.tabReloadTimer = -1;
+    }
   }
 
   onAppLockedChange(): void {
@@ -116,6 +133,10 @@ export struct StatisticsView {
       if (this.editTransitionTimer >= 0) {
         clearTimeout(this.editTransitionTimer);
         this.editTransitionTimer = -1;
+      }
+      if (this.tabReloadTimer >= 0) {
+        clearTimeout(this.tabReloadTimer);
+        this.tabReloadTimer = -1;
       }
       this.showPickerModal = false;
       this.showCategoryDetailSheet = false;
@@ -126,19 +147,36 @@ export struct StatisticsView {
 
   onActiveTabChange(): void {
     if (!this.isActiveTab) {
-      if (this.editTransitionTimer >= 0) {
-        clearTimeout(this.editTransitionTimer);
-        this.editTransitionTimer = -1;
-      }
       if (this.showPickerModal) {
         this.showPickerModal = false;
       }
       if (this.showShareModal) {
         this.showShareModal = false;
       }
+      if (this.editTransitionTimer >= 0) {
+        clearTimeout(this.editTransitionTimer);
+        this.editTransitionTimer = -1;
+      }
+      if (this.tabReloadTimer >= 0) {
+        clearTimeout(this.tabReloadTimer);
+        this.tabReloadTimer = -1;
+      }
+      return;
     }
-    if (this.isActiveTab && (this.isDirty || !this.hasLoadedOnce)) {
+    if (!this.hasLoadedOnce) {
       this.reloadActiveData();
+      return;
+    }
+    if (this.isDirty) {
+      if (this.tabReloadTimer >= 0) {
+        clearTimeout(this.tabReloadTimer);
+      }
+      this.tabReloadTimer = setTimeout(() => {
+        this.tabReloadTimer = -1;
+        if (!this.isDisposed && this.isActiveTab && this.isDirty) {
+          this.reloadActiveData();
+        }
+      }, 180);
     }
   }
 
@@ -931,6 +969,11 @@ export struct StatisticsView {
               .backgroundColor(this.themePrimarySoft)
               .justifyContent(FlexAlign.Center)
               .alignItems(VerticalAlign.Center)
+              .stateStyles({
+                normal: this.normalControl,
+                pressed: this.pressedPill
+              })
+              .animation({ duration: 110, curve: Curve.EaseOut })
               .onClick(() => this.openCurrentStatsShare())
 
               Row({ space: 2 }) {
@@ -959,9 +1002,17 @@ export struct StatisticsView {
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(12)
                   .backgroundColor(!this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
+                  .animation({ duration: 160, curve: Curve.EaseOut })
+                  .stateStyles({
+                    normal: this.normalControl,
+                    pressed: this.pressedPill
+                  })
+                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .onClick(() => {
                     if (this.compareIsYearly) {
-                      this.compareIsYearly = false;
+                      this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+                        this.compareIsYearly = false;
+                      });
                       this.reloadActiveData();
                     }
                   })
@@ -973,9 +1024,17 @@ export struct StatisticsView {
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(12)
                   .backgroundColor(this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
+                  .animation({ duration: 160, curve: Curve.EaseOut })
+                  .stateStyles({
+                    normal: this.normalControl,
+                    pressed: this.pressedPill
+                  })
+                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .onClick(() => {
                     if (!this.compareIsYearly) {
-                      this.compareIsYearly = true;
+                      this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
+                        this.compareIsYearly = true;
+                      });
                       this.reloadActiveData();
                     }
                   })
@@ -999,6 +1058,11 @@ export struct StatisticsView {
                   .textAlign(TextAlign.Center)
                   .borderRadius(15)
                   .backgroundColor($r('app.color.bg_input'))
+                  .stateStyles({
+                    normal: this.normalControl,
+                    pressed: this.pressedPill
+                  })
+                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .onClick(() => this.shiftPeriod(-1))
 
                 Row({ space: 2 }) {
@@ -1023,6 +1087,11 @@ export struct StatisticsView {
                 .backgroundColor($r('app.color.bg_input'))
                 .alignItems(VerticalAlign.Center)
                 .flexShrink(1)
+                .stateStyles({
+                  normal: this.normalControl,
+                  pressed: this.pressedPill
+                })
+                .animation({ duration: 110, curve: Curve.EaseOut })
                 .onClick(() => this.openPicker(PICKER_TARGET_SINGLE))
 
                 Text('›')
@@ -1034,6 +1103,11 @@ export struct StatisticsView {
                   .textAlign(TextAlign.Center)
                   .borderRadius(15)
                   .backgroundColor($r('app.color.bg_input'))
+                  .stateStyles({
+                    normal: this.normalControl,
+                    pressed: this.pressedPill
+                  })
+                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .onClick(() => this.shiftPeriod(1))
 
                 if (!this.isCurrentPeriod()) {
@@ -1045,6 +1119,11 @@ export struct StatisticsView {
                     .padding({ left: 6, right: 6, top: 5, bottom: 5 })
                     .borderRadius(12)
                     .backgroundColor(this.themePrimarySoft)
+                    .stateStyles({
+                      normal: this.normalControl,
+                      pressed: this.pressedPill
+                    })
+                    .animation({ duration: 110, curve: Curve.EaseOut })
                     .onClick(() => this.jumpToCurrentPeriod())
                 }
               }

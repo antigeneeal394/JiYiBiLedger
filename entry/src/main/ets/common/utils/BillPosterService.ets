@@ -70,6 +70,15 @@ export class BillPosterService {
     shareTitle: string
   ): Promise<void> {
     const pngBytes: ArrayBuffer = await BillPosterService.capturePosterPngBytes(uiContext, componentId);
+    await BillPosterService.sharePosterBytes(context, pngBytes, fileNameStem, shareTitle);
+  }
+
+  public static async sharePosterBytes(
+    context: common.UIAbilityContext,
+    pngBytes: ArrayBuffer,
+    fileNameStem: string,
+    shareTitle: string
+  ): Promise<void> {
     const posterPath: string = BillPosterService.writePosterToCache(context, fileNameStem, pngBytes);
     const posterUri: string = fileUri.getUriFromPath(posterPath);
 
@@ -90,7 +99,7 @@ export class BillPosterService {
     } catch (err) {
       AppUpdateHelper.endSuppressNextLock();
       const msg: string = Logger.extractErrorMessage(err as Object, '调起系统分享面板失败');
-      Logger.error('BillPosterService', `sharePosterImage failed: ${msg}`);
+      Logger.error('BillPosterService', `sharePosterBytes failed: ${msg}`);
       throw new Error(msg);
     }
   }
@@ -105,6 +114,14 @@ export class BillPosterService {
     fileNameStem: string
   ): Promise<string> {
     const pngBytes: ArrayBuffer = await BillPosterService.capturePosterPngBytes(uiContext, componentId);
+    return await BillPosterService.savePosterBytesToGallery(context, pngBytes, fileNameStem);
+  }
+
+  public static async savePosterBytesToGallery(
+    context: common.UIAbilityContext,
+    pngBytes: ArrayBuffer,
+    fileNameStem: string
+  ): Promise<string> {
     const safeTitle: string = SharePosterBuilder.sanitizeFileNameStem(fileNameStem);
     try {
       const helper: photoAccessHelper.PhotoAccessHelper = photoAccessHelper.getPhotoAccessHelper(context);
@@ -116,7 +133,7 @@ export class BillPosterService {
       return `${safeTitle}.png`;
     } catch (err) {
       const msg: string = Logger.extractErrorMessage(err as Object, '保存海报到相册失败');
-      Logger.error('BillPosterService', `savePosterToGallery failed: ${msg}`);
+      Logger.error('BillPosterService', `savePosterBytesToGallery failed: ${msg}`);
       throw new Error(msg);
     }
   }

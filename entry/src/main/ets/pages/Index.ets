@@ -35,6 +35,7 @@ struct Index {
   @StorageProp(AppConstants.KEY_THEME_PALETTE) themePalette: string = ThemePaletteId.EMERALD;
   @StorageProp(AppConstants.KEY_THEME_APPEARANCE) themeAppearance: string = AppearanceMode.SYSTEM;
 
+  @State tabsIndex: number = 0;
   @State currentTabIndex: number = 0;
   @State showQuickRecordSheet: boolean = false;
   @State quickRecordInitialType: TransactionType = TransactionType.EXPENSE;
@@ -121,6 +122,7 @@ struct Index {
     const targetIdx: number = AppStorage.get<number>(AppConstants.KEY_TARGET_TAB_INDEX) ?? 0;
     if (targetIdx >= 0 && targetIdx <= 3) {
       if (isColdStart) {
+        this.tabsIndex = targetIdx;
         this.currentTabIndex = targetIdx;
       } else {
         this.switchTab(targetIdx);
@@ -247,10 +249,9 @@ struct Index {
   }
 
   private switchTab(index: number): void {
-    if (this.currentTabIndex === index) {
+    if (this.currentTabIndex === index && this.tabsIndex === index) {
       return;
     }
-    this.currentTabIndex = index;
     this.tabsController.changeIndex(index);
   }
 
@@ -286,9 +287,9 @@ struct Index {
         .animation({ duration: 180, curve: Curve.FastOutSlowIn })
       Text(label)
         .fontSize(11)
-        .fontWeight(this.currentTabIndex === index ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.currentTabIndex === index ? this.themePrimary : $r('app.color.text_secondary'))
         .animation({ duration: 160, curve: Curve.EaseOut })
+        .fontWeight(this.currentTabIndex === index ? FontWeight.Bold : FontWeight.Normal)
     }
     .layoutWeight(1)
     .height(54)
@@ -304,8 +305,8 @@ struct Index {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
-        // 主内容区（4 个业务 Tab，启用惰性刷新与平滑过渡动画）
-        Tabs({ barPosition: BarPosition.End, controller: this.tabsController, index: this.currentTabIndex }) {
+        // 主内容区（4 个业务 Tab，启用 $$ 双向绑定、TabsController.changeIndex 驱动切页动效与惰性刷新）
+        Tabs({ barPosition: BarPosition.End, controller: this.tabsController, index: $$this.tabsIndex }) {
           TabContent() {
             LedgerHomeView({
               topSafeVp: this.getTopSafeVp(),
@@ -355,6 +356,13 @@ struct Index {
         .barHeight(0)
         .scrollable(false)
         .animationDuration(220)
+        .onAnimationStart((_index: number, targetIndex: number) => {
+          this.currentTabIndex = targetIndex;
+        })
+        .onChange((index: number) => {
+          this.tabsIndex = index;
+          this.currentTabIndex = index;
+        })
         .layoutWeight(1)
         .width('100%')
 

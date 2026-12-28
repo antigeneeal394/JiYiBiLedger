@@ -800,7 +800,6 @@ export struct StatisticsView {
       .padding({ left: 11, right: 11, top: 5, bottom: 5 })
       .borderRadius(14)
       .backgroundColor(this.viewMode === mode ? this.themePrimary : Color.Transparent)
-      .animation({ duration: 180, curve: Curve.EaseOut })
       .onClick(() => this.switchViewMode(mode))
   }
 
@@ -816,7 +815,6 @@ export struct StatisticsView {
         .backgroundColor(
           this.activeType === TransactionType.EXPENSE ? $r('app.color.expense_color') : $r('app.color.bg_input')
         )
-        .animation({ duration: 180, curve: Curve.EaseOut })
         .onClick(() => {
           if (this.activeType !== TransactionType.EXPENSE) {
             this.isBillRankExpanded = false;
@@ -836,7 +834,6 @@ export struct StatisticsView {
         .backgroundColor(
           this.activeType === TransactionType.INCOME ? $r('app.color.income_color') : $r('app.color.bg_input')
         )
-        .animation({ duration: 180, curve: Curve.EaseOut })
         .onClick(() => {
           if (this.activeType !== TransactionType.INCOME) {
             this.isBillRankExpanded = false;
@@ -996,18 +993,17 @@ export struct StatisticsView {
             Row() {
               Row({ space: 4 }) {
                 Text('月度对比')
+                  .stateStyles({
+                    normal: this.normalControl,
+                    pressed: this.pressedPill
+                  })
+                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .fontSize(12)
                   .fontWeight(!this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
                   .fontColor(!this.compareIsYearly ? this.themePrimary : $r('app.color.text_secondary'))
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(12)
                   .backgroundColor(!this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
-                  .animation({ duration: 160, curve: Curve.EaseOut })
-                  .stateStyles({
-                    normal: this.normalControl,
-                    pressed: this.pressedPill
-                  })
-                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .onClick(() => {
                     if (this.compareIsYearly) {
                       this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {
@@ -1018,18 +1014,17 @@ export struct StatisticsView {
                   })
 
                 Text('年度对比')
+                  .stateStyles({
+                    normal: this.normalControl,
+                    pressed: this.pressedPill
+                  })
+                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .fontSize(12)
                   .fontWeight(this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
                   .fontColor(this.compareIsYearly ? this.themePrimary : $r('app.color.text_secondary'))
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(12)
                   .backgroundColor(this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
-                  .animation({ duration: 160, curve: Curve.EaseOut })
-                  .stateStyles({
-                    normal: this.normalControl,
-                    pressed: this.pressedPill
-                  })
-                  .animation({ duration: 110, curve: Curve.EaseOut })
                   .onClick(() => {
                     if (!this.compareIsYearly) {
                       this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, () => {

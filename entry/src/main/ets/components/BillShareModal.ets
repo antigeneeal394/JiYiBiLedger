@@ -46,14 +46,13 @@ export struct BillShareModal {
   @State showNoteToggle: boolean = false;
   @State isPosterReady: boolean = false;
   @State backdropOpacity: number = 0;
-  @State cardOpacity: number = 0;
-  @State cardScale: number = 0.93;
-  @State cardOffsetY: number = 18;
+  @State posterOpacity: number = 0;
+  @State posterScale: number = 0.95;
+  @State posterOffsetY: number = 12;
 
   private isDisposed: boolean = false;
   private isClosing: boolean = false;
-  private enterTimer: number = -1;
-  private exitTimer: number = -1;
+  private hasPlayedEnter: boolean = false;
   private cachedPngBytes: ArrayBuffer | null = null;
   private cachedPngKey: string = '';
 
@@ -78,38 +77,32 @@ export struct BillShareModal {
   aboutToAppear(): void {
     this.isDisposed = false;
     this.isClosing = false;
+    this.hasPlayedEnter = false;
     this.posterHideAmount = this.globalHideAmount;
     this.posterHideAccount = false;
     this.posterHideNote = false;
     this.showAccountToggle = this.request.hasAccountInfo();
     this.showNoteToggle = this.request.hasNoteInfo();
     this.rebuildPoster();
-    this.enterTimer = setTimeout(() => {
-      this.enterTimer = -1;
-      if (this.isDisposed || this.isClosing) {
-        return;
-      }
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
-        this.backdropOpacity = 1;
-        this.cardOpacity = 1;
-        this.cardScale = 1;
-        this.cardOffsetY = 0;
-      });
-    }, 16);
   }
 
   aboutToDisappear(): void {
     this.isDisposed = true;
-    if (this.enterTimer >= 0) {
-      clearTimeout(this.enterTimer);
-      this.enterTimer = -1;
-    }
-    if (this.exitTimer >= 0) {
-      clearTimeout(this.exitTimer);
-      this.exitTimer = -1;
-    }
     this.cachedPngBytes = null;
     this.cachedPngKey = '';
+  }
+
+  private playEnterAnimation(): void {
+    if (this.hasPlayedEnter || this.isDisposed || this.isClosing) {
+      return;
+    }
+    this.hasPlayedEnter = true;
+    this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+      this.backdropOpacity = 1;
+      this.posterOpacity = 1;
+      this.posterScale = 1;
+      this.posterOffsetY = 0;
+    });
   }
 
   private closeWithAnimation(): void {
@@ -117,22 +110,20 @@ export struct BillShareModal {
       return;
     }
     this.isClosing = true;
-    if (this.enterTimer >= 0) {
-      clearTimeout(this.enterTimer);
-      this.enterTimer = -1;
-    }
-    this.getUIContext().animateTo({ duration: 150, curve: Curve.EaseIn }, () => {
-      this.backdropOpacity = 0;
-      this.cardOpacity = 0;
-      this.cardScale = 0.94;
-      this.cardOffsetY = 14;
-    });
-    this.exitTimer = setTimeout(() => {
-      this.exitTimer = -1;
-      if (!this.isDisposed) {
-        this.onDismiss();
+    this.getUIContext().animateTo({
+      duration: 150,
+      curve: Curve.EaseIn,
+      onFinish: () => {
+        if (!this.isDisposed) {
+          this.onDismiss();
+        }
       }
-    }, 155);
+    }, () => {
+      this.backdropOpacity = 0;
+      this.posterOpacity = 0;
+      this.posterScale = 0.95;
+      this.posterOffsetY = 10;
+    });
   }
 
   private buildCacheKey(): string {
@@ -601,7 +592,7 @@ export struct BillShareModal {
         .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
 
-        // 可滚动预览区（确保小屏/长海报完整可看，截图仍抓取内部完整 poster 节点）
+        // 可滚动预览区（动效仅作用于海报预览区，绝不包裹 SaveButton 安全控件祖先链）
         Scroll() {
           Column() {
             this.buildPosterCard()
@@ -615,6 +606,9 @@ export struct BillShareModal {
         .align(Alignment.TopStart)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
+        .opacity(this.posterOpacity)
+        .scale({ x: this.posterScale, y: this.posterScale })
+        .translate({ y: this.posterOffsetY })
 
         // 脱敏开关区（直接读取 @State 确保实时响应，不进入海报截图）
         Row({ space: 8 }) {
@@ -630,15 +624,15 @@ export struct BillShareModal {
               .fontColor(this.posterHideAmount ? this.themePrimary : $r('app.color.text_secondary'))
               .maxLines(1)
           }
-          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-          .borderRadius(14)
-          .backgroundColor(this.posterHideAmount ? this.themePrimarySoft : $r('app.color.bg_input'))
-          .border({ width: 1, color: this.posterHideAmount ? this.themePrimary : Color.Transparent })
           .stateStyles({
             normal: this.normalControl,
             pressed: this.pressedChip
           })
           .animation({ duration: 110, curve: Curve.EaseOut })
+          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .borderRadius(14)
+          .backgroundColor(this.posterHideAmount ? this.themePrimarySoft : $r('app.color.bg_input'))
+          .border({ width: 1, color: this.posterHideAmount ? this.themePrimary : Color.Transparent })
           .onClick(() => this.toggleHideAmount())
 
           if (this.showAccountToggle) {
@@ -654,15 +648,15 @@ export struct BillShareModal {
                 .fontColor(this.posterHideAccount ? this.themePrimary : $r('app.color.text_secondary'))
                 .maxLines(1)
             }
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-            .borderRadius(14)
-            .backgroundColor(this.posterHideAccount ? this.themePrimarySoft : $r('app.color.bg_input'))
-            .border({ width: 1, color: this.posterHideAccount ? this.themePrimary : Color.Transparent })
             .stateStyles({
               normal: this.normalControl,
               pressed: this.pressedChip
             })
             .animation({ duration: 110, curve: Curve.EaseOut })
+            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .borderRadius(14)
+            .backgroundColor(this.posterHideAccount ? this.themePrimarySoft : $r('app.color.bg_input'))
+            .border({ width: 1, color: this.posterHideAccount ? this.themePrimary : Color.Transparent })
             .onClick(() => this.toggleHideAccount())
           }
 
@@ -679,15 +673,15 @@ export struct BillShareModal {
                 .fontColor(this.posterHideNote ? this.themePrimary : $r('app.color.text_secondary'))
                 .maxLines(1)
             }
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-            .borderRadius(14)
-            .backgroundColor(this.posterHideNote ? this.themePrimarySoft : $r('app.color.bg_input'))
-            .border({ width: 1, color: this.posterHideNote ? this.themePrimary : Color.Transparent })
             .stateStyles({
               normal: this.normalControl,
               pressed: this.pressedChip
             })
             .animation({ duration: 110, curve: Curve.EaseOut })
+            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .borderRadius(14)
+            .backgroundColor(this.posterHideNote ? this.themePrimarySoft : $r('app.color.bg_input'))
+            .border({ width: 1, color: this.posterHideNote ? this.themePrimary : Color.Transparent })
             .onClick(() => this.toggleHideNote())
           }
         }
@@ -695,27 +689,35 @@ export struct BillShareModal {
         .justifyContent(FlexAlign.Start)
         .alignItems(VerticalAlign.Center)
 
-        // 底部双按钮（仅图片海报：SaveButton 安全控件保持无缩放/无透明变化以确保授权通过）
+        // 底部双按钮（仅图片海报：SaveButton 仅使用 SecurityComponentMethod，由外层 Column 承接 layoutWeight）
         Row({ space: 10 }) {
-          SaveButton({
-            icon: SaveIconStyle.FULL_FILLED,
-            text: SaveDescription.SAVE_IMAGE,
-            buttonType: ButtonType.Normal
-          })
-            .layoutWeight(1)
-            .height(44)
-            .borderRadius(12)
-            .iconSize(16)
-            .iconColor('#1C272E')
-            .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor('#1C272E')
-            .backgroundColor('#EEF6F4')
-            .onClick((_event: ClickEvent, result: SaveButtonOnClickResult) => {
-              this.handleSaveToGallery(result);
+          Column() {
+            SaveButton({
+              icon: SaveIconStyle.FULL_FILLED,
+              text: SaveDescription.SAVE_IMAGE,
+              buttonType: ButtonType.Normal
             })
+              .width('100%')
+              .height(44)
+              .borderRadius(12)
+              .iconSize(16)
+              .iconColor('#1C272E')
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#1C272E')
+              .backgroundColor('#EEF6F4')
+              .onClick((_event: ClickEvent, result: SaveButtonOnClickResult) => {
+                this.handleSaveToGallery(result);
+              })
+          }
+          .layoutWeight(1)
 
           Button(this.isExporting ? '生成中...' : '分享海报')
+            .stateStyles({
+              normal: this.normalControl,
+              pressed: this.pressedBtn
+            })
+            .animation({ duration: 110, curve: Curve.EaseOut })
             .layoutWeight(1)
             .height(44)
             .borderRadius(12)
@@ -724,11 +726,6 @@ export struct BillShareModal {
             .fontColor(Color.White)
             .backgroundColor(this.themePrimary)
             .enabled(!this.isExporting)
-            .stateStyles({
-              normal: this.normalControl,
-              pressed: this.pressedBtn
-            })
-            .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => {
               this.handleSystemShare();
             })
@@ -741,13 +738,13 @@ export struct BillShareModal {
       .borderRadius(22)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 18, color: '#24000000', offsetX: 0, offsetY: 8 })
-      .opacity(this.cardOpacity)
-      .scale({ x: this.cardScale, y: this.cardScale })
-      .translate({ y: this.cardOffsetY })
       .onClick(() => {})
     }
     .width('100%')
     .height('100%')
     .zIndex(100)
+    .onAppear(() => {
+      this.playEnterAnimation();
+    })
   }
 }

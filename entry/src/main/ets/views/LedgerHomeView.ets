@@ -825,33 +825,31 @@ export struct LedgerHomeView {
 
           Row({ space: 2 }) {
             Text('月度')
+              .stateStyles({
+                normal: this.normalControl,
+                pressed: this.pressedPill
+              })
+              .animation({ duration: 110, curve: Curve.EaseOut })
               .fontSize(12)
               .fontWeight(!this.isYearlyMode ? FontWeight.Bold : FontWeight.Normal)
               .fontColor(!this.isYearlyMode ? this.themePrimary : '#EEFFFFFF')
               .padding({ left: 11, right: 11, top: 4, bottom: 4 })
               .borderRadius(12)
               .backgroundColor(!this.isYearlyMode ? Color.White : Color.Transparent)
-              .animation({ duration: 180, curve: Curve.EaseOut })
+              .onClick(() => this.switchPeriodMode(false))
+
+            Text('年度')
               .stateStyles({
                 normal: this.normalControl,
                 pressed: this.pressedPill
               })
               .animation({ duration: 110, curve: Curve.EaseOut })
-              .onClick(() => this.switchPeriodMode(false))
-
-            Text('年度')
               .fontSize(12)
               .fontWeight(this.isYearlyMode ? FontWeight.Bold : FontWeight.Normal)
               .fontColor(this.isYearlyMode ? this.themePrimary : '#EEFFFFFF')
               .padding({ left: 11, right: 11, top: 4, bottom: 4 })
               .borderRadius(12)
               .backgroundColor(this.isYearlyMode ? Color.White : Color.Transparent)
-              .animation({ duration: 180, curve: Curve.EaseOut })
-              .stateStyles({
-                normal: this.normalControl,
-                pressed: this.pressedPill
-              })
-              .animation({ duration: 110, curve: Curve.EaseOut })
               .onClick(() => this.switchPeriodMode(true))
           }
           .padding(2)
@@ -1771,7 +1769,6 @@ export struct LedgerHomeView {
                 .borderRadius(12)
                 .backgroundColor((!this.isCalendarMode || this.isYearlyMode) ? this.themePrimary : Color.Transparent)
                 .alignItems(VerticalAlign.Center)
-                .animation({ duration: 180, curve: Curve.EaseOut })
                 .onClick(() => {
                   if (this.isCalendarMode) {
                     this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, () => {
@@ -1798,7 +1795,6 @@ export struct LedgerHomeView {
                 .borderRadius(12)
                 .backgroundColor((this.isCalendarMode && !this.isYearlyMode) ? this.themePrimary : Color.Transparent)
                 .alignItems(VerticalAlign.Center)
-                .animation({ duration: 180, curve: Curve.EaseOut })
                 .onClick(() => {
                   const needReload: boolean = this.isYearlyMode || !this.isCalendarMode;
                   if (this.isYearlyMode) {

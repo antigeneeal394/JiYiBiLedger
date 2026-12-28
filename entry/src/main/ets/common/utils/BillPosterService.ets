@@ -128,7 +128,7 @@ export class BillPosterService {
       const assetUri: string = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, 'png', {
         title: safeTitle
       });
-      BillPosterService.writeBufferToPathOrUri(assetUri, pngBytes);
+      BillPosterService.writeBufferToMediaUri(assetUri, pngBytes);
       Logger.info('BillPosterService', `Saved poster to gallery: ${safeTitle}.png`);
       return `${safeTitle}.png`;
     } catch (err) {
@@ -151,30 +151,47 @@ export class BillPosterService {
 
     const safeStem: string = SharePosterBuilder.sanitizeFileNameStem(fileNameStem);
     const uniquePath: string = `${dirPath}/${safeStem}_${Date.now()}.png`;
-    BillPosterService.writeBufferToPathOrUri(uniquePath, pngBytes);
+    BillPosterService.writeBufferToSandboxPath(uniquePath, pngBytes);
     return uniquePath;
   }
 
-  private static writeBufferToPathOrUri(target: string, buffer: ArrayBuffer): void {
+  private static writeBufferToSandboxPath(targetPath: string, buffer: ArrayBuffer): void {
     const file: fileIo.File = fileIo.openSync(
-      target,
+      targetPath,
       fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
     );
     try {
-      let writtenTotal: number = 0;
-      while (writtenTotal < buffer.byteLength) {
-        const remaining: number = buffer.byteLength - writtenTotal;
-        const written: number = fileIo.writeSync(file.fd, buffer, {
-          offset: writtenTotal,
-          length: remaining
-        });
-        if (written <= 0) {
-          throw new Error('海报图片写入不完整，请检查剩余存储空间');
-        }
-        writtenTotal += written;
-      }
+      BillPosterService.writeFullBuffer(file.fd, buffer);
     } finally {
       fileIo.closeSync(file);
+    }
+  }
+
+  private static writeBufferToMediaUri(assetUri: string, buffer: ArrayBuffer): void {
+    const file: fileIo.File = fileIo.openSync(
+      assetUri,
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE
+    );
+    try {
+      fileIo.truncateSync(file.fd);
+      BillPosterService.writeFullBuffer(file.fd, buffer);
+    } finally {
+      fileIo.closeSync(file);
+    }
+  }
+
+  private static writeFullBuffer(fd: number, buffer: ArrayBuffer): void {
+    let writtenTotal: number = 0;
+    while (writtenTotal < buffer.byteLength) {
+      const remaining: number = buffer.byteLength - writtenTotal;
+      const written: number = fileIo.writeSync(fd, buffer, {
+        offset: writtenTotal,
+        length: remaining
+      });
+      if (written <= 0) {
+        throw new Error('海报图片写入不完整，请检查剩余存储空间');
+      }
+      writtenTotal += written;
     }
   }
 

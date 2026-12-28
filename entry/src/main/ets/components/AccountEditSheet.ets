@@ -23,10 +23,10 @@ export struct AccountEditSheet {
   @State includeInNetWorth: boolean = true;
   @State noteText: string = '';
   @State isSaving: boolean = false;
+  @State isDeletingAccount: boolean = false;
 
   private repo: LedgerRepository = LedgerRepository.getInstance();
   private isDisposed: boolean = false;
-  private isDeleting: boolean = false;
   private hasUserPickedIcon: boolean = false;
   private hasUserPickedColor: boolean = false;
 
@@ -97,7 +97,7 @@ export struct AccountEditSheet {
   }
 
   private async handleSave(): Promise<void> {
-    if (this.isSaving || this.isDeleting) {
+    if (this.isSaving || this.isDeletingAccount) {
       return;
     }
     const trimmedName: string = this.nameText.trim();
@@ -150,7 +150,7 @@ export struct AccountEditSheet {
   }
 
   private confirmDelete(): void {
-    if (this.editingAccount === null || this.isSaving || this.isDeleting) {
+    if (this.editingAccount === null || this.isSaving || this.isDeletingAccount) {
       return;
     }
     const targetId: number = this.editingAccount.id;
@@ -168,10 +168,10 @@ export struct AccountEditSheet {
         value: '删除',
         fontColor: $r('app.color.expense_color'),
         action: () => {
-          if (this.isDisposed || this.isDeleting) {
+          if (this.isDisposed || this.isDeletingAccount) {
             return;
           }
-          this.isDeleting = true;
+          this.isDeletingAccount = true;
           this.repo.deleteAccount(targetId).then(() => {
             if (!this.isDisposed) {
               this.getUIContext().getPromptAction().showToast({ message: '账户已删除', duration: 1500 });
@@ -182,7 +182,7 @@ export struct AccountEditSheet {
               this.getUIContext().getPromptAction().showToast({ message: err.message || '删除账户失败', duration: 1800 });
             }
           }).finally(() => {
-            this.isDeleting = false;
+            this.isDeletingAccount = false;
           });
         }
       }
@@ -196,7 +196,7 @@ export struct AccountEditSheet {
           .fontSize(15)
           .fontColor($r('app.color.text_secondary'))
           .onClick(() => {
-            if (!this.isSaving && !this.isDeleting) {
+            if (!this.isSaving && !this.isDeletingAccount) {
               this.onDismiss();
             }
           })
@@ -520,8 +520,8 @@ export struct AccountEditSheet {
               .fontColor($r('app.color.expense_color'))
               .backgroundColor($r('app.color.danger_soft'))
               .margin({ top: 6 })
-              .enabled(!this.isSaving && !this.isDeleting)
-              .opacity(this.isSaving || this.isDeleting ? 0.5 : 1)
+              .enabled(!this.isSaving && !this.isDeletingAccount)
+              .opacity(this.isSaving || this.isDeletingAccount ? 0.5 : 1)
               .onClick(() => this.confirmDelete())
           }
         }

@@ -177,7 +177,7 @@ export class RdbHelper {
     moduleTag: string
   ): Promise<T> {
     const prev: Promise<void> = this.txQueue;
-    let release: (() => void) | null = null;
+    let release: () => void = () => {};
     this.txQueue = new Promise<void>((resolve: () => void) => {
       release = resolve;
     });
@@ -196,9 +196,7 @@ export class RdbHelper {
       }
       throw err instanceof Error ? err : new Error(Logger.extractErrorMessage(err as Object, '数据库事务执行失败'));
     } finally {
-      if (release !== null) {
-        release();
-      }
+      release();
     }
   }
 

@@ -4,8 +4,9 @@ import { FormSyncManager } from '../common/utils/FormSyncManager';
 import { Logger } from '../common/utils/Logger';
 import { LedgerRepository } from './LedgerRepository';
 import { PreferencesManager } from './PreferencesManager';
+import { PreviewDataSeeder } from './PreviewDataSeeder';
 import { RdbHelper } from './RdbHelper';
-import { UpgradeSafetyHelper } from './UpgradeSafetyHelper';
+import { UpgradeGuardResult, UpgradeSafetyHelper } from './UpgradeSafetyHelper';
 
 /**
  * 合规启动引导管理器：
@@ -43,7 +44,12 @@ export class AppBootstrapHelper {
     if (startEpoch !== AppBootstrapHelper.consentEpoch) {
       return;
     }
-    await UpgradeSafetyHelper.runPreUpgradeGuard(context);
+    const guard: UpgradeGuardResult = await UpgradeSafetyHelper.runPreUpgradeGuard(context);
+    if (startEpoch !== AppBootstrapHelper.consentEpoch) {
+      return;
+    }
+    // [PREVIEW_ONLY_DATA] 仅测试预览期对全新空白安装自动注入随机样本，绝不干扰升级或已有数据的账本；正式上架前删除此调用及 PreviewDataSeeder.ets
+    await PreviewDataSeeder.seedOnStartupIfSparse(guard.isAppUpgrade || guard.hasExistingUserData);
     if (startEpoch !== AppBootstrapHelper.consentEpoch) {
       return;
     }

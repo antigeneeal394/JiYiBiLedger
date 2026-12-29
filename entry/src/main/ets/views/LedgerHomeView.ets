@@ -693,6 +693,10 @@ export struct LedgerHomeView {
       clonedGroups.push(copyGroup);
     }
     req.homeGroups = clonedGroups;
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+      this.editTransitionTimer = -1;
+    }
     this.showMonthPickerModal = false;
     this.shareRequest = req;
     this.showShareModal = true;

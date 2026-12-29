@@ -506,6 +506,10 @@ export struct StatisticsView {
       req.month = this.currentMonth;
       req.activeType = this.activeType;
     }
+    if (this.editTransitionTimer >= 0) {
+      clearTimeout(this.editTransitionTimer);
+      this.editTransitionTimer = -1;
+    }
     this.showPickerModal = false;
     this.shareRequest = req;
     this.showShareModal = true;

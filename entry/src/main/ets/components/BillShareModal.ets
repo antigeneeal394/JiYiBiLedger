@@ -611,8 +611,8 @@ export struct BillShareModal {
         .scale({ x: this.posterScale, y: this.posterScale })
         .translate({ y: this.posterOffsetY })
 
-        // 脱敏开关区（直接读取 @State 确保实时响应，不进入海报截图）
-        Row({ space: 8 }) {
+        // 脱敏开关区（全量展示无横向截断，兼容窄屏与大字号，直接读取 @State 确保实时响应，不进入海报截图）
+        Row({ space: 6 }) {
           Row({ space: 4 }) {
             AppIcon({
               icon: this.posterHideAmount ? IconRegistry.UI_EYE_OFF : IconRegistry.UI_EYE_ON,
@@ -621,16 +621,20 @@ export struct BillShareModal {
             })
             Text('隐藏金额')
               .fontSize(12)
+              .minFontSize(10)
+              .maxFontSize(12)
               .fontWeight(this.posterHideAmount ? FontWeight.Medium : FontWeight.Normal)
               .fontColor(this.posterHideAmount ? this.themePrimary : $r('app.color.text_secondary'))
               .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
           }
+          .flexShrink(1)
           .stateStyles({
             normal: this.normalControl,
             pressed: this.pressedChip
           })
           .animation({ duration: 110, curve: Curve.EaseOut })
-          .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+          .padding({ left: 9, right: 9, top: 6, bottom: 6 })
           .borderRadius(14)
           .backgroundColor(this.posterHideAmount ? this.themePrimarySoft : $r('app.color.bg_input'))
           .border({ width: 1, color: this.posterHideAmount ? this.themePrimary : Color.Transparent })
@@ -645,16 +649,20 @@ export struct BillShareModal {
               })
               Text('隐藏账户')
                 .fontSize(12)
+                .minFontSize(10)
+                .maxFontSize(12)
                 .fontWeight(this.posterHideAccount ? FontWeight.Medium : FontWeight.Normal)
                 .fontColor(this.posterHideAccount ? this.themePrimary : $r('app.color.text_secondary'))
                 .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
+            .flexShrink(1)
             .stateStyles({
               normal: this.normalControl,
               pressed: this.pressedChip
             })
             .animation({ duration: 110, curve: Curve.EaseOut })
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .padding({ left: 9, right: 9, top: 6, bottom: 6 })
             .borderRadius(14)
             .backgroundColor(this.posterHideAccount ? this.themePrimarySoft : $r('app.color.bg_input'))
             .border({ width: 1, color: this.posterHideAccount ? this.themePrimary : Color.Transparent })
@@ -670,16 +678,20 @@ export struct BillShareModal {
               })
               Text('隐藏备注')
                 .fontSize(12)
+                .minFontSize(10)
+                .maxFontSize(12)
                 .fontWeight(this.posterHideNote ? FontWeight.Medium : FontWeight.Normal)
                 .fontColor(this.posterHideNote ? this.themePrimary : $r('app.color.text_secondary'))
                 .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
             }
+            .flexShrink(1)
             .stateStyles({
               normal: this.normalControl,
               pressed: this.pressedChip
             })
             .animation({ duration: 110, curve: Curve.EaseOut })
-            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .padding({ left: 9, right: 9, top: 6, bottom: 6 })
             .borderRadius(14)
             .backgroundColor(this.posterHideNote ? this.themePrimarySoft : $r('app.color.bg_input'))
             .border({ width: 1, color: this.posterHideNote ? this.themePrimary : Color.Transparent })
@@ -690,28 +702,25 @@ export struct BillShareModal {
         .justifyContent(FlexAlign.Start)
         .alignItems(VerticalAlign.Center)
 
-        // 底部双按钮（仅图片海报：SaveButton 仅使用 SecurityComponentMethod，由外层 Column 承接 layoutWeight）
+        // 底部双按钮（仅图片海报：SaveButton 遵循华为官方安全控件规范，不设百分比宽度，由 padding 自然撑开避免真机授权失败）
         Row({ space: 10 }) {
-          Column() {
-            SaveButton({
-              icon: SaveIconStyle.FULL_FILLED,
-              text: SaveDescription.SAVE_IMAGE,
-              buttonType: ButtonType.Normal
+          SaveButton({
+            icon: SaveIconStyle.FULL_FILLED,
+            text: SaveDescription.SAVE_IMAGE,
+            buttonType: ButtonType.Normal
+          })
+            .height(44)
+            .padding({ left: 18, right: 18, top: 12, bottom: 12 })
+            .borderRadius(12)
+            .iconSize(16)
+            .iconColor('#1C272E')
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .fontColor('#1C272E')
+            .backgroundColor('#EEF6F4')
+            .onClick((_event: ClickEvent, result: SaveButtonOnClickResult) => {
+              this.handleSaveToGallery(result);
             })
-              .width('100%')
-              .height(44)
-              .borderRadius(12)
-              .iconSize(16)
-              .iconColor('#1C272E')
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#1C272E')
-              .backgroundColor('#EEF6F4')
-              .onClick((_event: ClickEvent, result: SaveButtonOnClickResult) => {
-                this.handleSaveToGallery(result);
-              })
-          }
-          .layoutWeight(1)
 
           Button(this.isExporting ? '生成中...' : '分享海报')
             .stateStyles({
@@ -732,6 +741,7 @@ export struct BillShareModal {
             })
         }
         .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
       .width('90%')
       .constraintSize({ maxWidth: 380, maxHeight: '86%' })

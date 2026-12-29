@@ -39,12 +39,18 @@ export class BackupFileService {
       try {
         const encoder: util.TextEncoder = new util.TextEncoder();
         const encoded: Uint8Array = encoder.encodeInto(content);
+        const backingBuffer: ArrayBuffer = encoded.buffer as ArrayBuffer;
+        const rawBuffer: ArrayBuffer =
+          (encoded.byteOffset === 0 && encoded.byteLength === backingBuffer.byteLength)
+            ? backingBuffer
+            : backingBuffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
         let writtenTotal: number = 0;
-        while (writtenTotal < encoded.byteLength) {
-          const remaining: number = encoded.byteLength - writtenTotal;
-          const written: number = fileIo.writeSync(file.fd, encoded.buffer, {
-            offset: encoded.byteOffset + writtenTotal,
-            length: remaining
+        while (writtenTotal < rawBuffer.byteLength) {
+          // HarmonyOS fileIo.writeSync 的 options.offset 为文件偏移而非缓冲区偏移，部分写入后必须切片剩余缓冲区
+          const chunk: ArrayBuffer = writtenTotal === 0 ? rawBuffer : rawBuffer.slice(writtenTotal);
+          const written: number = fileIo.writeSync(file.fd, chunk, {
+            offset: writtenTotal,
+            length: chunk.byteLength
           });
           if (written <= 0) {
             throw new Error('文件写入不完整，请检查剩余存储空间');

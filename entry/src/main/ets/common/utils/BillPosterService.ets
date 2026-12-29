@@ -62,17 +62,6 @@ export class BillPosterService {
     }
   }
 
-  public static async sharePosterImage(
-    uiContext: UIContext,
-    context: common.UIAbilityContext,
-    componentId: string,
-    fileNameStem: string,
-    shareTitle: string
-  ): Promise<void> {
-    const pngBytes: ArrayBuffer = await BillPosterService.capturePosterPngBytes(uiContext, componentId);
-    await BillPosterService.sharePosterBytes(context, pngBytes, fileNameStem, shareTitle);
-  }
-
   public static async sharePosterBytes(
     context: common.UIAbilityContext,
     pngBytes: ArrayBuffer,
@@ -105,36 +94,36 @@ export class BillPosterService {
   }
 
   /**
-   * 需在 ArkUI SaveButton 安全控件授权回调（SAVE_BUTTON_CLICK_SUCCESS）内调用
+   * 需在 ArkUI SaveButton 安全控件授权回调（SaveButtonOnClickResult.SUCCESS）内调用
    */
-  public static async savePosterToGallery(
-    uiContext: UIContext,
-    context: common.UIAbilityContext,
-    componentId: string,
-    fileNameStem: string
-  ): Promise<string> {
-    const pngBytes: ArrayBuffer = await BillPosterService.capturePosterPngBytes(uiContext, componentId);
-    return await BillPosterService.savePosterBytesToGallery(context, pngBytes, fileNameStem);
-  }
-
   public static async savePosterBytesToGallery(
     context: common.UIAbilityContext,
     pngBytes: ArrayBuffer,
     fileNameStem: string
   ): Promise<string> {
-    const safeTitle: string = SharePosterBuilder.sanitizeFileNameStem(fileNameStem);
+    const baseStem: string = SharePosterBuilder.sanitizeFileNameStem(fileNameStem).slice(0, 34);
+    const uniqueTitle: string = SharePosterBuilder.sanitizeFileNameStem(`${baseStem}_${Date.now()}`);
+    let helper: photoAccessHelper.PhotoAccessHelper | null = null;
     try {
-      const helper: photoAccessHelper.PhotoAccessHelper = photoAccessHelper.getPhotoAccessHelper(context);
+      helper = photoAccessHelper.getPhotoAccessHelper(context);
       const assetUri: string = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, 'png', {
-        title: safeTitle
+        title: uniqueTitle
       });
       BillPosterService.writeBufferToMediaUri(assetUri, pngBytes);
-      Logger.info('BillPosterService', `Saved poster to gallery: ${safeTitle}.png`);
-      return `${safeTitle}.png`;
+      Logger.info('BillPosterService', `Saved poster to gallery: ${uniqueTitle}.png`);
+      return `${uniqueTitle}.png`;
     } catch (err) {
       const msg: string = Logger.extractErrorMessage(err as Object, '保存海报到相册失败');
       Logger.error('BillPosterService', `savePosterBytesToGallery failed: ${msg}`);
       throw new Error(msg);
+    } finally {
+      if (helper !== null) {
+        try {
+          await helper.release();
+        } catch (_releaseHelperErr) {
+          // 忽略 PhotoAccessHelper 释放异常
+        }
+      }
     }
   }
 
@@ -149,7 +138,7 @@ export class BillPosterService {
     BillPosterService.ensureDir(dirPath);
     BillPosterService.cleanupStalePosters(dirPath);
 
-    const safeStem: string = SharePosterBuilder.sanitizeFileNameStem(fileNameStem);
+    const safeStem: string = SharePosterBuilder.sanitizeFileNameStem(fileNameStem).slice(0, 34);
     const uniquePath: string = `${dirPath}/${safeStem}_${Date.now()}.png`;
     BillPosterService.writeBufferToSandboxPath(uniquePath, pngBytes);
     return uniquePath;
@@ -183,10 +172,11 @@ export class BillPosterService {
   private static writeFullBuffer(fd: number, buffer: ArrayBuffer): void {
     let writtenTotal: number = 0;
     while (writtenTotal < buffer.byteLength) {
-      const remaining: number = buffer.byteLength - writtenTotal;
-      const written: number = fileIo.writeSync(fd, buffer, {
+      // HarmonyOS fileIo.writeSync 的 options.offset 为文件偏移而非缓冲区偏移，部分写入后必须切片剩余缓冲区
+      const chunk: ArrayBuffer = writtenTotal === 0 ? buffer : buffer.slice(writtenTotal);
+      const written: number = fileIo.writeSync(fd, chunk, {
         offset: writtenTotal,
-        length: remaining
+        length: chunk.byteLength
       });
       if (written <= 0) {
         throw new Error('海报图片写入不完整，请检查剩余存储空间');

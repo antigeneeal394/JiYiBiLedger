@@ -814,6 +814,8 @@ export struct LedgerHomeView {
 
             Text(AppConstants.APP_NAME)
               .fontSize(19)
+              .minFontSize(15)
+              .maxFontSize(19)
               .fontWeight(FontWeight.Bold)
               .fontColor(Color.White)
               .maxLines(1)
@@ -845,9 +847,12 @@ export struct LedgerHomeView {
               })
               .animation({ duration: 110, curve: Curve.EaseOut })
               .fontSize(12)
+              .minFontSize(10)
+              .maxFontSize(12)
+              .maxLines(1)
               .fontWeight(!this.isYearlyMode ? FontWeight.Bold : FontWeight.Normal)
               .fontColor(!this.isYearlyMode ? this.themePrimary : '#EEFFFFFF')
-              .padding({ left: 11, right: 11, top: 4, bottom: 4 })
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .borderRadius(12)
               .backgroundColor(!this.isYearlyMode ? Color.White : Color.Transparent)
               .onClick(() => this.switchPeriodMode(false))
@@ -859,9 +864,12 @@ export struct LedgerHomeView {
               })
               .animation({ duration: 110, curve: Curve.EaseOut })
               .fontSize(12)
+              .minFontSize(10)
+              .maxFontSize(12)
+              .maxLines(1)
               .fontWeight(this.isYearlyMode ? FontWeight.Bold : FontWeight.Normal)
               .fontColor(this.isYearlyMode ? this.themePrimary : '#EEFFFFFF')
-              .padding({ left: 11, right: 11, top: 4, bottom: 4 })
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
               .borderRadius(12)
               .backgroundColor(this.isYearlyMode ? Color.White : Color.Transparent)
               .onClick(() => this.switchPeriodMode(true))
@@ -875,8 +883,8 @@ export struct LedgerHomeView {
         .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
 
-        Row() {
-          Row({ space: 4 }) {
+        Row({ space: 6 }) {
+          Row({ space: 3 }) {
             Row() {
               AppIcon({
                 icon: IconRegistry.UI_ARROW_LEFT,
@@ -884,7 +892,7 @@ export struct LedgerHomeView {
                 tintColor: '#ECFFFFFF'
               })
             }
-            .width(26)
+            .width(24)
             .height(28)
             .justifyContent(FlexAlign.Center)
             .alignItems(VerticalAlign.Center)
@@ -902,6 +910,11 @@ export struct LedgerHomeView {
                   : DateUtils.formatYearMonthLabel(this.currentYear, this.currentMonth)
               )
                 .fontSize(14)
+                .minFontSize(11)
+                .maxFontSize(14)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Color.White)
               AppIcon({
@@ -910,8 +923,9 @@ export struct LedgerHomeView {
                 tintColor: '#E8FFFFFF'
               })
             }
-            .padding({ left: 6, right: 6, top: 4, bottom: 4 })
+            .padding({ left: 5, right: 5, top: 4, bottom: 4 })
             .alignItems(VerticalAlign.Center)
+            .flexShrink(1)
             .stateStyles({
               normal: this.normalControl,
               pressed: this.pressedPill
@@ -926,7 +940,7 @@ export struct LedgerHomeView {
                 tintColor: '#ECFFFFFF'
               })
             }
-            .width(26)
+            .width(24)
             .height(28)
             .justifyContent(FlexAlign.Center)
             .alignItems(VerticalAlign.Center)
@@ -937,18 +951,22 @@ export struct LedgerHomeView {
             .animation({ duration: 110, curve: Curve.EaseOut })
             .onClick(() => this.shiftPeriod(1))
           }
-          .padding({ left: 4, right: 4, top: 1, bottom: 1 })
+          .padding({ left: 3, right: 3, top: 1, bottom: 1 })
           .borderRadius(16)
           .backgroundColor('#2BFFFFFF')
           .alignItems(VerticalAlign.Center)
+          .flexShrink(1)
 
           Row({ space: 6 }) {
             if (!this.isCurrentPeriod()) {
               Text(this.isYearlyMode ? '回到今年' : '回到本月')
                 .fontSize(11)
+                .minFontSize(9.5)
+                .maxFontSize(11)
+                .maxLines(1)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Color.White)
-                .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                .padding({ left: 8, right: 8, top: 5, bottom: 5 })
                 .borderRadius(12)
                 .backgroundColor('#34FFFFFF')
                 .stateStyles({
@@ -967,10 +985,13 @@ export struct LedgerHomeView {
               })
               Text('海报')
                 .fontSize(11)
+                .minFontSize(9.5)
+                .maxFontSize(11)
+                .maxLines(1)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(Color.White)
             }
-            .padding({ left: 9, right: 9, top: 5, bottom: 5 })
+            .padding({ left: 8, right: 8, top: 5, bottom: 5 })
             .borderRadius(12)
             .backgroundColor('#34FFFFFF')
             .alignItems(VerticalAlign.Center)

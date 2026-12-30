@@ -806,9 +806,12 @@ export struct StatisticsView {
   private buildModePill(label: string, mode: number) {
     Text(label)
       .fontSize(12)
+      .minFontSize(10)
+      .maxFontSize(12)
+      .maxLines(1)
       .fontWeight(this.viewMode === mode ? FontWeight.Bold : FontWeight.Normal)
       .fontColor(this.viewMode === mode ? Color.White : $r('app.color.text_secondary'))
-      .padding({ left: 11, right: 11, top: 5, bottom: 5 })
+      .padding({ left: 10, right: 10, top: 5, bottom: 5 })
       .borderRadius(14)
       .backgroundColor(this.viewMode === mode ? this.themePrimary : Color.Transparent)
       .onClick(() => this.switchViewMode(mode))
@@ -819,6 +822,9 @@ export struct StatisticsView {
     Row({ space: 6 }) {
       Text('支出')
         .fontSize(12)
+        .minFontSize(10)
+        .maxFontSize(12)
+        .maxLines(1)
         .fontWeight(this.activeType === TransactionType.EXPENSE ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.activeType === TransactionType.EXPENSE ? Color.White : $r('app.color.text_secondary'))
         .padding({ left: 10, right: 10, top: 5, bottom: 5 })
@@ -838,6 +844,9 @@ export struct StatisticsView {
 
       Text('收入')
         .fontSize(12)
+        .minFontSize(10)
+        .maxFontSize(12)
+        .maxLines(1)
         .fontWeight(this.activeType === TransactionType.INCOME ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.activeType === TransactionType.INCOME ? Color.White : $r('app.color.text_secondary'))
         .padding({ left: 10, right: 10, top: 5, bottom: 5 })
@@ -957,13 +966,18 @@ export struct StatisticsView {
       Column() {
         // 顶部标题与维度控制栏（显式 zIndex(10) 稳居滚动内容之上）
         Column({ space: 12 }) {
-          Row() {
+          Row({ space: 8 }) {
             Text('收支统计')
               .fontSize(20)
+              .minFontSize(15)
+              .maxFontSize(20)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
               .fontWeight(FontWeight.Bold)
               .fontColor($r('app.color.text_primary'))
 
-            Row({ space: 8 }) {
+            Row({ space: 6 }) {
               Row() {
                 AppIcon({
                   icon: IconRegistry.UI_SHARE,
@@ -1001,7 +1015,7 @@ export struct StatisticsView {
 
           if (this.viewMode === VIEW_MODE_COMPARE) {
             // 对比模式子栏：月度对比 / 年度对比 + 支出 / 收入
-            Row() {
+            Row({ space: 6 }) {
               Row({ space: 4 }) {
                 Text('月度对比')
                   .stateStyles({
@@ -1010,9 +1024,12 @@ export struct StatisticsView {
                   })
                   .animation({ duration: 110, curve: Curve.EaseOut })
                   .fontSize(12)
+                  .minFontSize(10)
+                  .maxFontSize(12)
+                  .maxLines(1)
                   .fontWeight(!this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
                   .fontColor(!this.compareIsYearly ? this.themePrimary : $r('app.color.text_secondary'))
-                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                  .padding({ left: 9, right: 9, top: 5, bottom: 5 })
                   .borderRadius(12)
                   .backgroundColor(!this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
                   .onClick(() => {
@@ -1031,9 +1048,12 @@ export struct StatisticsView {
                   })
                   .animation({ duration: 110, curve: Curve.EaseOut })
                   .fontSize(12)
+                  .minFontSize(10)
+                  .maxFontSize(12)
+                  .maxLines(1)
                   .fontWeight(this.compareIsYearly ? FontWeight.Bold : FontWeight.Normal)
                   .fontColor(this.compareIsYearly ? this.themePrimary : $r('app.color.text_secondary'))
-                  .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+                  .padding({ left: 9, right: 9, top: 5, bottom: 5 })
                   .borderRadius(12)
                   .backgroundColor(this.compareIsYearly ? this.themePrimarySoft : $r('app.color.bg_input'))
                   .onClick(() => {
@@ -1045,6 +1065,7 @@ export struct StatisticsView {
                     }
                   })
               }
+              .flexShrink(1)
 
               this.buildTypeToggle()
             }
@@ -1078,6 +1099,8 @@ export struct StatisticsView {
                       : `${this.currentYear}年${this.currentMonth}月`
                   )
                     .fontSize(12.5)
+                    .minFontSize(10)
+                    .maxFontSize(12.5)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
                     .maxLines(1)
@@ -1119,6 +1142,8 @@ export struct StatisticsView {
                 if (!this.isCurrentPeriod()) {
                   Text(this.viewMode === VIEW_MODE_YEAR ? '今年' : '本月')
                     .fontSize(10.5)
+                    .minFontSize(9.5)
+                    .maxFontSize(10.5)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.themePrimary)
                     .maxLines(1)

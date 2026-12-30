@@ -320,7 +320,7 @@ export struct CloudBackupGuideModal {
         .width('100%')
       }
       .width('92%')
-      .constraintSize({ maxHeight: '88%' })
+      .constraintSize({ maxWidth: 420, maxHeight: '88%' })
       .borderRadius(20)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })

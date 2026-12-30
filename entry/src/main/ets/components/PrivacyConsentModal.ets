@@ -282,7 +282,7 @@ export struct PrivacyConsentModal {
       }
       .width('90%')
       .height('74%')
-      .constraintSize({ maxHeight: '86%' })
+      .constraintSize({ maxWidth: 420, maxHeight: '86%' })
       .borderRadius(24)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 28, color: '#44000000', offsetX: 0, offsetY: 10 })

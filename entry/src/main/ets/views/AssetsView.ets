@@ -265,6 +265,8 @@ export struct AssetsView {
 
                 Text(FormatUtils.formatCurrency(this.summary.netWorth, this.currencySymbol, this.hideAmount))
                   .fontSize(28)
+                  .minFontSize(18)
+                  .maxFontSize(28)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(Color.White)
                   .maxLines(1)
@@ -281,6 +283,9 @@ export struct AssetsView {
                 })
                 Text('记转账')
                   .fontSize(12)
+                  .minFontSize(10)
+                  .maxFontSize(12)
+                  .maxLines(1)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(Color.White)
               }

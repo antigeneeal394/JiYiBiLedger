@@ -38,9 +38,20 @@ export interface ReleaseNoteItem {
 
 export const APP_CHANGELOG: ReleaseNoteItem[] = [
   {
+    version: 'v1.4.2',
+    date: '2026-12-30',
+    tag: '当前版本',
+    highlights: [
+      '全面加固手机多尺寸屏幕适配：固定竖屏交互防误旋、全站居中弹窗统一最大宽度上限（适配宽屏/折叠屏展开态），统计页环形图/趋势图/对比图新增 onAreaChange 窗口尺寸变化实时重绘',
+      '优化窄屏（≤360vp）与系统大字号关怀模式下的顶栏、筛选条、资产净值卡与脱敏开关排版，自动缩字与防溢出不裁剪',
+      '加固文件分片写入与相册保存稳定性：修正 fileIo.writeSync 分段切片语义、释放 PhotoAccessHelper 实例并优化 SaveButton 安全控件真机授权合规',
+      '无损兼容 v1.0.0–v1.4.0 历史账本数据、账户余额、预算、周期规则与偏好设置，升级自动校验数据库完整性并留存升级安全快照'
+    ]
+  },
+  {
     version: 'v1.4.0',
     date: '2026-12-28',
-    tag: '当前版本',
+    tag: '功能升级',
     highlights: [
       '四大入口新增纯图片「账单海报」分享与保存（单笔详情、统计月/年/对比报表、分类明细、首页筛选汇总），内置隐藏金额/账户/备注三项脱敏开关',
       '相册保存采用 HarmonyOS ArkUI 安全控件（SaveButton）单次临时授权，系统分享基于 Share Kit 传递本地临时图片，保持零联网与零相册常驻权限',

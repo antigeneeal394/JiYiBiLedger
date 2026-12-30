@@ -687,7 +687,7 @@ export struct DateTimeGridPickerModal {
         .width('100%')
       }
       .width('92%')
-      .constraintSize({ maxHeight: '90%' })
+      .constraintSize({ maxWidth: 420, maxHeight: '90%' })
       .borderRadius(20)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })

@@ -18,6 +18,8 @@ export struct DonutChartCanvas {
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private isCanvasReady: boolean = false;
+  private lastAreaW: number = 0;
+  private lastAreaH: number = 0;
   private coalesceTimer: number = -1;
   private animTimer: number = -1;
 
@@ -152,15 +154,33 @@ export struct DonutChartCanvas {
         .height(156)
         .onReady(() => {
           this.isCanvasReady = true;
+          this.lastAreaW = this.ctx.width;
+          this.lastAreaH = this.ctx.height;
           this.startSweepAnimation();
+        })
+        .onAreaChange((_oldArea: Area, newArea: Area) => {
+          const nextW: number = typeof newArea.width === 'number' ? newArea.width :
+            (typeof newArea.width === 'string' ? Number(newArea.width) : 0);
+          const nextH: number = typeof newArea.height === 'number' ? newArea.height :
+            (typeof newArea.height === 'string' ? Number(newArea.height) : 0);
+          if (this.isCanvasReady && isFinite(nextW) && isFinite(nextH) && nextW > 0 && nextH > 0 &&
+            (Math.abs(nextW - this.lastAreaW) > 1 || Math.abs(nextH - this.lastAreaH) > 1)) {
+            this.lastAreaW = nextW;
+            this.lastAreaH = nextH;
+            this.clearTimers();
+            this.drawDonut(1);
+          }
         })
 
       Column({ space: 3 }) {
         Text(this.centerTitle)
           .fontSize(11)
           .fontColor($r('app.color.text_secondary'))
+          .maxLines(1)
         Text(FormatUtils.formatCurrency(this.totalAmount, this.currencySymbol, this.hideAmount))
           .fontSize(14)
+          .minFontSize(10)
+          .maxFontSize(14)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .maxLines(1)

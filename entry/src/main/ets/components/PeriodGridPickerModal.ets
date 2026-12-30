@@ -374,7 +374,7 @@ export struct PeriodGridPickerModal {
         .width('100%')
       }
       .width('88%')
-      .constraintSize({ maxHeight: '88%' })
+      .constraintSize({ maxWidth: 400, maxHeight: '88%' })
       .borderRadius(20)
       .backgroundColor($r('app.color.bg_card'))
       .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })

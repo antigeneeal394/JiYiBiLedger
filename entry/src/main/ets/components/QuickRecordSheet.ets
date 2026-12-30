@@ -1676,7 +1676,7 @@ export struct QuickRecordSheet {
             .width('100%')
           }
           .width('86%')
-          .constraintSize({ maxHeight: '62%' })
+          .constraintSize({ maxWidth: 400, maxHeight: '62%' })
           .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
           .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 8 })

@@ -749,9 +749,14 @@ export struct ProfileView {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
       // 顶部标题（独立非滚动持久宿主：挂主题配色、隐私合规与预算半模态，杜绝挂在滚动项内）
-      Row() {
+      Row({ space: 8 }) {
         Text('我的账本')
           .fontSize(20)
+          .minFontSize(16)
+          .maxFontSize(20)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.text_primary'))
           .bindSheet($$this.showThemeSheet, this.buildThemeSheetContent(), {
@@ -770,9 +775,15 @@ export struct ProfileView {
           })
           Text(this.themePalette === ThemePaletteId.AUTO_TIME ? this.timeSlotLabel : ThemeManager.getPaletteName(this.themePalette))
             .fontSize(12)
+            .minFontSize(10)
+            .maxFontSize(12)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.themePrimary)
         }
+        .flexShrink(1)
         .padding({ left: 10, right: 10, top: 5, bottom: 5 })
         .borderRadius(14)
         .backgroundColor(this.themePrimarySoft)

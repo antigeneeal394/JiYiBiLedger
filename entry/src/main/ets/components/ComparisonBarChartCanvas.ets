@@ -19,6 +19,8 @@ export struct ComparisonBarChartCanvas {
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
   private isReady: boolean = false;
+  private lastAreaW: number = 0;
+  private lastAreaH: number = 0;
   private coalesceTimer: number = -1;
   private animTimer: number = -1;
 
@@ -211,7 +213,22 @@ export struct ComparisonBarChartCanvas {
       .height(184)
       .onReady(() => {
         this.isReady = true;
+        this.lastAreaW = this.ctx.width;
+        this.lastAreaH = this.ctx.height;
         this.startGrowAnimation();
+      })
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        const nextW: number = typeof newArea.width === 'number' ? newArea.width :
+          (typeof newArea.width === 'string' ? Number(newArea.width) : 0);
+        const nextH: number = typeof newArea.height === 'number' ? newArea.height :
+          (typeof newArea.height === 'string' ? Number(newArea.height) : 0);
+        if (this.isReady && isFinite(nextW) && isFinite(nextH) && nextW > 0 && nextH > 0 &&
+          (Math.abs(nextW - this.lastAreaW) > 1 || Math.abs(nextH - this.lastAreaH) > 1)) {
+          this.lastAreaW = nextW;
+          this.lastAreaH = nextH;
+          this.clearTimers();
+          this.drawGroupedBars(1);
+        }
       })
   }
 }

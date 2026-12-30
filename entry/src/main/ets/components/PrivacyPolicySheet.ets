@@ -3,7 +3,9 @@ import { AppConstants } from '../common/constants/AppConstants';
 import {
   PermissionDisclosureItem,
   PolicySection,
-  PrivacyPolicyContent
+  PolicyTextSegment,
+  PrivacyPolicyContent,
+  SensitiveInfoItem
 } from '../common/constants/PrivacyPolicyContent';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppBootstrapHelper } from '../data/AppBootstrapHelper';
@@ -15,7 +17,7 @@ export const PRIVACY_TAB_ABOUT: number = 2;
 
 /**
  * 应用内常驻《隐私政策》《用户服务协议》及「权限与关于」半模态页：
- * - 纯离线完整查阅隐私政策与用户协议
+ * - 纯离线完整查阅隐私政策与用户协议，并对个人敏感信息以字体加粗、增大字号、醒目颜色及下划线突出明示
  * - 透明展示系统权限清单、版本/包名信息与开源图标致谢
  * - 支持一键撤回隐私政策同意（符合华为应用市场正式上架隐私合规要求）
  */
@@ -96,6 +98,74 @@ export struct PrivacyPolicySheet {
     }
     .width('100%')
     .padding({ top: 10, bottom: 10 })
+  }
+
+  @Builder
+  private buildSensitiveNoticeCard() {
+    Column({ space: 10 }) {
+      Row({ space: 6 }) {
+        Text('重要提示')
+          .fontSize(11)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Color.White)
+          .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+          .borderRadius(6)
+          .backgroundColor($r('app.color.sensitive_highlight'))
+        Text(PrivacyPolicyContent.SENSITIVE_NOTICE_TITLE)
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.sensitive_highlight'))
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Text(PrivacyPolicyContent.SENSITIVE_NOTICE_INTRO)
+        .fontSize(13)
+        .lineHeight(21)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+        .width('100%')
+
+      ForEach(PrivacyPolicyContent.SENSITIVE_INFO_ITEMS, (item: SensitiveInfoItem, idx: number) => {
+        Column({ space: 5 }) {
+          Text(item.category)
+            .fontSize(15)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.sensitive_highlight'))
+            .width('100%')
+          Text() {
+            Span('涉及敏感信息：')
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Span(item.fields)
+              .fontSize(14.5)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.sensitive_highlight'))
+              .decoration({ type: TextDecorationType.Underline, color: $r('app.color.sensitive_highlight') })
+          }
+          .lineHeight(22)
+          .width('100%')
+          Text(item.purposeAndProtection)
+            .fontSize(12.5)
+            .lineHeight(20)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+        }
+        .width('100%')
+        .padding(11)
+        .borderRadius(10)
+        .backgroundColor($r('app.color.bg_card'))
+        .alignItems(HorizontalAlign.Start)
+      }, (item: SensitiveInfoItem, idx: number) => `sheet_sens_item_${idx}_${item.category}`)
+    }
+    .width('100%')
+    .padding(14)
+    .borderRadius(14)
+    .backgroundColor($r('app.color.sensitive_bg'))
+    .border({ width: 1.5, color: $r('app.color.sensitive_border') })
+    .alignItems(HorizontalAlign.Start)
   }
 
   build() {
@@ -189,6 +259,10 @@ export struct PrivacyPolicySheet {
             .backgroundColor(this.themePrimarySoft)
             .alignItems(VerticalAlign.Center)
 
+            if (this.activeTab === PRIVACY_TAB_POLICY) {
+              this.buildSensitiveNoticeCard()
+            }
+
             Column({ space: 14 }) {
               ForEach(
                 this.activeTab === PRIVACY_TAB_POLICY
@@ -201,11 +275,20 @@ export struct PrivacyPolicySheet {
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
                       .width('100%')
-                    Text(sec.body)
-                      .fontSize(13)
-                      .lineHeight(21)
-                      .fontColor($r('app.color.text_secondary'))
-                      .width('100%')
+                    Text() {
+                      ForEach(sec.segments, (seg: PolicyTextSegment, segIdx: number) => {
+                        Span(seg.text)
+                          .fontSize(seg.sensitive ? 15 : 13)
+                          .fontWeight(seg.sensitive ? FontWeight.Bold : FontWeight.Normal)
+                          .fontColor(seg.sensitive ? $r('app.color.sensitive_highlight') : $r('app.color.text_secondary'))
+                          .decoration({
+                            type: seg.sensitive ? TextDecorationType.Underline : TextDecorationType.None,
+                            color: $r('app.color.sensitive_highlight')
+                          })
+                      }, (seg: PolicyTextSegment, segIdx: number) => `sheet_seg_${this.activeTab}_${idx}_${segIdx}_${seg.sensitive ? 1 : 0}`)
+                    }
+                    .lineHeight(23)
+                    .width('100%')
                   }
                   .width('100%')
                   .padding(14)
@@ -228,18 +311,19 @@ export struct PrivacyPolicySheet {
 
               ForEach(PrivacyPolicyContent.PERMISSION_DISCLOSURES, (item: PermissionDisclosureItem) => {
                 Column({ space: 6 }) {
-                  Row() {
+                  Row({ space: 6 }) {
                     Text(item.name)
-                      .fontSize(14)
+                      .fontSize(14.5)
                       .fontWeight(FontWeight.Bold)
-                      .fontColor($r('app.color.text_primary'))
+                      .fontColor($r('app.color.sensitive_highlight'))
+                      .layoutWeight(1)
                     Text('可选触发')
                       .fontSize(11)
                       .fontWeight(FontWeight.Medium)
-                      .fontColor(this.themePrimary)
+                      .fontColor($r('app.color.sensitive_highlight'))
                       .padding({ left: 8, right: 8, top: 2, bottom: 2 })
                       .borderRadius(8)
-                      .backgroundColor(this.themePrimarySoft)
+                      .backgroundColor($r('app.color.sensitive_bg'))
                   }
                   .width('100%')
                   .justifyContent(FlexAlign.SpaceBetween)
@@ -249,9 +333,10 @@ export struct PrivacyPolicySheet {
                     .fontColor($r('app.color.text_tertiary'))
                     .width('100%')
                   Text(`用途说明：${item.usage}`)
-                    .fontSize(12)
-                    .lineHeight(19)
-                    .fontColor($r('app.color.text_secondary'))
+                    .fontSize(12.5)
+                    .lineHeight(20)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.text_primary'))
                     .width('100%')
                   Text(`触发时机：${item.trigger}`)
                     .fontSize(12)
@@ -263,6 +348,7 @@ export struct PrivacyPolicySheet {
                 .padding(14)
                 .borderRadius(14)
                 .backgroundColor($r('app.color.bg_card_elevated'))
+                .border({ width: 1, color: $r('app.color.sensitive_border') })
                 .alignItems(HorizontalAlign.Start)
               }, (item: PermissionDisclosureItem) => `perm_${item.permission}_${this.themePrimary}`)
 

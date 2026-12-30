@@ -1,5 +1,11 @@
 import { AppConstants } from '../common/constants/AppConstants';
-import { PolicySection, PrivacyPolicyContent } from '../common/constants/PrivacyPolicyContent';
+import {
+  ConsentSummaryItem,
+  PolicySection,
+  PolicyTextSegment,
+  PrivacyPolicyContent,
+  SensitiveInfoItem
+} from '../common/constants/PrivacyPolicyContent';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from './AppIcon';
 
@@ -10,7 +16,7 @@ const MODE_TERMS_FULL: number = 2;
 /**
  * 首次启动《隐私政策与用户协议》合规同意弹窗：
  * - 顶层 zIndex(1000)，仅纯叶子遮罩使用 HitTestMode.Block（绝不挂在含子节点卡片容器上）
- * - 支持在同意前原地展开阅读《隐私政策》与《用户服务协议》全文
+ * - 支持在同意前原地展开阅读《隐私政策》与《用户服务协议》全文，并对个人敏感信息以字体加粗、增大字号、醒目红色及下划线突出明示
  * - 提供明确对等的「不同意并退出」与「同意并继续」选项，拒绝后不初始化业务数据库并优雅退出
  */
 @Component
@@ -31,6 +37,74 @@ export struct PrivacyConsentModal {
     return this.viewMode === MODE_TERMS_FULL
       ? PrivacyPolicyContent.TERMS_SECTIONS
       : PrivacyPolicyContent.PRIVACY_SECTIONS;
+  }
+
+  @Builder
+  private buildSensitiveFullBox() {
+    Column({ space: 8 }) {
+      Row({ space: 6 }) {
+        Text('重要提示')
+          .fontSize(10.5)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Color.White)
+          .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+          .borderRadius(6)
+          .backgroundColor($r('app.color.sensitive_highlight'))
+        Text(PrivacyPolicyContent.SENSITIVE_NOTICE_TITLE)
+          .fontSize(15)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.sensitive_highlight'))
+          .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Text(PrivacyPolicyContent.SENSITIVE_NOTICE_INTRO)
+        .fontSize(12)
+        .lineHeight(19)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.text_primary'))
+        .width('100%')
+
+      ForEach(PrivacyPolicyContent.SENSITIVE_INFO_ITEMS, (item: SensitiveInfoItem, idx: number) => {
+        Column({ space: 4 }) {
+          Text(item.category)
+            .fontSize(14)
+            .fontWeight(FontWeight.Bold)
+            .fontColor($r('app.color.sensitive_highlight'))
+            .width('100%')
+          Text() {
+            Span('涉及敏感信息：')
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.text_primary'))
+            Span(item.fields)
+              .fontSize(13.5)
+              .fontWeight(FontWeight.Bold)
+              .fontColor($r('app.color.sensitive_highlight'))
+              .decoration({ type: TextDecorationType.Underline, color: $r('app.color.sensitive_highlight') })
+          }
+          .lineHeight(20)
+          .width('100%')
+          Text(item.purposeAndProtection)
+            .fontSize(11.5)
+            .lineHeight(18)
+            .fontColor($r('app.color.text_secondary'))
+            .width('100%')
+        }
+        .width('100%')
+        .padding(9)
+        .borderRadius(10)
+        .backgroundColor($r('app.color.bg_card'))
+        .alignItems(HorizontalAlign.Start)
+      }, (item: SensitiveInfoItem, idx: number) => `modal_sens_${idx}_${item.category}`)
+    }
+    .width('100%')
+    .padding(12)
+    .borderRadius(12)
+    .backgroundColor($r('app.color.sensitive_bg'))
+    .border({ width: 1.5, color: $r('app.color.sensitive_border') })
+    .alignItems(HorizontalAlign.Start)
   }
 
   build() {
@@ -76,9 +150,55 @@ export struct PrivacyConsentModal {
           .padding({ top: 20, bottom: 12, left: 20, right: 20 })
           .alignItems(HorizontalAlign.Center)
 
-          // 可滚动核心隐私要点 + 全文入口
+          // 可滚动核心隐私要点 + 敏感信息突出提示 + 全文入口
           Scroll() {
             Column({ space: 12 }) {
+              // 敏感个人信息首屏突出明示框
+              Column({ space: 5 }) {
+                Text('敏感个人信息特别提示')
+                  .fontSize(14.5)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.sensitive_highlight'))
+                  .width('100%')
+                Text() {
+                  Span('本应用纯本机离线处理您主动录入的')
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_primary'))
+                  Span('金融账户与个人财产信息（账户名称及余额、收支流水明细、交易金额、预算与周期还贷记录、导入/导出账单备份）')
+                    .fontSize(13.5)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.sensitive_highlight'))
+                    .decoration({ type: TextDecorationType.Underline, color: $r('app.color.sensitive_highlight') })
+                  Span('；仅当您开启应用锁时由系统本地核验')
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_primary'))
+                  Span('指纹、面部（人脸）识别特征')
+                    .fontSize(13.5)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.sensitive_highlight'))
+                    .decoration({ type: TextDecorationType.Underline, color: $r('app.color.sensitive_highlight') })
+                  Span('（不采集原始特征）；不面向')
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_primary'))
+                  Span('不满十四周岁未成年人')
+                    .fontSize(13.5)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor($r('app.color.sensitive_highlight'))
+                    .decoration({ type: TextDecorationType.Underline, color: $r('app.color.sensitive_highlight') })
+                  Span('主动收集任何信息。')
+                    .fontSize(12)
+                    .fontColor($r('app.color.text_primary'))
+                }
+                .lineHeight(20)
+                .width('100%')
+              }
+              .width('100%')
+              .padding(11)
+              .borderRadius(12)
+              .backgroundColor($r('app.color.sensitive_bg'))
+              .border({ width: 1.5, color: $r('app.color.sensitive_border') })
+              .alignItems(HorizontalAlign.Start)
+
               Text('请您在使用前仔细阅读并充分理解以下隐私保护承诺：')
                 .fontSize(13)
                 .fontWeight(FontWeight.Medium)
@@ -86,22 +206,31 @@ export struct PrivacyConsentModal {
                 .width('100%')
 
               Column({ space: 8 }) {
-                ForEach(PrivacyPolicyContent.CONSENT_SUMMARY_POINTS, (point: string, idx: number) => {
+                ForEach(PrivacyPolicyContent.CONSENT_SUMMARY_ITEMS, (item: ConsentSummaryItem, idx: number) => {
                   Row({ space: 8 }) {
                     Circle()
                       .width(6)
                       .height(6)
                       .fill(this.themePrimary)
-                      .margin({ top: 6 })
-                    Text(point)
-                      .fontSize(12)
-                      .lineHeight(19)
-                      .fontColor($r('app.color.text_secondary'))
-                      .layoutWeight(1)
+                      .margin({ top: 7 })
+                    Text() {
+                      ForEach(item.segments, (seg: PolicyTextSegment, sIdx: number) => {
+                        Span(seg.text)
+                          .fontSize(seg.sensitive ? 13.5 : 12)
+                          .fontWeight(seg.sensitive ? FontWeight.Bold : FontWeight.Normal)
+                          .fontColor(seg.sensitive ? $r('app.color.sensitive_highlight') : $r('app.color.text_secondary'))
+                          .decoration({
+                            type: seg.sensitive ? TextDecorationType.Underline : TextDecorationType.None,
+                            color: $r('app.color.sensitive_highlight')
+                          })
+                      }, (seg: PolicyTextSegment, sIdx: number) => `consent_seg_${idx}_${sIdx}_${seg.sensitive ? 1 : 0}`)
+                    }
+                    .lineHeight(20)
+                    .layoutWeight(1)
                   }
                   .width('100%')
                   .alignItems(VerticalAlign.Top)
-                }, (point: string, idx: number) => `consent_pt_${idx}_${point.length}`)
+                }, (item: ConsentSummaryItem, idx: number) => `consent_pt_${idx}_${item.text.length}`)
               }
               .width('100%')
               .padding(12)
@@ -212,6 +341,10 @@ export struct PrivacyConsentModal {
 
           Scroll() {
             Column({ space: 14 }) {
+              if (this.viewMode === MODE_PRIVACY_FULL) {
+                this.buildSensitiveFullBox()
+              }
+
               ForEach(this.getActiveSections(), (sec: PolicySection, idx: number) => {
                 Column({ space: 5 }) {
                   Text(sec.title)
@@ -219,11 +352,20 @@ export struct PrivacyConsentModal {
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
                     .width('100%')
-                  Text(sec.body)
-                    .fontSize(12)
-                    .lineHeight(20)
-                    .fontColor($r('app.color.text_secondary'))
-                    .width('100%')
+                  Text() {
+                    ForEach(sec.segments, (seg: PolicyTextSegment, segIdx: number) => {
+                      Span(seg.text)
+                        .fontSize(seg.sensitive ? 14 : 12)
+                        .fontWeight(seg.sensitive ? FontWeight.Bold : FontWeight.Normal)
+                        .fontColor(seg.sensitive ? $r('app.color.sensitive_highlight') : $r('app.color.text_secondary'))
+                        .decoration({
+                          type: seg.sensitive ? TextDecorationType.Underline : TextDecorationType.None,
+                          color: $r('app.color.sensitive_highlight')
+                        })
+                    }, (seg: PolicyTextSegment, segIdx: number) => `full_seg_${this.viewMode}_${idx}_${segIdx}_${seg.sensitive ? 1 : 0}`)
+                  }
+                  .lineHeight(21)
+                  .width('100%')
                 }
                 .width('100%')
                 .alignItems(HorizontalAlign.Start)

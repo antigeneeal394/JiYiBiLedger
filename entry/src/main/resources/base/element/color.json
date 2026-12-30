@@ -99,6 +99,18 @@
     {
       "name": "income_border",
       "value": "#9EEAD0"
+    },
+    {
+      "name": "sensitive_highlight",
+      "value": "#C62828"
+    },
+    {
+      "name": "sensitive_bg",
+      "value": "#FFF1F0"
+    },
+    {
+      "name": "sensitive_border",
+      "value": "#F5A3A3"
     }
   ]
 }

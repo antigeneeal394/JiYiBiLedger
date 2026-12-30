@@ -35,7 +35,7 @@ import { CsvImportResult, RecurringRuleItem } from '../model/RecurringModel';
 import { LedgerOverview } from '../model/StatisticsModel';
 
 /**
- * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、币种与汇率、生物识别应用锁、华为云备份与多端同步、JSON/CSV 备份导出、检查更新、问题反馈与隐私合规
+ * 我的页：账本概览、主题配色与深浅外观设置、预算/分类/周期账单管理、币种与汇率、生物识别应用锁、本地迁移与系统备份、JSON/CSV 备份导出、版本信息与更新日志、离线问题反馈与隐私合规
  */
 @Component
 export struct ProfileView {
@@ -1061,8 +1061,8 @@ export struct ProfileView {
             ProfileMenuRow({
               icon: IconRegistry.UI_CLOUD,
               accentColor: '#3B9EFF',
-              title: '华为云备份与多端同步',
-              subtitle: '系统云备份、手机克隆自动迁移与华为云盘跨设备同步',
+              title: '本地迁移与系统备份',
+              subtitle: '离线一键导出/恢复账本备份包，支持手机克隆换机迁移',
               trailingText: this.getCloudBackupTrailingText(),
               onTap: () => {
                 this.showCurrencyModal = false;
@@ -1147,13 +1147,13 @@ export struct ProfileView {
           .borderRadius(18)
           .backgroundColor($r('app.color.bg_card'))
 
-          // 支持、更新与隐私合规卡片（含检查更新、问题反馈及华为应用市场隐私常驻查阅与撤回同意）
+          // 支持、版本与隐私合规卡片（全离线运行：版本日志、离线反馈诊断、隐私常驻查阅与撤回同意）
           Column() {
             ProfileMenuRow({
               icon: IconRegistry.UI_UPDATE,
               accentColor: '#12B896',
-              title: '检查更新',
-              subtitle: '通过华为应用市场检测新版本并查阅版本更新日志',
+              title: '版本信息与更新日志',
+              subtitle: '查看当前版本号、单机离线说明与历史版本更新日志',
               trailingText: `v${AppConstants.APP_VERSION}`,
               onTap: () => {
                 this.showCurrencyModal = false;
@@ -1166,8 +1166,8 @@ export struct ProfileView {
             ProfileMenuRow({
               icon: IconRegistry.UI_FEEDBACK,
               accentColor: '#3B9EFF',
-              title: '问题反馈',
-              subtitle: '提交异常反馈与功能建议，支持脱敏诊断与本地历史记录',
+              title: '问题反馈与诊断记录',
+              subtitle: '离线生成脱敏反馈报告，支持复制、导出文本与本机留存',
               trailingText: '',
               onTap: () => {
                 this.showFeedbackSheet = true;
@@ -1226,7 +1226,7 @@ export struct ProfileView {
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor($r('app.color.text_secondary'))
-            Text('HarmonyOS 5.0.0 (API 12) · Stage 模型 · ArkTS + RelationalStore')
+            Text('HarmonyOS 5.0.0 (API 12) · Stage 模型 · 纯单机离线账本')
               .fontSize(11)
               .fontColor($r('app.color.text_tertiary'))
           }
@@ -1273,7 +1273,7 @@ export struct ProfileView {
           .zIndex(100)
       }
 
-      // 检查更新与版本日志居中弹窗（StoreKit + 更新日志，zIndex(100) 顶层居中）
+      // 纯离线版本信息与更新日志居中弹窗（zIndex(100) 顶层居中）
       if (this.showUpdateModal) {
         AppUpdateModal({
           onCancel: () => {
@@ -1283,12 +1283,12 @@ export struct ProfileView {
           .zIndex(100)
       }
 
-      // 华为云备份与华为云盘多端同步居中弹窗（零联网权限，zIndex(100) 顶层居中）
+      // 本地迁移与系统备份居中弹窗（纯离线零联网权限，zIndex(100) 顶层居中）
       if (this.showCloudBackupModal) {
         CloudBackupGuideModal({
           isBusy: this.isBusy,
           onBackupToCloudDrive: () => {
-            this.exportJsonBackup('记一笔账_云盘同步.json');
+            this.exportJsonBackup('记一笔账_账本备份.json');
           },
           onRestoreFromCloudDrive: () => {
             this.showCloudBackupModal = false;

@@ -1,19 +1,16 @@
-import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
 import {
   APP_CHANGELOG,
-  AppUpdateCheckResult,
   AppUpdateHelper,
-  ReleaseNoteItem,
-  UpdateCheckStatus
+  ReleaseNoteItem
 } from '../common/utils/AppUpdateHelper';
 import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from './AppIcon';
 
 /**
- * 检查更新弹窗：
- * - 基于 HarmonyOS 官方 @kit.StoreKit (updateManager) 检测华为应用市场新版本，无需 INTERNET 权限
- * - 兼容模拟器/本地调试包友好降级，提供版本更新日志与 GitHub Releases 外链/复制入口
+ * 纯离线「版本信息与更新日志」弹窗：
+ * - 不发起任何网络检测或外链跳转，断网与飞行模式下 100% 正常可用
+ * - 展示当前版本、构建号、包名、纯单机运行说明及全量历史更新日志，支持一键复制版本信息
  * - 遵循居中弹窗防穿透层级契约（叶子遮罩 HitTestMode.Block + 卡片 onClick 空拦截 + zIndex(100)）
  */
 @Component
@@ -26,111 +23,35 @@ export struct AppUpdateModal {
   @StorageProp(AppConstants.KEY_THEME_GRAD_MID) themeGradMid: string = '#1AC4A4';
   @StorageProp(AppConstants.KEY_THEME_GRAD_END) themeGradEnd: string = '#32D4C6';
 
-  @State checkStatus: UpdateCheckStatus = UpdateCheckStatus.CHECKING;
-  @State statusMessage: string = '正在连接华为应用市场检测新版本...';
-  @State statusDetail: string = '应用自身保持纯离线零联网权限，仅通过系统级 StoreKit 查询官方更新。';
-  @State isOpeningStore: boolean = false;
-
   private isDisposed: boolean = false;
+  private isCopying: boolean = false;
 
   aboutToAppear(): void {
     this.isDisposed = false;
-    this.runUpdateCheck();
   }
 
   aboutToDisappear(): void {
     this.isDisposed = true;
   }
 
-  private getAbilityContext(): common.UIAbilityContext | undefined {
-    return this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-  }
-
-  private async runUpdateCheck(): Promise<void> {
-    this.checkStatus = UpdateCheckStatus.CHECKING;
-    this.statusMessage = '正在连接华为应用市场检测新版本...';
-    this.statusDetail = '应用自身保持纯离线零联网权限，仅通过系统级 StoreKit 查询官方更新。';
-
-    const result: AppUpdateCheckResult = await AppUpdateHelper.checkForUpdate(this.getAbilityContext());
-    if (this.isDisposed) {
-      return;
-    }
-    this.checkStatus = result.status;
-    this.statusMessage = result.message;
-    this.statusDetail = result.detail;
-  }
-
-  private async launchStoreUpgrade(): Promise<void> {
-    if (this.isOpeningStore) {
-      return;
-    }
-    this.isOpeningStore = true;
-    try {
-      const ok: boolean = await AppUpdateHelper.showStoreUpdateDialog(this.getAbilityContext());
-      if (!ok && !this.isDisposed) {
-        this.getUIContext().getPromptAction().showToast({
-          message: '未能拉起华为应用市场升级窗，请前往应用市场手动更新',
-          duration: 2200
-        });
-      }
-    } finally {
-      this.isOpeningStore = false;
-    }
-  }
-
-  private isOpeningLink: boolean = false;
-  private isCopying: boolean = false;
-
-  private async openReleasesPage(): Promise<void> {
-    if (this.isOpeningLink) {
-      return;
-    }
-    this.isOpeningLink = true;
-    try {
-      const ok: boolean = await AppUpdateHelper.openExternalUrl(
-        this.getAbilityContext(),
-        AppConstants.REPO_RELEASES_URL
-      );
-      if (!ok && !this.isDisposed) {
-        const copied: boolean = await AppUpdateHelper.copyTextToClipboard(AppConstants.REPO_RELEASES_URL);
-        if (!this.isDisposed) {
-          this.getUIContext().getPromptAction().showToast({
-            message: copied ? '未能唤起浏览器，已将发布页链接复制到剪贴板' : '未能唤起系统浏览器，请手动访问 GitHub 发布页',
-            duration: 2200
-          });
-        }
-      }
-    } finally {
-      this.isOpeningLink = false;
-    }
-  }
-
-  private async copyReleasesUrl(): Promise<void> {
+  private async copyVersionSummary(): Promise<void> {
     if (this.isCopying) {
       return;
     }
     this.isCopying = true;
     try {
-      const copied: boolean = await AppUpdateHelper.copyTextToClipboard(AppConstants.REPO_RELEASES_URL);
+      const copied: boolean = await AppUpdateHelper.copyTextToClipboard(
+        AppUpdateHelper.buildVersionSummaryText()
+      );
       if (!this.isDisposed) {
         this.getUIContext().getPromptAction().showToast({
-          message: copied ? '已复制版本发布页链接到剪贴板' : '复制链接失败，请稍后重试',
+          message: copied ? '已复制当前版本信息到剪贴板' : '复制版本信息失败，请稍后重试',
           duration: 1800
         });
       }
     } finally {
       this.isCopying = false;
     }
-  }
-
-  private getStatusAccentColor(): string {
-    if (this.checkStatus === UpdateCheckStatus.AVAILABLE || this.checkStatus === UpdateCheckStatus.UP_TO_DATE) {
-      return this.themePrimary;
-    }
-    if (this.checkStatus === UpdateCheckStatus.NETWORK_ERROR) {
-      return '#F25C69';
-    }
-    return '#F09E1A';
   }
 
   build() {
@@ -143,7 +64,7 @@ export struct AppUpdateModal {
         .hitTestBehavior(HitTestMode.Block)
         .onClick(() => this.onCancel())
 
-      // 居中检查更新卡片
+      // 居中版本信息与更新日志卡片
       Column() {
         Scroll() {
           Column({ space: 14 }) {
@@ -155,7 +76,7 @@ export struct AppUpdateModal {
                   iconSize: 19,
                   tintColor: this.themePrimary
                 })
-                Text('检查更新')
+                Text('版本信息与更新日志')
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
@@ -228,37 +149,28 @@ export struct AppUpdateModal {
               colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
             })
 
-            // 实时检测结果状态面板
+            // 纯单机离线运行状态卡片（断网/飞行模式始终可用）
             Column({ space: 10 }) {
               Row({ space: 10 }) {
-                if (this.checkStatus === UpdateCheckStatus.CHECKING) {
-                  LoadingProgress()
-                    .width(24)
-                    .height(24)
-                    .color(this.themePrimary)
-                } else {
-                  Stack({ alignContent: Alignment.Center }) {
-                    Circle()
-                      .width(26)
-                      .height(26)
-                      .fill(this.getStatusAccentColor())
-                    AppIcon({
-                      icon: this.checkStatus === UpdateCheckStatus.UP_TO_DATE
-                        ? IconRegistry.UI_CHECK
-                        : IconRegistry.UI_UPDATE,
-                      iconSize: 14,
-                      tintColor: Color.White
-                    })
-                  }
+                Stack({ alignContent: Alignment.Center }) {
+                  Circle()
+                    .width(26)
+                    .height(26)
+                    .fill(this.themePrimary)
+                  AppIcon({
+                    icon: IconRegistry.UI_CHECK,
+                    iconSize: 14,
+                    tintColor: Color.White
+                  })
                 }
 
                 Column({ space: 3 }) {
-                  Text(this.statusMessage)
+                  Text(`当前版本 v${AppConstants.APP_VERSION}（纯单机离线版）`)
                     .fontSize(14)
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.text_primary'))
                     .width('100%')
-                  Text(this.statusDetail)
+                  Text('本应用不申请任何网络权限，所有记账、统计、预算、海报与备份功能均在本机离线运行，断网或飞行模式下均可完整使用。后续版本将由应用市场统一推送更新。')
                     .fontSize(12)
                     .lineHeight(18)
                     .fontColor($r('app.color.text_secondary'))
@@ -270,75 +182,22 @@ export struct AppUpdateModal {
               .width('100%')
               .alignItems(VerticalAlign.Top)
 
-              // 检测到新版本时显示直达应用市场升级按钮
-              if (this.checkStatus === UpdateCheckStatus.AVAILABLE) {
-                Button(this.isOpeningStore ? '正在打开华为应用市场...' : '立即前往华为应用市场升级')
-                  .width('100%')
-                  .height(40)
-                  .borderRadius(12)
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Color.White)
-                  .backgroundColor(this.themePrimary)
-                  .enabled(!this.isOpeningStore)
-                  .onClick(() => {
-                    this.launchStoreUpgrade();
-                  })
-              }
-
-              // 模拟器/本地包或网络异常时提供手动发布页入口
-              if (this.checkStatus === UpdateCheckStatus.UNAVAILABLE ||
-                this.checkStatus === UpdateCheckStatus.NETWORK_ERROR) {
-                Row({ space: 8 }) {
-                  Button('前往发布页查看')
-                    .layoutWeight(1)
-                    .height(36)
-                    .borderRadius(10)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(Color.White)
-                    .backgroundColor(this.themePrimary)
-                    .onClick(() => {
-                      this.openReleasesPage();
-                    })
-
-                  Button('复制发布页链接')
-                    .layoutWeight(1)
-                    .height(36)
-                    .borderRadius(10)
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(this.themePrimary)
-                    .backgroundColor(this.themePrimarySoft)
-                    .onClick(() => {
-                      this.copyReleasesUrl();
-                    })
-                }
+              Button('复制当前版本信息')
                 .width('100%')
-              }
+                .height(38)
+                .borderRadius(11)
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.themePrimary)
+                .backgroundColor($r('app.color.bg_card'))
+                .onClick(() => {
+                  this.copyVersionSummary();
+                })
             }
             .width('100%')
             .padding(14)
             .borderRadius(14)
-            .backgroundColor(
-              this.checkStatus === UpdateCheckStatus.AVAILABLE || this.checkStatus === UpdateCheckStatus.UP_TO_DATE
-                ? this.themePrimarySoft
-                : $r('app.color.bg_input')
-            )
-
-            // 重新检测按钮
-            Button(this.checkStatus === UpdateCheckStatus.CHECKING ? '检测中...' : '重新检查更新')
-              .width('100%')
-              .height(40)
-              .borderRadius(12)
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.checkStatus === UpdateCheckStatus.CHECKING ? $r('app.color.text_tertiary') : this.themePrimary)
-              .backgroundColor($r('app.color.bg_input'))
-              .enabled(this.checkStatus !== UpdateCheckStatus.CHECKING)
-              .onClick(() => {
-                this.runUpdateCheck();
-              })
+            .backgroundColor(this.themePrimarySoft)
 
             // 版本更新日志时间线
             Column({ space: 10 }) {

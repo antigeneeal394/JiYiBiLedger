@@ -4,9 +4,9 @@ import { IconRegistry } from '../common/utils/IconRegistry';
 import { AppIcon } from './AppIcon';
 
 /**
- * 华为云备份与华为云盘多端同步弹窗（纯离线零联网权限 · 零备案极简方案）：
- * - 方式一：HarmonyOS 系统级云备份与换机克隆（BackupExtensionAbility + SQLite WAL 一致性落盘）
- * - 方式二：通过系统文件选择器直连「华为云盘（Huawei Drive）」一键保存/恢复固定命名同步包
+ * 本地迁移与系统备份弹窗（纯单机离线 · 零联网权限）：
+ * - 方式一：通过系统文件选择器一键保存/恢复固定命名本机账本备份包（断网/飞行模式 100% 可用）
+ * - 方式二：HarmonyOS 系统级手机克隆与系统备份能力（BackupExtensionAbility + SQLite WAL 一致性落盘）
  */
 @Component
 export struct CloudBackupGuideModal {
@@ -26,7 +26,7 @@ export struct CloudBackupGuideModal {
     if (this.lastBackupAt > 0) {
       return `最近备份：${DateUtils.formatFullDateTime(this.lastBackupAt)}`;
     }
-    return '尚未手动导出云盘备份 · 系统云备份已就绪';
+    return '尚未手动导出备份包 · 系统换机迁移能力已就绪';
   }
 
   build() {
@@ -43,7 +43,7 @@ export struct CloudBackupGuideModal {
           }
         })
 
-      // 居中云备份与同步卡片
+      // 居中本地迁移与系统备份卡片
       Column() {
         Scroll() {
           Column({ space: 14 }) {
@@ -55,7 +55,7 @@ export struct CloudBackupGuideModal {
                   iconSize: 20,
                   tintColor: this.themePrimary
                 })
-                Text('华为云备份与多端同步')
+                Text('本地迁移与系统备份')
                   .fontSize(16)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
@@ -98,7 +98,7 @@ export struct CloudBackupGuideModal {
                     .borderRadius(11)
                     .backgroundColor('#32FFFFFF')
                   AppIcon({
-                    icon: IconRegistry.UI_CLOUD,
+                    icon: IconRegistry.UI_BACKUP,
                     iconSize: 20,
                     tintColor: Color.White
                   })
@@ -106,7 +106,7 @@ export struct CloudBackupGuideModal {
 
                 Column({ space: 2 }) {
                   Row({ space: 6 }) {
-                    Text('系统云备份与换机克隆')
+                    Text('离线备份与换机迁移')
                       .fontSize(15)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(Color.White)
@@ -135,7 +135,7 @@ export struct CloudBackupGuideModal {
               .width('100%')
               .alignItems(VerticalAlign.Center)
 
-              Text('免登录 · 零联网权限 · 账本仅存于您的本机与个人华为云空间')
+              Text('纯单机离线 · 零联网权限 · 账本数据完全存于您本机与指定目录')
                 .fontSize(11)
                 .fontColor('#E4FFFFFF')
                 .width('100%')
@@ -148,17 +148,17 @@ export struct CloudBackupGuideModal {
               colors: [[this.themeGradStart, 0.0], [this.themeGradMid, 0.55], [this.themeGradEnd, 1.0]]
             })
 
-            // 方式一：华为系统云备份与手机克隆（全自动）
+            // 方式一：本机备份包一键导出与恢复（断网 100% 可用）
             Column({ space: 10 }) {
               Row({ space: 6 }) {
-                Text('方式一：华为云空间自动备份（推荐）')
+                Text('方式一：账本备份包一键导出与恢复')
                   .fontSize(14)
                   .fontWeight(FontWeight.Bold)
                   .fontColor($r('app.color.text_primary'))
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                Text('全自动')
+                Text('离线可用')
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.themePrimary)
@@ -166,6 +166,70 @@ export struct CloudBackupGuideModal {
                   .padding({ left: 7, right: 7, top: 2, bottom: 2 })
                   .borderRadius(7)
                   .backgroundColor(this.themePrimarySoft)
+                  .flexShrink(0)
+              }
+              .width('100%')
+              .justifyContent(FlexAlign.SpaceBetween)
+              .alignItems(VerticalAlign.Center)
+
+              Text('点击下方按钮通过系统文件选择器将完整账本保存为「记一笔账_账本备份.json」，断网或飞行模式下均可随时保存到本机目录或从备份包一键恢复。')
+                .fontSize(11)
+                .lineHeight(17)
+                .fontColor($r('app.color.text_secondary'))
+                .width('100%')
+
+              Row({ space: 8 }) {
+                Button(this.isBusy ? '处理中...' : '导出账本备份包')
+                  .layoutWeight(1)
+                  .height(38)
+                  .borderRadius(11)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(Color.White)
+                  .backgroundColor(this.themePrimary)
+                  .enabled(!this.isBusy)
+                  .onClick(() => {
+                    this.onBackupToCloudDrive();
+                  })
+
+                Button('从备份包恢复')
+                  .layoutWeight(1)
+                  .height(38)
+                  .borderRadius(11)
+                  .fontSize(13)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.themePrimary)
+                  .backgroundColor(this.themePrimarySoft)
+                  .enabled(!this.isBusy)
+                  .onClick(() => {
+                    this.onRestoreFromCloudDrive();
+                  })
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .padding(14)
+            .borderRadius(14)
+            .backgroundColor($r('app.color.bg_input'))
+
+            // 方式二：HarmonyOS 手机克隆与系统级备份指引
+            Column({ space: 10 }) {
+              Row({ space: 6 }) {
+                Text('方式二：手机克隆与系统备份说明')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor($r('app.color.text_primary'))
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .layoutWeight(1)
+                Text('换机无损')
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor($r('app.color.transfer_color'))
+                  .maxLines(1)
+                  .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+                  .borderRadius(7)
+                  .backgroundColor($r('app.color.bg_card'))
                   .flexShrink(0)
               }
               .width('100%')
@@ -184,11 +248,11 @@ export struct CloudBackupGuideModal {
                     .borderRadius(11)
                     .backgroundColor(this.themePrimary)
                   Column({ space: 2 }) {
-                    Text('开启手机系统云备份')
+                    Text('支持 HarmonyOS 手机克隆换机')
                       .fontSize(13)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
-                    Text('前往系统「设置 → 华为账号 → 云空间 → 云备份」，确保开启「记一笔账」。系统会自动加密备份全部账单、账户、分类、主题与自定义汇率。')
+                    Text('已接入系统 BackupExtensionAbility 扩展能力，更换新手机时可通过系统「手机克隆」或在系统备份设置中将全部账单、账户、分类与设置完整迁移。')
                       .fontSize(11)
                       .lineHeight(17)
                       .fontColor($r('app.color.text_secondary'))
@@ -210,11 +274,11 @@ export struct CloudBackupGuideModal {
                     .borderRadius(11)
                     .backgroundColor(this.themePrimary)
                   Column({ space: 2 }) {
-                    Text('覆盖更新与换机自动无损保护')
+                    Text('覆盖更新自动无损保护')
                       .fontSize(13)
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.text_primary'))
-                    Text('应用更新时自动执行 SQLite 事务迁移、WAL 落盘与本机安全快照，全部账单、账户、分类与设置完整保留；换新机或重装可通过华为「手机克隆」或云备份自动还原。')
+                    Text('应用更新时自动执行 SQLite 事务迁移、WAL 落盘与本机安全快照，全部账单、账户、分类与设置完整保留，无需联网即可恢复。')
                       .fontSize(11)
                       .lineHeight(17)
                       .fontColor($r('app.color.text_secondary'))
@@ -232,70 +296,6 @@ export struct CloudBackupGuideModal {
             .borderRadius(14)
             .backgroundColor($r('app.color.bg_input'))
 
-            // 方式二：华为云盘跨手机一键同步（仅手机端适配）
-            Column({ space: 10 }) {
-              Row({ space: 6 }) {
-                Text('方式二：华为云盘跨手机同步')
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor($r('app.color.text_primary'))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .layoutWeight(1)
-                Text('多机互通')
-                  .fontSize(10)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor($r('app.color.transfer_color'))
-                  .maxLines(1)
-                  .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-                  .borderRadius(7)
-                  .backgroundColor($r('app.color.bg_card'))
-                  .flexShrink(0)
-              }
-              .width('100%')
-              .justifyContent(FlexAlign.SpaceBetween)
-              .alignItems(VerticalAlign.Center)
-
-              Text('点击下方按钮后，在系统文件选择器左侧选择「云盘（Huawei Drive）」保存或选取「记一笔账_云盘同步.json」，即可在多台华为手机之间随时同步账本。')
-                .fontSize(11)
-                .lineHeight(17)
-                .fontColor($r('app.color.text_secondary'))
-                .width('100%')
-
-              Row({ space: 8 }) {
-                Button(this.isBusy ? '处理中...' : '备份到华为云盘')
-                  .layoutWeight(1)
-                  .height(38)
-                  .borderRadius(11)
-                  .fontSize(13)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(Color.White)
-                  .backgroundColor(this.themePrimary)
-                  .enabled(!this.isBusy)
-                  .onClick(() => {
-                    this.onBackupToCloudDrive();
-                  })
-
-                Button('从华为云盘恢复')
-                  .layoutWeight(1)
-                  .height(38)
-                  .borderRadius(11)
-                  .fontSize(13)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.themePrimary)
-                  .backgroundColor(this.themePrimarySoft)
-                  .enabled(!this.isBusy)
-                  .onClick(() => {
-                    this.onRestoreFromCloudDrive();
-                  })
-              }
-              .width('100%')
-            }
-            .width('100%')
-            .padding(14)
-            .borderRadius(14)
-            .backgroundColor($r('app.color.bg_input'))
-
             // 隐私承诺脚注
             Row({ space: 6 }) {
               AppIcon({
@@ -303,7 +303,7 @@ export struct CloudBackupGuideModal {
                 iconSize: 14,
                 tintColor: this.themePrimary
               })
-              Text('全流程基于 HarmonyOS 系统备份框架与系统文件选择器完成，应用始终保持零联网权限，不经过任何第三方服务器。')
+              Text('全流程基于 HarmonyOS 系统备份框架与本地文件选择器完成，应用为纯单机离线应用，始终保持零联网权限。')
                 .fontSize(11)
                 .lineHeight(16)
                 .fontColor($r('app.color.text_tertiary'))

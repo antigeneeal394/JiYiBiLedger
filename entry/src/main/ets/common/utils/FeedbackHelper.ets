@@ -1,4 +1,3 @@
-import { common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { AppConstants } from '../constants/AppConstants';
 import { AppearanceMode, ThemeManager, ThemePaletteId } from '../theme/ThemeManager';
@@ -93,13 +92,10 @@ export const FEEDBACK_CATEGORIES: FeedbackCategoryMeta[] = [
   }
 ];
 
-const MAX_URL_BODY_LENGTH: number = 1600;
-
 /**
- * 问题反馈辅助工具：
+ * 纯离线问题反馈与诊断辅助工具：
  * - 采集纯脱敏环境诊断信息（无任何个人财务数据与设备唯一识别码）
- * - 生成标准反馈报告文本、GitHub Issue 预填链接与邮件反馈链接
- * - 复用系统浏览器外链打开与剪贴板复制，保持应用零联网权限
+ * - 生成标准反馈报告文本与离线导出文件名，支持剪贴板复制与本机记录保存，不拉起任何在线外链
  */
 export class FeedbackHelper {
   public static getCategoryMeta(categoryId: string): FeedbackCategoryMeta {
@@ -218,55 +214,12 @@ export class FeedbackHelper {
     return `[${cleanCategory}] ${snippet.length > 0 ? snippet : '用户体验反馈'}`;
   }
 
-  private static sliceCodePoints(text: string, maxCodePoints: number): string {
-    const chars: string[] = Array.from(text);
-    if (chars.length <= maxCodePoints) {
-      return text;
-    }
-    return chars.slice(0, maxCodePoints).join('');
-  }
-
-  private static trimBodyForEncodedUrl(prefix: string, fullReport: string, maxUrlLength: number): string {
-    const suffix: string = '\n\n...(报告较长，完整内容已自动复制到剪贴板，可直接粘贴补充)';
-    const fullUrl: string = `${prefix}${encodeURIComponent(fullReport)}`;
-    if (fullUrl.length <= maxUrlLength && fullReport.length <= MAX_URL_BODY_LENGTH) {
-      return fullUrl;
-    }
-    const minEncoded: string = encodeURIComponent(suffix.trim());
-    if (prefix.length + minEncoded.length >= maxUrlLength) {
-      return `${prefix}`;
-    }
-    const chars: string[] = Array.from(fullReport);
-    let low: number = 0;
-    let high: number = Math.min(chars.length, MAX_URL_BODY_LENGTH);
-    let bestEncoded: string = minEncoded;
-    while (low <= high) {
-      const mid: number = Math.floor((low + high) / 2);
-      const candidateBody: string = `${chars.slice(0, mid).join('')}${suffix}`;
-      const candidateUrl: string = `${prefix}${encodeURIComponent(candidateBody)}`;
-      if (candidateUrl.length <= maxUrlLength) {
-        bestEncoded = encodeURIComponent(candidateBody);
-        low = mid + 1;
-      } else {
-        high = mid - 1;
-      }
-    }
-    return `${prefix}${bestEncoded}`;
-  }
-
-  public static buildGitHubIssueUrl(categoryLabel: string, content: string, fullReport: string): string {
-    const title: string = FeedbackHelper.sliceCodePoints(FeedbackHelper.buildIssueTitle(categoryLabel, content), 80);
-    const prefix: string = `${AppConstants.FEEDBACK_ISSUES_URL}?title=${encodeURIComponent(title)}&body=`;
-    return FeedbackHelper.trimBodyForEncodedUrl(prefix, fullReport, 4000);
-  }
-
-  public static buildMailtoUrl(categoryLabel: string, content: string, fullReport: string): string {
-    const subject: string = FeedbackHelper.sliceCodePoints(
-      `${AppConstants.APP_NAME} ${FeedbackHelper.buildIssueTitle(categoryLabel, content)}`,
-      80
-    );
-    const prefix: string = `mailto:${AppConstants.FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=`;
-    return FeedbackHelper.trimBodyForEncodedUrl(prefix, fullReport, 1800);
+  public static buildExportFileName(nowMs: number = Date.now()): string {
+    const d: Date = new Date(nowMs);
+    const y: number = d.getFullYear();
+    const m: string = `${d.getMonth() + 1}`.padStart(2, '0');
+    const day: string = `${d.getDate()}`.padStart(2, '0');
+    return `记一笔账_反馈报告_${y}${m}${day}.txt`;
   }
 
   public static createRecord(
@@ -293,9 +246,5 @@ export class FeedbackHelper {
 
   public static async copyFeedbackReport(report: string): Promise<boolean> {
     return await AppUpdateHelper.copyTextToClipboard(report);
-  }
-
-  public static async openFeedbackLink(context: common.UIAbilityContext | undefined, url: string): Promise<boolean> {
-    return await AppUpdateHelper.openExternalUrl(context, url);
   }
 }

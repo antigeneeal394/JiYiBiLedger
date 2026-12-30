@@ -37,12 +37,9 @@ export class AppConstants {
   public static readonly KEY_PRIVACY_AGREED: string = 'privacyPolicyAgreed';
   public static readonly KEY_PRIVACY_LOADED: string = 'privacyPolicyLoaded';
 
-  // 隐私合规文档、版本发布与问题反馈入口网址（纯离线应用，仅在用户主动点击外链时唤起系统浏览器或应用市场）
+  // 隐私合规文档版本与公示网址（纯单机离线应用，无联网权限、不拉起外部网页）
   public static readonly PRIVACY_POLICY_VERSION: string = '2026年12月30日';
   public static readonly PRIVACY_POLICY_URL: string = 'https://antigeneeal394.github.io/JiYiBiLedger/privacy.html';
-  public static readonly REPO_RELEASES_URL: string = 'https://github.com/antigeneeal394/JiYiBiLedger/releases';
-  public static readonly FEEDBACK_ISSUES_URL: string = 'https://github.com/antigeneeal394/JiYiBiLedger/issues/new';
-  public static readonly FEEDBACK_EMAIL: string = 'jiyibiledger@users.noreply.github.com';
 
   // 动态主题配色与外观模式 AppStorage 同步键名
   public static readonly KEY_SYSTEM_IS_DARK: string = 'systemIsDarkMode';

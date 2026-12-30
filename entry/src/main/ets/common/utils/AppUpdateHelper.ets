@@ -1,30 +1,6 @@
-import { common, OpenLinkOptions } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
-import { updateManager } from '@kit.StoreKit';
 import { AppConstants } from '../constants/AppConstants';
 import { Logger } from './Logger';
-
-/**
- * 应用更新检测状态
- */
-export enum UpdateCheckStatus {
-  IDLE = 'idle',
-  CHECKING = 'checking',
-  AVAILABLE = 'available',
-  UP_TO_DATE = 'up_to_date',
-  NETWORK_ERROR = 'network_error',
-  UNAVAILABLE = 'unavailable'
-}
-
-/**
- * 应用更新检测结果
- */
-export interface AppUpdateCheckResult {
-  status: UpdateCheckStatus;
-  message: string;
-  detail: string;
-  errorCode: number;
-}
 
 /**
  * 版本更新日志条目
@@ -42,9 +18,9 @@ export const APP_CHANGELOG: ReleaseNoteItem[] = [
     date: '2026-12-30',
     tag: '当前版本',
     highlights: [
+      '全面完善纯单机离线体验：版本信息与更新日志、问题反馈与诊断导出、本地账本迁移备份全链路均在断网/飞行模式下 100% 正常可用，零联网依赖与零外链跳转',
       '全面加固手机多尺寸屏幕适配：固定竖屏交互防误旋、全站居中弹窗统一最大宽度上限（适配宽屏/折叠屏展开态），统计页环形图/趋势图/对比图新增 onAreaChange 窗口尺寸变化实时重绘',
-      '优化窄屏（≤360vp）与系统大字号关怀模式下的顶栏、筛选条、资产净值卡与脱敏开关排版，自动缩字与防溢出不裁剪',
-      '加固文件分片写入与相册保存稳定性：修正 fileIo.writeSync 分段切片语义、释放 PhotoAccessHelper 实例并优化 SaveButton 安全控件真机授权合规',
+      '按华为隐私合规规范突出明示个人敏感信息（字体加粗、增大字号、醒目红色与下划线），优化窄屏与大字号排版，并加固文件分片写入与相册保存句柄释放',
       '无损兼容 v1.0.0–v1.4.0 历史账本数据、账户余额、预算、周期规则与偏好设置，升级自动校验数据库完整性并留存升级安全快照'
     ]
   },
@@ -76,8 +52,8 @@ export const APP_CHANGELOG: ReleaseNoteItem[] = [
     tag: '功能升级',
     highlights: [
       '新增「离线多币种汇率换算」与外币记账自动折算（8 种常用币种，支持自定义牌价）',
-      '升级 HarmonyOS 系统云备份与换机克隆（SQLite WAL 落盘保护），新增「华为云盘跨设备一键同步」入口',
-      '新增「检查更新」（华为应用市场 StoreKit 检测 + 更新日志）与「问题反馈」（脱敏诊断 + 离线历史留存）',
+      '升级 HarmonyOS 系统备份与换机克隆（SQLite WAL 落盘保护），新增本机同步备份包一键导出/恢复',
+      '新增「版本信息与更新日志」与离线「问题反馈与诊断记录」（脱敏诊断 + 本地历史留存）',
       '升级年轻化「薄荷马卡龙」应用图标与视觉体系，支持 6 套主题配色、随时间/系统深浅切换及华为应用市场隐私合规闭环'
     ]
   },
@@ -104,9 +80,9 @@ export const APP_CHANGELOG: ReleaseNoteItem[] = [
 ];
 
 /**
- * 应用更新检测与外链/剪贴板工具（基于 HarmonyOS 官方 @kit.StoreKit 与 @kit.BasicServicesKit）
- * - 通过华为应用市场系统服务检测新版本，应用自身无需申请 ohos.permission.INTERNET 权限
- * - 唤起应用市场弹窗或外部浏览器前自动设置 KEY_SUPPRESS_NEXT_LOCK，避免返回时误触应用锁
+ * 纯离线版本信息、剪贴板与系统选择器返回防误锁屏工具：
+ * - 不依赖任何网络权限或在线检测接口，断网/飞行模式下 100% 正常工作
+ * - 唤起系统文件选择器或分享面板前自动设置 KEY_SUPPRESS_NEXT_LOCK，避免返回时误触应用锁
  */
 const SUPPRESS_LOCK_TTL_MS: number = 60 * 1000;
 
@@ -143,135 +119,8 @@ export class AppUpdateHelper {
     return suppressActive;
   }
 
-  public static async checkForUpdate(context: common.UIAbilityContext | undefined): Promise<AppUpdateCheckResult> {
-    if (context === undefined) {
-      return {
-        status: UpdateCheckStatus.UNAVAILABLE,
-        message: '暂未获取到应用环境',
-        detail: '无法初始化华为应用市场检测，您可以前往版本发布页手动查看最新版本。',
-        errorCode: 401
-      };
-    }
-
-    try {
-      const checkResult: updateManager.CheckUpdateResult = await updateManager.checkAppUpdate(context);
-      if (checkResult.updateAvailable === updateManager.UpdateAvailableCode.LATER_VERSION_EXIST) {
-        Logger.info('AppUpdateHelper', 'StoreKit checkAppUpdate: later version exists');
-        return {
-          status: UpdateCheckStatus.AVAILABLE,
-          message: '发现新版本可升级',
-          detail: '华为应用市场已检测到更新版本，建议立即升级以获得最新功能与体验优化。',
-          errorCode: 0
-        };
-      }
-      if (checkResult.updateAvailable === updateManager.UpdateAvailableCode.LATER_VERSION_NOT_EXIST) {
-        Logger.info('AppUpdateHelper', 'StoreKit checkAppUpdate: already up to date');
-        return {
-          status: UpdateCheckStatus.UP_TO_DATE,
-          message: '当前已是最新版本',
-          detail: `正在运行 ${AppConstants.APP_NAME} v${AppConstants.APP_VERSION}（Build ${AppConstants.APP_VERSION_CODE}），暂无需更新。`,
-          errorCode: 0
-        };
-      }
-      Logger.warn('AppUpdateHelper', `StoreKit checkAppUpdate: unexpected code=${checkResult.updateAvailable}`);
-      return {
-        status: UpdateCheckStatus.UNAVAILABLE,
-        message: '无法确认最新版本状态',
-        detail: '华为应用市场返回了未知状态，您可以前往版本发布页手动查看最新版本。',
-        errorCode: -1
-      };
-    } catch (err) {
-      const error: BusinessError = err as BusinessError;
-      const code: number = typeof error.code === 'number' ? error.code : -1;
-      Logger.warn('AppUpdateHelper', `checkAppUpdate failed: code=${code}, msg=${error.message}`);
-
-      if (code === 1009400003) {
-        return {
-          status: UpdateCheckStatus.NETWORK_ERROR,
-          message: '网络连接异常',
-          detail: '当前设备网络不可用或应用市场服务连接超时，请检查网络后重新检测。',
-          errorCode: code
-        };
-      }
-      if (code === 1009400006) {
-        return {
-          status: UpdateCheckStatus.NETWORK_ERROR,
-          message: '检测过于频繁',
-          detail: '华为应用市场更新检测已触发短时频率保护，请稍候片刻再试。',
-          errorCode: code
-        };
-      }
-      if (code === 1009400005) {
-        return {
-          status: UpdateCheckStatus.UNAVAILABLE,
-          message: '请先同意应用市场服务协议',
-          detail: '请先在手机中打开「华为应用市场」并同意服务协议，随后返回此处重新检测。',
-          errorCode: code
-        };
-      }
-      if (code === 1009400004) {
-        return {
-          status: UpdateCheckStatus.UNAVAILABLE,
-          message: '请保持应用位于前台',
-          detail: '请在应用处于前台显示状态时点击重新检测。',
-          errorCode: code
-        };
-      }
-
-      return {
-        status: UpdateCheckStatus.UNAVAILABLE,
-        message: '本地测试版或应用市场暂不可用',
-        detail: '当前设备（如模拟器或本地调试安装包）未关联线上华为应用市场版本，您可点击下方前往发布页手动查看新版本。',
-        errorCode: code
-      };
-    }
-  }
-
-  public static async showStoreUpdateDialog(context: common.UIAbilityContext | undefined): Promise<boolean> {
-    if (context === undefined) {
-      return false;
-    }
-    AppUpdateHelper.beginSuppressNextLock();
-    try {
-      const resultCode: updateManager.ShowUpdateResultCode = await updateManager.showUpdateDialog(context);
-      const ok: boolean = resultCode === updateManager.ShowUpdateResultCode.SHOW_DIALOG_SUCCESS;
-      if (!ok) {
-        AppUpdateHelper.endSuppressNextLock();
-      }
-      Logger.info('AppUpdateHelper', `showUpdateDialog result=${resultCode}, ok=${ok}`);
-      return ok;
-    } catch (err) {
-      AppUpdateHelper.endSuppressNextLock();
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('AppUpdateHelper', `showUpdateDialog failed: code=${error.code}, msg=${error.message}`);
-      return false;
-    }
-  }
-
-  public static isAllowedExternalUrl(url: string): boolean {
-    const lower: string = url.trim().toLowerCase();
-    return lower.startsWith('https://') || lower.startsWith('http://') || lower.startsWith('mailto:');
-  }
-
-  public static async openExternalUrl(context: common.UIAbilityContext | undefined, url: string): Promise<boolean> {
-    const target: string = url.trim();
-    if (context === undefined || target.length === 0 || !AppUpdateHelper.isAllowedExternalUrl(target)) {
-      return false;
-    }
-    AppUpdateHelper.beginSuppressNextLock();
-    try {
-      const options: OpenLinkOptions = {
-        appLinkingOnly: false
-      };
-      await context.openLink(target, options);
-      Logger.info('AppUpdateHelper', 'Opened external link successfully');
-      return true;
-    } catch (err) {
-      AppUpdateHelper.endSuppressNextLock();
-      const error: BusinessError = err as BusinessError;
-      Logger.warn('AppUpdateHelper', `openExternalUrl failed: code=${error.code}, msg=${error.message}`);
-      return false;
-    }
+  public static buildVersionSummaryText(): string {
+    return `${AppConstants.APP_NAME} v${AppConstants.APP_VERSION} (Build ${AppConstants.APP_VERSION_CODE}) · ${AppConstants.BUNDLE_NAME} · 纯单机离线版`;
   }
 
   public static async copyTextToClipboard(text: string): Promise<boolean> {

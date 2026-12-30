@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { AppConstants } from '../common/constants/AppConstants';
+import { BackupFileService } from '../common/utils/BackupFileService';
 import { DateUtils } from '../common/utils/DateUtils';
 import {
   DeviceDiagnosticInfo,
@@ -18,9 +19,9 @@ const MAX_FEEDBACK_CONTENT_LEN: number = 500;
 const MIN_FEEDBACK_CONTENT_LEN: number = 4;
 
 enum FeedbackChannelType {
-  GITHUB = 'github',
-  EMAIL = 'email',
-  COPY = 'copy'
+  SAVE_AND_COPY = 'save_copy',
+  EXPORT_FILE = 'export_file',
+  SAVE_ONLY = 'save_only'
 }
 
 const CATEGORY_GRID_ROWS: number[][] = [
@@ -30,10 +31,10 @@ const CATEGORY_GRID_ROWS: number[][] = [
 ];
 
 /**
- * 问题反馈半模态面板：
+ * 纯离线问题反馈与诊断记录半模态面板：
  * - 固定 2×3 分类卡片网格（无横向滚动、无流式折行抖动），快速定位问题类型
  * - 支持可选附带脱敏环境诊断信息（严格不含任何账单、账户余额与设备唯一码）
- * - 提供 GitHub Issues 预填提交、邮件客户端反馈、一键复制完整反馈报告 3 种离线合规通道
+ * - 提供「保存并复制反馈报告」「导出为文本文件(.txt)」「仅存本机记录」3 种 100% 离线可用通道，不拉起任何在线外链
  * - 自动保存反馈记录到本机 Preferences，支持随时查阅、再次复制或删除
  */
 @Component
@@ -120,89 +121,91 @@ export struct FeedbackSheet {
         nowMs
       );
 
-      // 任何渠道均先备份到剪贴板，确保用户不会丢失已填写的反馈内容
-      const copied: boolean = await FeedbackHelper.copyFeedbackReport(report);
-      if (this.isDisposed) {
+      let channelLabel: string = '本机记录';
+      let toastMsg: string = '反馈已保存至本机「反馈记录」';
+      let shouldSaveHistory: boolean = true;
+
+      if (channelType === FeedbackChannelType.SAVE_AND_COPY) {
+        const copied: boolean = await FeedbackHelper.copyFeedbackReport(report);
+        if (this.isDisposed) {
+          return;
+        }
+        channelLabel = copied ? '已复制并保存' : '本机记录';
+        toastMsg = copied
+          ? '反馈报告已复制到剪贴板并存入本机记录'
+          : '剪贴板复制未成功，已为您保存至本机记录';
+      } else if (channelType === FeedbackChannelType.EXPORT_FILE) {
+        const ctx: common.UIAbilityContext | undefined = this.getAbilityContext();
+        if (ctx === undefined) {
+          if (!this.isDisposed) {
+            this.getUIContext().getPromptAction().showToast({
+              message: '未获取到应用上下文，请使用保存并复制功能',
+              duration: 2000
+            });
+          }
+          return;
+        }
+        const savedFile: boolean = await BackupFileService.saveTextFile(
+          ctx,
+          FeedbackHelper.buildExportFileName(nowMs),
+          report,
+          ['.txt'],
+          '导出反馈报告文件失败',
+          'FeedbackSheet'
+        );
+        if (this.isDisposed) {
+          return;
+        }
+        if (!savedFile) {
+          shouldSaveHistory = false;
+          this.getUIContext().getPromptAction().showToast({
+            message: '已取消导出反馈文件',
+            duration: 1600
+          });
+        } else {
+          channelLabel = '已导出文本文件';
+          toastMsg = '反馈报告已导出为本地文本文件并存入记录';
+        }
+      }
+
+      if (!shouldSaveHistory) {
         return;
       }
-      let opened: boolean = false;
-      let channelLabel: string = '已复制报告';
-      let toastMsg: string = copied
-        ? '反馈报告已复制到剪贴板并存入本机记录'
-        : '剪贴板复制失败，已保留当前输入内容';
 
-      if (channelType === FeedbackChannelType.GITHUB) {
-        const issueUrl: string = FeedbackHelper.buildGitHubIssueUrl(catMeta.label, rawContent, report);
-        opened = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), issueUrl);
-        if (this.isDisposed) {
-          return;
-        }
-        channelLabel = opened ? 'GitHub Issues' : (copied ? 'GitHub（已复制）' : 'GitHub（未发出）');
-        if (opened) {
-          toastMsg = copied
-            ? '已打开 GitHub 反馈页并备份报告到剪贴板'
-            : '已打开 GitHub 反馈页（剪贴板备份未成功）';
-        } else {
-          toastMsg = copied
-            ? '未能唤起浏览器，完整反馈报告已复制到剪贴板'
-            : '未能唤起浏览器且复制失败，请保留内容稍后重试';
-        }
-      } else if (channelType === FeedbackChannelType.EMAIL) {
-        const mailUrl: string = FeedbackHelper.buildMailtoUrl(catMeta.label, rawContent, report);
-        opened = await FeedbackHelper.openFeedbackLink(this.getAbilityContext(), mailUrl);
-        if (this.isDisposed) {
-          return;
-        }
-        channelLabel = opened ? '邮件反馈' : (copied ? '邮件（已复制）' : '邮件（未发出）');
-        if (opened) {
-          toastMsg = copied
-            ? '已唤起系统邮件客户端并备份报告到剪贴板'
-            : '已唤起系统邮件客户端（剪贴板备份未成功）';
-        } else {
-          toastMsg = copied
-            ? '未检测到可用邮件应用，完整反馈报告已复制到剪贴板'
-            : '未检测到可用邮件应用且复制失败，请保留内容稍后重试';
-        }
-      }
-
-      const delivered: boolean = channelType === FeedbackChannelType.COPY ? copied : (copied || opened);
       let historySaved: boolean = false;
-      if (delivered) {
-        const record: FeedbackRecordItem = FeedbackHelper.createRecord(
-          catMeta.label,
-          rawContent,
-          rawContact,
-          attachDiagnostics,
-          channelLabel,
-          report,
-          nowMs
-        );
-        try {
-          const updatedList: FeedbackRecordItem[] = await PreferencesManager.getInstance().addFeedbackRecord(record);
-          historySaved = true;
-          if (!this.isDisposed) {
-            this.historyRecords = updatedList;
-          }
-        } catch (_saveErr) {
-          historySaved = false;
+      const record: FeedbackRecordItem = FeedbackHelper.createRecord(
+        catMeta.label,
+        rawContent,
+        rawContact,
+        attachDiagnostics,
+        channelLabel,
+        report,
+        nowMs
+      );
+      try {
+        const updatedList: FeedbackRecordItem[] = await PreferencesManager.getInstance().addFeedbackRecord(record);
+        historySaved = true;
+        if (!this.isDisposed) {
+          this.historyRecords = updatedList;
         }
+      } catch (_saveErr) {
+        historySaved = false;
       }
+
       if (!this.isDisposed) {
-        if (delivered) {
-          this.contentInput = '';
-        }
-        const finalMsg: string = delivered && !historySaved
+        this.contentInput = '';
+        const finalMsg: string = !historySaved
           ? `${toastMsg}（本机记录保存失败）`
           : toastMsg;
         this.getUIContext().getPromptAction().showToast({
           message: finalMsg,
-          duration: 2400
+          duration: 2200
         });
       }
     } catch (_err) {
       if (!this.isDisposed) {
         this.getUIContext().getPromptAction().showToast({
-          message: '提交反馈失败，请稍后重试',
+          message: '生成反馈报告失败，请稍后重试',
           duration: 2000
         });
       }
@@ -348,7 +351,7 @@ export struct FeedbackSheet {
                 iconSize: 16,
                 tintColor: this.themePrimary
               })
-              Text('本应用坚持零联网权限，反馈文本仅在您主动点击提交或复制时生成，绝不附带任何账单与账户金额。')
+              Text('本应用为纯单机离线应用、零联网权限；反馈报告可保存至本机记录、一键复制或导出本地文本文件，绝不附带任何账单与账户金额。')
                 .fontSize(12)
                 .lineHeight(18)
                 .fontColor(this.themePrimary)
@@ -483,7 +486,7 @@ export struct FeedbackSheet {
                 .width('100%')
 
               TextInput({
-                placeholder: '邮箱 / 微信号 / GitHub ID，便于跟进答复',
+                placeholder: '邮箱或其他联系方式（仅随反馈报告留存本机，选填）',
                 text: this.contactInput
               })
                 .width('100%')
@@ -544,9 +547,9 @@ export struct FeedbackSheet {
             .borderRadius(14)
             .backgroundColor($r('app.color.bg_input'))
 
-            // 5. 提交与复制操作区
+            // 5. 离线保存、复制与导出操作区（断网/飞行模式下 100% 可用）
             Column({ space: 10 }) {
-              Button(this.isSubmitting ? '正在生成反馈...' : '前往 GitHub 提交问题反馈')
+              Button(this.isSubmitting ? '正在生成反馈...' : '保存并复制反馈报告')
                 .width('100%')
                 .height(44)
                 .borderRadius(14)
@@ -556,11 +559,11 @@ export struct FeedbackSheet {
                 .backgroundColor(this.themePrimary)
                 .enabled(!this.isSubmitting)
                 .onClick(() => {
-                  this.submitViaChannel(FeedbackChannelType.GITHUB);
+                  this.submitViaChannel(FeedbackChannelType.SAVE_AND_COPY);
                 })
 
               Row({ space: 10 }) {
-                Button('邮件发送反馈')
+                Button('导出为文本文件')
                   .layoutWeight(1)
                   .height(40)
                   .borderRadius(12)
@@ -570,10 +573,10 @@ export struct FeedbackSheet {
                   .backgroundColor(this.themePrimarySoft)
                   .enabled(!this.isSubmitting)
                   .onClick(() => {
-                    this.submitViaChannel(FeedbackChannelType.EMAIL);
+                    this.submitViaChannel(FeedbackChannelType.EXPORT_FILE);
                   })
 
-                Button('复制完整反馈报告')
+                Button('仅存本机记录')
                   .layoutWeight(1)
                   .height(40)
                   .borderRadius(12)
@@ -583,10 +586,16 @@ export struct FeedbackSheet {
                   .backgroundColor($r('app.color.bg_input'))
                   .enabled(!this.isSubmitting)
                   .onClick(() => {
-                    this.submitViaChannel(FeedbackChannelType.COPY);
+                    this.submitViaChannel(FeedbackChannelType.SAVE_ONLY);
                   })
               }
               .width('100%')
+
+              Text('纯单机离线模式：反馈报告将自动存入本机「反馈记录」，支持随时一键复制或导出本地文本文件。')
+                .fontSize(11)
+                .lineHeight(17)
+                .fontColor($r('app.color.text_tertiary'))
+                .width('100%')
             }
             .width('100%')
             .padding({ top: 4, bottom: 16 })

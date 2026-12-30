@@ -448,12 +448,12 @@ export default function ledgerUtilsTest(): void {
       }
       expect(threwUnclosedQuote).assertTrue();
 
-      // 5. FeedbackHelper emoji 代理对安全截断与 URL 长度上限
+      // 5. FeedbackHelper emoji 代理对安全截断与离线反馈导出文件名生成
       const emojiTitle: string = FeedbackHelper.buildIssueTitle('问题', '😀'.repeat(60));
       expect(emojiTitle.length > 0).assertTrue();
       expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emojiTitle)).assertFalse();
-      const longUrl: string = FeedbackHelper.buildGitHubIssueUrl('Bug', '测'.repeat(500), 'x'.repeat(8000));
-      expect(longUrl.length <= 7500).assertTrue();
+      const exportName: string = FeedbackHelper.buildExportFileName(new Date(2026, 11, 30, 9, 0, 0).getTime());
+      expect(exportName).assertEqual('记一笔账_反馈报告_20261230.txt');
 
       // 6. BackupUtils 拒绝重复 ID 与未来 schemaVersion（避免 ArkTS 无类型对象字面量）
       let threwDupId: boolean = false;
